@@ -20,6 +20,19 @@ pnpm start
 
 Mở [VibeBoard bản build](http://127.0.0.1:4317). Dừng chế độ dev trước khi chạy bản build trên cùng cổng.
 
+## Hạn mức Agent
+
+Chọn **Hạn mức Agent** ở cuối thanh bên để xem số dư và lịch đặt lại. Bảng đọc lại mỗi phút khi đang mở. Nút **Làm mới** kiểm tra theo yêu cầu.
+
+| Công cụ | Nguồn số liệu trên máy chạy VibeBoard |
+| --- | --- |
+| Codex | Hạn mức của tài khoản CLI hiện tại qua `account/rateLimits/read`. [Tài liệu Codex](https://developers.openai.com/codex/app-server/) |
+| Antigravity | Các nhóm mô hình và hạn mức do `agy usage --json` cung cấp. Dùng CLI từ phiên bản 1.5.22 trong PATH, `~/.local/bin` hoặc `data/tools` của bản clone. [Tài liệu Google](https://antigravity.google/docs/cli/commands/usage/) |
+| Claude Code | Trên macOS, nếu đã dùng OneNotch, VibeBoard đọc bản ghi `rate-limits.json` của thanh trạng thái. Mốc cập nhật là lúc OneNotch ghi tệp. Bản ghi quá 15 phút được đánh dấu cũ, kỳ đã đặt lại sẽ được ẩn. [Thanh trạng thái Claude Code](https://code.claude.com/docs/en/statusline) |
+| Gemini CLI | VibeBoard hiển thị hướng dẫn mở `/stats model` trong phiên Gemini CLI. [Danh sách lệnh Gemini CLI](https://geminicli.com/docs/reference/commands/) |
+
+API cục bộ `GET /api/agent-usage` trả trạng thái từng công cụ cùng số dư và thời điểm đo. Hạn mức được đọc độc lập với dữ liệu dự án trong SQLite.
+
 ## Bắt đầu dự án thật
 
 1. Trong thanh bên, chọn **Thêm dự án**, đặt tên và mã để tạo task có mã riêng như `WEB-1`. Bạn có thể điền đường dẫn repo để Agent biết cần làm việc ở đâu.

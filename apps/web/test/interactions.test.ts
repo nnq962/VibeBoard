@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { chromium, type Browser } from 'playwright'
 import { buildApp } from '../../api/src/app.ts'
+import type { AgentUsageReport } from '@vibeboard/contracts'
 
 const app = buildApp({ database: ':memory:' })
 let browser: Browser
@@ -15,6 +16,42 @@ before(async () => {
 after(async () => {
   await browser?.close()
   await app.close()
+})
+
+test('usage opens on demand, keeps zero distinct from missing data and recovers from a refresh error', async t => {
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  const checkedAt = new Date().toISOString()
+  const report: AgentUsageReport = { checkedAt, agents: [
+    { id: 'codex', status: 'live', observedAt: checkedAt, detail: null,
+      windows: [{ label: '5 giờ', unit: 'percent', remaining: 0, resetsAt: null }] },
+    { id: 'gemini', status: 'manual', observedAt: null, windows: [], detail: 'Chạy /stats model.' },
+  ] }
+  const calls: string[] = []
+  await page.route('**/api/agent-usage*', route => {
+    calls.push(new URL(route.request().url()).search)
+    return calls.length === 2 ? route.abort() : route.fulfill({ json: report })
+  })
+  await page.goto(origin)
+  const trigger = page.getByRole('button', { name: 'Hạn mức Agent' })
+  await trigger.waitFor()
+  assert.equal(calls.length, 0)
+  await trigger.press('Enter')
+  const panel = page.getByRole('dialog', { name: 'Hạn mức Agent' })
+  const balance = panel.getByRole('progressbar', { name: '5 giờ còn lại' })
+  await balance.waitFor()
+  assert.equal(await balance.getAttribute('aria-valuenow'), '0')
+  assert.equal(await panel.getByRole('region', { name: 'Gemini CLI' }).getByRole('progressbar').count(), 0)
+  const refresh = panel.getByRole('button', { name: 'Làm mới' })
+  await refresh.click()
+  await panel.getByRole('alert').waitFor()
+  await panel.getByText('Số liệu cũ').waitFor()
+  await refresh.click()
+  await panel.getByRole('alert').waitFor({ state: 'hidden' })
+  assert.deepEqual(calls, ['', '?refresh=1', '?refresh=1'])
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Hạn mức Agent')
 })
 
 test('the first click on Create reports both missing project fields, even near the button edge', async (t) => {

@@ -26,6 +26,8 @@ import lowUrl from './assets/iconly/light/Arrow Down MD - 67366.svg?url'
 import trashUrl from './assets/iconly/light/Delete - 38884.svg?url'
 import copyUrl from './assets/iconly/light/Copy 1 - 25505.svg?url'
 import guideUrl from './assets/iconly/light/Book - 56801.svg?url'
+import gaugeUrl from './assets/iconly/light/Clock gauge - 64497.svg?url'
+import refreshUrl from './assets/iconly/light/Refresh - 67595.svg?url'
 
 export interface IconlyProps extends SVGProps<SVGSVGElement> {
   size?: number | string
@@ -80,3 +82,5 @@ export const LowIcon = fromIconly(lowUrl)
 export const TrashIcon = fromIconly(trashUrl)
 export const CopyIcon = fromIconly(copyUrl)
 export const GuideIcon = fromIconly(guideUrl)
+export const GaugeIcon = fromIconly(gaugeUrl)
+export const RefreshIcon = fromIconly(refreshUrl)

@@ -89,3 +89,25 @@ export interface Workspace {
   projects: Project[]
   tasks: Task[]
 }
+
+export type UsageAgent = 'codex' | 'antigravity' | 'claude' | 'gemini'
+
+export interface QuotaWindow {
+  label: string
+  remaining: number
+  unit: 'percent' | 'count'
+  resetsAt: string | null
+}
+
+export interface AgentUsage {
+  id: UsageAgent
+  status: 'live' | 'snapshot' | 'stale' | 'unavailable' | 'signed-out' | 'manual'
+  observedAt: string | null
+  windows: QuotaWindow[]
+  detail: string | null
+}
+
+export interface AgentUsageReport {
+  checkedAt: string
+  agents: AgentUsage[]
+}

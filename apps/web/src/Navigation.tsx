@@ -10,7 +10,7 @@ import {
   SidebarRail, SidebarSeparator, SidebarTrigger, useSidebar,
 } from '@/components/ui/sidebar'
 import { version } from '../package.json'
-import { AddIcon, BrandIcon, CheckIcon, CloseIcon, CopyIcon, FolderIcon, GuideIcon, ListIcon, ReviewIcon, SettingsIcon } from './icons'
+import { AddIcon, BrandIcon, CheckIcon, CloseIcon, CopyIcon, FolderIcon, GaugeIcon, GuideIcon, ListIcon, ReviewIcon, SettingsIcon } from './icons'
 import { ProjectSwatch, statusTones } from './presentation'
 import { OverlayLayout } from './OverlayLayout'
 import { ThemeToggle } from './ui/ThemeToggle'
@@ -22,9 +22,10 @@ interface NavProps {
   onSelect: (scope: string) => void
   onCreate: (from: HTMLElement | null) => void
   onGuide: (from: HTMLElement | null) => void
+  onUsage: (from: HTMLElement | null) => void
 }
 
-export function Navigation({ projects, scope, reviewCount, onSelect, onCreate, onGuide }: NavProps) {
+export function Navigation({ projects, scope, reviewCount, onSelect, onCreate, onGuide, onUsage }: NavProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   function follow(event: MouseEvent<HTMLAnchorElement>, id: string) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -97,6 +98,10 @@ export function Navigation({ projects, scope, reviewCount, onSelect, onCreate, o
       <SidebarSeparator className="data-horizontal:w-auto" />
       <SidebarFooter>
         <SidebarMenu><SidebarMenuItem>
+          <SidebarMenuButton tooltip="Hạn mức Agent" aria-label="Hạn mức Agent" onClick={e => launch(e, onUsage)}>
+            <GaugeIcon /><span>Hạn mức Agent</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem><SidebarMenuItem>
           <SidebarMenuButton tooltip="Hướng dẫn Agent" aria-label="Hướng dẫn Agent" onClick={e => launch(e, onGuide)}>
             <GuideIcon /><span>Hướng dẫn Agent</span>
           </SidebarMenuButton>
