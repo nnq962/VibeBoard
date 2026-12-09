@@ -1,0 +1,84 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import Fastify from 'fastify'
+import fastifyStatic from '@fastify/static'
+import { ZodError } from 'zod'
+import { createProject, createTask, taskQuery, updateProject, updateTask } from '@vibeboard/contracts'
+import { openStore, StoreError } from './store.ts'
+
+interface Options {
+  database?: string
+  seedDemo?: boolean
+  serveWeb?: boolean
+}
+
+type ById = { Params: { id: string } }
+const loopback = new Set(['localhost', '127.0.0.1', '[::1]'])
+const defaultDb = fileURLToPath(new URL('../../../data/vibeboard.sqlite', import.meta.url))
+const webDist = fileURLToPath(new URL('../../web/dist/', import.meta.url))
+const guide = new URL('../../../docs/agent-guide.md', import.meta.url)
+
+export function buildApp({ database = defaultDb, seedDemo = true, serveWeb = true }: Options = {}) {
+  const app = Fastify({ bodyLimit: 1024 * 1024 })
+  const store = openStore(database, seedDemo)
+  app.addHook('onClose', () => store.close())
+  app.addHook('onRequest', async (request, reply) => {
+    if (!loopback.has(request.hostname))
+      throw new StoreError(403, 'VibeBoard chỉ phục vụ trên máy cục bộ.')
+    if (!request.url.startsWith('/api/')) return
+    reply.header('Cache-Control', 'no-store')
+    const origin = request.headers.origin
+    if (origin && !loopback.has(URL.parse(origin)?.hostname ?? '')) {
+      throw new StoreError(403, 'Nguồn yêu cầu không hợp lệ.')
+    }
+  })
+  app.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => {
+    if (error instanceof ZodError) {
+      const issues = error.issues.map(({ path, message }) => ({ field: path.join('.'), message }))
+      return reply.code(400).send({ error: issues[0]?.message, issues })
+    }
+    const status = error.statusCode ?? 500
+    if (status >= 500) request.log.error(error)
+    return reply.code(status).send({ error: status >= 500 ? 'Không thể xử lý yêu cầu.' : error.message })
+  })
+
+  app.get('/api/health', async () => ({ status: 'ok', version: '1.0.0' }))
+  app.get('/api/guide', async (_request, reply) =>
+    reply.type('text/plain; charset=utf-8').send(readFileSync(guide, 'utf8')),
+  )
+  app.get('/api/workspace', async () => ({ projects: store.projects(), tasks: store.tasks() }))
+  app.get('/api/projects', async () => store.projects())
+  app.post('/api/projects', async (request, reply) =>
+    reply.code(201).send(store.addProject(createProject.parse(request.body))),
+  )
+  app.get<ById>('/api/projects/:id', async (request) => store.project(request.params.id))
+  app.patch<ById>('/api/projects/:id', async (request) =>
+    store.editProject(request.params.id, updateProject.parse(request.body)),
+  )
+  app.delete<ById>('/api/projects/:id', async (request, reply) => {
+    store.deleteProject(request.params.id)
+    return reply.code(204).send()
+  })
+  app.get<ById>('/api/projects/:id/tasks', async (request) => {
+    store.project(request.params.id)
+    return store.tasks({
+      ...taskQuery.omit({ projectId: true }).parse(request.query),
+      projectId: request.params.id,
+    })
+  })
+  app.post<ById>('/api/projects/:id/tasks', async (request, reply) =>
+    reply.code(201).send(store.addTask(request.params.id, createTask.parse(request.body))),
+  )
+  app.get('/api/tasks', async (request) => store.tasks(taskQuery.parse(request.query)))
+  app.get<ById>('/api/tasks/:id', async (request) => store.task(request.params.id))
+  app.patch<ById>('/api/tasks/:id', async (request) =>
+    store.editTask(request.params.id, updateTask.parse(request.body)),
+  )
+  app.delete<ById>('/api/tasks/:id', async (request, reply) => {
+    store.deleteTask(request.params.id)
+    return reply.code(204).send()
+  })
+
+  if (serveWeb && existsSync(webDist)) app.register(fastifyStatic, { root: webDist })
+  return app
+}
