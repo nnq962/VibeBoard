@@ -52,64 +52,66 @@ button:disabled {
 .status-light {
   @apply inline-block size-1.5 shrink-0 rounded-full bg-foreground-icon-tertiary;
 }
-.status-light.online {
+.status-light[data-state='connected'] {
   @apply bg-status-lime-text;
 }
-.topbar {
-  @apply flex h-16 shrink-0 items-center gap-2 border-b border-separator-border;
+.status-light[data-state='offline'] {
+  @apply bg-status-orange-text;
 }
-.topbar .guide-action {
-  @apply ms-auto shrink-0 text-text-secondary;
+.nav-footer {
+  @apply mx-1.5 flex flex-col gap-3 pt-3;
 }
-.topbar .mobile-menu {
+.nav-utility {
+  @apply w-full justify-start gap-1.5 bg-transparent text-text-secondary hover:bg-background-secondary-hover hover:text-text-primary;
+}
+.nav-build {
+  @apply mx-1 flex items-center justify-between gap-2 border-t border-separator-border px-1 py-3 text-caption-1-regular text-text-secondary;
+}
+.web-version {
+  @apply shrink-0 text-caption-1-medium text-text-secondary tabular-nums;
+}
+.mobile-bar {
   display: none;
 }
 .project-header {
-  @apply flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-4;
-  padding-block: clamp(1.5rem, 2.6vw, 2.5rem);
+  @apply flex min-w-0 items-center justify-between gap-4;
+  padding-block: clamp(1.5rem, 2.6vw, 2.5rem) 1.75rem;
 }
 .project-intro {
-  display: flex;
-  gap: 1rem;
-  align-items: center;
-  flex: 1 1 22rem;
-  min-width: 0;
+  @apply flex min-w-0 items-center gap-3;
 }
-.project-art {
-  height: 5rem;
-  width: 5rem;
-  object-fit: contain;
-  flex: none;
+.project-symbol {
+  @apply grid size-12 shrink-0 place-items-center rounded-xl;
+  background: color-mix(in srgb, currentColor 7%, var(--color-background-primary-default));
+  border: 1px solid color-mix(in srgb, currentColor 14%, var(--color-background-primary-default));
 }
-.overview-glyph {
-  @apply grid size-16 shrink-0 place-items-center rounded-2xl bg-background-secondary-default text-foreground-icon-secondary;
-}
-.project-name,
-.project-description {
+.project-name {
+  @apply min-w-0 text-title-1-semibold text-text-primary;
   overflow-wrap: anywhere;
 }
-.project-description {
-  max-width: 75ch;
+.project-settings {
+  @apply bg-transparent text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-text-primary;
 }
-.project-actions {
-  @apply flex shrink-0 items-center gap-2;
+.project-progress {
+  @apply mt-0.5 flex items-center gap-1.5 text-caption-1-medium text-text-secondary tabular-nums;
+}
+.add-task {
+  @apply shrink-0;
 }
 .workspace-views {
-  @apply flex w-full min-w-0 flex-1 flex-col gap-5;
+  @apply flex w-full min-w-0 flex-1 flex-col gap-4;
 }
 .board-controls {
-  @apply flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-3 border-b border-separator-border;
+  @apply flex min-w-0 flex-wrap items-center justify-between gap-3;
 }
-.tab-switch {
-  flex: 0 0 auto;
-  align-self: flex-end;
+.list-surface {
+  @apply flex-none gap-0 overflow-hidden rounded-2xl border border-border-table bg-background-primary-default;
 }
-.board-controls .view-tabs {
-  width: auto;
-  border-bottom: 0;
+.list-surface .board-controls {
+  @apply px-3 py-2;
 }
 .filter-controls {
-  @apply flex min-w-0 items-center gap-2 pb-2;
+  @apply flex min-w-0 items-center gap-2;
 }
 .search-control {
   width: 12rem;
@@ -125,14 +127,14 @@ button:disabled {
   align-items: stretch;
 }
 .board-lane {
-  @apply flex min-w-0 flex-col gap-2.5 rounded-2xl bg-background-secondary-default p-2.5;
+  @apply flex min-w-0 flex-col gap-2 rounded-2xl bg-background-secondary-default p-2;
   min-height: 19rem;
 }
 .board-lane[data-over='true'] {
   @apply bg-pill-tab-blue-selected-background outline-2 -outline-offset-2 outline-border-focus-ring;
 }
 .lane-heading {
-  @apply flex min-h-8 items-center gap-1.5 px-1;
+  @apply flex min-h-7 items-center gap-1.5 px-1.5;
 }
 .task-card {
   @apply w-full min-w-0 cursor-grab rounded-xl border border-border-button-default bg-background-primary-default p-3.5 shadow-card;
@@ -164,7 +166,7 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 .task-footer {
-  @apply mt-3.5 flex items-center justify-between gap-2 border-t border-separator-border pt-2.5;
+  @apply mt-3.5 flex items-center justify-between gap-2;
 }
 .drag-handle {
   cursor: grab;
@@ -190,28 +192,36 @@ button:disabled {
 .empty-lane {
   @apply flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border-button-hover px-2 text-body-2-medium text-text-secondary hover:bg-background-primary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring;
 }
-.task-table {
-  @apply overflow-hidden rounded-2xl border border-separator-border;
-  overflow-x: auto;
+.task-table .code-column {
+  width: 1%;
+  white-space: nowrap;
 }
-.task-table :is(th, td):first-child {
-  min-width: 12rem;
+.task-table .name-column {
   width: 48%;
 }
-.task-table :is(th, td):not(:first-child) {
+.task-table :is(th, td):nth-child(n + 3) {
   white-space: nowrap;
+}
+.compact-task-meta {
+  @apply mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-caption-1-regular text-text-secondary;
 }
 .task-table tbody tr {
   cursor: pointer;
+  height: 3rem;
+}
+.task-table tbody tr:hover {
+  background: var(--color-background-primary-hover);
+}
+.task-table .list-title {
+  @apply text-body-medium;
+}
+.list-surface .empty-panel {
+  @apply rounded-none border-0 border-t border-solid border-separator-border;
 }
 .first-task-panel {
   @apply flex min-h-80 flex-1 flex-col items-center justify-center rounded-3xl border border-separator-border bg-background-secondary-default px-6 py-12 text-center;
 }
-.task-table th,
-.topbar nav a {
-  color: var(--color-text-secondary);
-}
-.task-table .bui-table th,
+.task-table.bui-table th,
 .editor-fields :is(input, textarea):not(:focus):not(:disabled)::placeholder,
 .search-control input:not(:focus)::placeholder {
   color: color-mix(in srgb, var(--color-text-secondary) 76%, var(--color-text-primary));
@@ -288,8 +298,14 @@ button:disabled {
   .desktop-nav {
     display: none;
   }
-  .topbar .mobile-menu {
-    display: inline-flex;
+  .mobile-bar {
+    @apply flex min-h-12 shrink-0 items-center gap-2 border-b border-separator-border;
+  }
+  .mobile-bar button {
+    @apply bg-transparent text-foreground-icon-primary hover:bg-background-secondary-hover;
+  }
+  .mobile-bar .web-version {
+    @apply ms-auto;
   }
 }
 @media (min-width: 641px) and (max-width: 800px) {
@@ -302,37 +318,43 @@ button:disabled {
   }
 }
 @media (max-width: 640px) {
-  .topbar {
-    height: 3.5rem;
-  }
   .project-header {
-    padding-block: 1.3rem 1.1rem;
+    @apply gap-2 py-5;
   }
   .project-intro {
-    gap: 0.75rem;
-    flex-basis: 100%;
+    @apply gap-2;
   }
-  .project-art {
-    width: 3.75rem;
-    height: 3.75rem;
+  .project-symbol {
+    @apply size-9 rounded-lg;
   }
-  .project-actions {
-    flex-direction: row-reverse;
+  .project-symbol svg {
+    @apply size-5;
   }
-  .workspace-views {
-    gap: 0.875rem;
+  .project-name {
+    @apply text-title-2-semibold;
   }
   .board-controls {
-    align-items: flex-start;
-    gap: 0;
+    @apply gap-2;
   }
   .filter-controls {
-    order: -1;
-    width: 100%;
+    @apply flex-1;
+    min-width: min(100%, 13.5rem);
   }
   .search-control {
     flex: 1;
     min-width: 0;
+  }
+  .task-table {
+    table-layout: fixed;
+  }
+  .task-table .name-column {
+    width: auto;
+  }
+  .task-table .status-column {
+    width: 7rem;
+  }
+  .task-table tbody tr {
+    height: 3.75rem;
   }
   .board-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -348,6 +370,14 @@ button:disabled {
   .notice {
     inset-inline: 1rem;
     bottom: 1rem;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .task-footer .drag-handle {
+    opacity: 0;
+  }
+  .task-card:is(:hover, :focus-within) .drag-handle {
+    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {

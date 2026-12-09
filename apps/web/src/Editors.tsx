@@ -448,6 +448,7 @@ export function ProjectEditor({
   return (
     <OverlayLayout
       title={project ? 'Cài đặt dự án' : 'Tạo dự án'}
+      description={project?.isDemo ? 'Dự án mẫu' : undefined}
       icon={ProjectIcon}
       onClose={close}
       busy={busy}

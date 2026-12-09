@@ -1,27 +1,21 @@
 import emptyTasksArt from './assets/iconly/real/tasks-basic-11443.webp'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/base/buttons/button'
-import { Breadcrumb, BreadcrumbItem } from '@/components/base/breadcrumb/breadcrumb'
 import { Notification } from '@/components/base/notification/notification'
 import { SearchField } from '@/components/base/search-field/search-field'
-import { Tab, TabList, TabPanel, Tabs } from '@/components/base/tabs/tabs'
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from '@/components/base/segmented-control/segmented-control'
+import { cx } from '@/utils/cx'
 import type { Assignee, Priority, Project, Status, Task } from '@vibeboard/contracts'
 import { Board, TaskList } from './Board'
 import { ProjectEditor, TaskEditor } from './Editors'
-import { AgentGuide, ProjectHeader, Navigation } from './Navigation'
+import { AgentGuide, MobileBar, ProjectHeader, Navigation } from './Navigation'
 import { OverlayLayout } from './OverlayLayout'
 import { Choice, assigneeNames, priorityNames, statusNames } from './presentation'
 import { api, messageOf, useWorkspace } from './workspace'
-import {
-  AddIcon,
-  BoardIcon,
-  FilterIcon,
-  FolderIcon,
-  GuideIcon,
-  ListIcon,
-  MenuIcon,
-  SearchIcon,
-} from './icons'
+import { AddIcon, BoardIcon, FilterIcon, ListIcon, SearchIcon, projectArt } from './icons'
 
 type Overlay =
   | { kind: 'task'; task?: Task; status: Status }
@@ -45,11 +39,14 @@ export function App() {
   const [locationScope, setLocationScope] = useState(readScope)
   const [view, setView] = useState<'board' | 'list'>('board')
   const [search, setSearch] = useState('')
-  const [filters, setFilters] = useState<{ assignee: Assignee | 'all'; priority: Priority | 'all' }>(
-    emptyFilters,
-  )
+  const [filters, setFilters] = useState<{
+    assignee: Assignee | 'all'
+    priority: Priority | 'all'
+  }>(emptyFilters)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const restoreMenuFocus = useRef(false)
   const [notice, setNotice] = useState('')
   const searchRef = useRef<HTMLDivElement>(null)
   const projects = workspace?.projects ?? []
@@ -58,6 +55,8 @@ export function App() {
     projects.find((p) => p.id === locationScope) ??
     (!locationScope ? (projects.find((p) => !p.isDemo) ?? projects[0]) : undefined)
   const review = locationScope === 'review'
+  const pageTitle = project?.name ?? (review ? 'Chờ tôi duyệt' : 'Tất cả công việc')
+  const showList = review || view === 'list'
   const scope = project?.id ?? (review ? 'review' : 'all')
   const inScope = allTasks.filter((t) =>
     project ? t.projectId === project.id : !review || t.status === 'review',
@@ -90,6 +89,12 @@ export function App() {
     return () => clearTimeout(timer)
   }, [notice])
   useEffect(() => {
+    if (!overlay && restoreMenuFocus.current) {
+      restoreMenuFocus.current = false
+      menuButton.current?.focus({ preventScroll: true })
+    }
+  }, [overlay])
+  useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (
         overlay ||
@@ -107,9 +112,8 @@ export function App() {
     return () => document.removeEventListener('keydown', handler)
   }, [overlay, mobileOpen])
   useEffect(() => {
-    document.title =
-      (project?.name ?? (review ? 'Chờ tôi duyệt' : 'Không gian làm việc')) + ' · VibeBoard'
-  }, [project?.name, review])
+    document.title = pageTitle === 'VibeBoard' ? pageTitle : pageTitle + ' · VibeBoard'
+  }, [pageTitle])
 
   function navigate(next: string) {
     setLocationScope(next)
@@ -121,6 +125,12 @@ export function App() {
   }
   function addTask(status: Status) {
     setOverlay(projects.length ? { kind: 'task', status } : { kind: 'project' })
+  }
+  function openNavOverlay(next: Overlay) {
+    // A mobile drawer action disappears as its dialog opens.
+    restoreMenuFocus.current = mobileOpen
+    setMobileOpen(false)
+    setOverlay(next)
   }
   function openTask(task: Task) {
     setOverlay({ kind: 'task', task, status: task.status })
@@ -140,7 +150,8 @@ export function App() {
       <div ref={searchRef} className="search-control">
         <SearchField
           size="small"
-          shape="rounded"
+          shape="pill"
+          fieldClassName="bg-background-secondary-default"
           aria-label="Tìm công việc"
           placeholder="Tìm công việc…"
           value={search}
@@ -163,7 +174,7 @@ export function App() {
   if (!projects.length)
     empty = (
       <div className="empty-panel">
-        <FolderIcon className="size-9 text-foreground-icon-secondary" aria-hidden />
+        <img src={projectArt} alt="" width="80" height="80" className="size-20 object-contain" />
         <h2 className="text-headline-medium">Chưa có dự án</h2>
         <Button onClick={() => setOverlay({ kind: 'project' })}>Tạo dự án đầu tiên</Button>
       </div>
@@ -215,46 +226,15 @@ export function App() {
         projects={projects}
         scope={scope}
         reviewCount={reviewCount}
-        online={Boolean(workspace && !connectionError)}
+        connection={connectionError ? 'offline' : workspace ? 'connected' : 'connecting'}
         onSelect={navigate}
-        onCreate={() => {
-          setMobileOpen(false)
-          setOverlay({ kind: 'project' })
-        }}
+        onCreate={() => openNavOverlay({ kind: 'project' })}
+        onGuide={() => openNavOverlay({ kind: 'guide' })}
         mobileOpen={mobileOpen}
         onClose={() => setMobileOpen(false)}
       />
       <main className="work-main" id="workspace-content" tabIndex={-1}>
-        <div className="topbar">
-          <Button
-            className="mobile-menu"
-            size="small"
-            variant="secondary"
-            iconOnly
-            leadingIcon={MenuIcon}
-            aria-label="Mở điều hướng"
-            onClick={() => setMobileOpen(true)}
-          />
-          <Breadcrumb aria-label="Vị trí hiện tại" className="min-w-0 flex-1">
-            <BreadcrumbItem href="#all" icon={FolderIcon}>
-              Cá nhân
-            </BreadcrumbItem>
-            <BreadcrumbItem current>
-              {project ? 'Dự án ' + project.id : review ? 'Chờ tôi duyệt' : 'Tất cả công việc'}
-            </BreadcrumbItem>
-          </Breadcrumb>
-          <Button
-            className="guide-action"
-            variant="secondary"
-            size="small"
-            aria-label="Hướng dẫn Agent"
-            leadingIcon={GuideIcon}
-            onClick={() => setOverlay({ kind: 'guide' })}
-          >
-            <span className="hidden sm:inline">Hướng dẫn Agent</span>
-            <span className="sm:hidden">Agent</span>
-          </Button>
-        </div>
+        <MobileBar menuRef={menuButton} onMenu={() => setMobileOpen(true)} />
         {connectionError && (
           <div className="form-conflict" role="alert">
             <span>{connectionError}</span>
@@ -270,6 +250,7 @@ export function App() {
         ) : (
           <>
             <ProjectHeader
+              title={pageTitle}
               project={project}
               review={review}
               done={done}
@@ -280,40 +261,52 @@ export function App() {
             />
             {!projects.length || (!review && !inScope.length) ? (
               empty
-            ) : review ? (
-              <section className="workspace-views">
-                <div className="board-controls">
-                  <h2 className="text-headline-medium text-text-primary">Danh sách duyệt</h2>
-                  {controls}
-                </div>
-                {empty ?? <TaskList tasks={tasks} review onOpen={openTask} />}
-              </section>
             ) : (
-              <Tabs
-                selectedKey={view}
-                onSelectionChange={(key) => setView(key === 'list' ? 'list' : 'board')}
-                className="workspace-views"
+              <section
+                className={cx('workspace-views', showList && 'list-surface')}
+                aria-label="Công việc"
               >
                 <div className="board-controls">
-                  <div className="tab-switch">
-                    <TabList aria-label="Kiểu hiển thị" className="view-tabs">
-                      <Tab id="board" icon={BoardIcon}>
+                  {review ? (
+                    <span className="text-body-medium text-text-secondary">
+                      {tasks.length}
+                      {tasks.length !== inScope.length && '/' + inScope.length} công việc
+                    </span>
+                  ) : (
+                    <SegmentedControl
+                      aria-label="Kiểu hiển thị"
+                      selectedKeys={[view]}
+                      onSelectionChange={(keys) => setView(keys.has('list') ? 'list' : 'board')}
+                    >
+                      <SegmentedControlItem
+                        id="board"
+                        aria-controls="workspace-tasks"
+                        className="gap-1.5"
+                      >
+                        <BoardIcon className="size-4" aria-hidden />
                         Bảng Kanban
-                      </Tab>
-                      <Tab id="list" icon={ListIcon}>
+                      </SegmentedControlItem>
+                      <SegmentedControlItem
+                        id="list"
+                        aria-controls="workspace-tasks"
+                        className="gap-1.5"
+                      >
+                        <ListIcon className="size-4" aria-hidden />
                         Danh sách
-                      </Tab>
-                    </TabList>
-                  </div>
+                      </SegmentedControlItem>
+                    </SegmentedControl>
+                  )}
                   {controls}
                 </div>
-                <TabPanel id="board" className="view-panel">
-                  {empty ?? <Board tasks={tasks} onOpen={openTask} onAdd={addTask} onMove={move} />}
-                </TabPanel>
-                <TabPanel id="list" className="view-panel">
-                  {empty ?? <TaskList tasks={tasks} onOpen={openTask} />}
-                </TabPanel>
-              </Tabs>
+                <div id="workspace-tasks" className="view-panel">
+                  {empty ??
+                    (showList ? (
+                      <TaskList tasks={tasks} review={review} onOpen={openTask} />
+                    ) : (
+                      <Board tasks={tasks} onOpen={openTask} onAdd={addTask} onMove={move} />
+                    ))}
+                </div>
+              </section>
             )}
           </>
         )}

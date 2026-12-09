@@ -37,7 +37,7 @@ export function DashboardNavRow({
       className={cx(
         'flex min-h-9 w-full items-center justify-between gap-2 rounded-2lg p-2 text-body-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-border-focus-ring',
         selected
-          ? 'bg-linear-to-b from-accent-500 to-accent-600 text-text-white shadow-nav-selected'
+          ? 'bg-background-primary-default text-text-primary shadow-card ring-1 ring-inset ring-border-button-default'
           : 'text-text-secondary hover:bg-background-secondary-hover',
       )}
     >
@@ -45,15 +45,14 @@ export function DashboardNavRow({
         <Icon
           className={cx(
             'size-5 shrink-0',
-            selected ? 'text-text-white' : (item.iconClassName ?? 'text-foreground-icon-secondary'),
+            item.iconClassName ??
+              (selected ? 'text-foreground-icon-primary' : 'text-foreground-icon-secondary'),
           )}
           aria-hidden
         />
         <span className="truncate">{item.label}</span>
       </span>
-      {item.badge != null && item.badge > 0 && (
-        <Counter color={selected ? 'primary' : 'neutral'}>{item.badge}</Counter>
-      )}
+      {item.badge != null && item.badge > 0 && <Counter>{item.badge}</Counter>}
     </a>
   )
 }
@@ -80,7 +79,10 @@ export function DashboardSidebar({
     >
       {header}
       <div className="relative min-h-0 flex-1">
-        <div className="h-full overflow-y-auto overscroll-contain px-1.5 py-2" onScroll={fade.onScroll}>
+        <div
+          className="h-full overflow-y-auto overscroll-contain px-1.5 py-2"
+          onScroll={fade.onScroll}
+        >
           {children}
         </div>
         <ScrollFade progress={fade.progress} surfaceClassName="from-background-secondary-default" />

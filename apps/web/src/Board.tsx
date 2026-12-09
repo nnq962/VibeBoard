@@ -1,7 +1,7 @@
 // Drag behavior adapted from the Astryx Kanban template. License in ../ASTRYX-LICENSE.
 'use client'
 
-import { useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import {
   DragDropProvider,
   KeyboardSensor,
@@ -22,7 +22,15 @@ import {
 } from '@/components/base/table/table'
 import { cx } from '@/utils/cx'
 import { AddIcon, DragIcon } from './icons'
-import { Owner, PriorityTag, StatusTag, statusNames, statusStyle } from './presentation'
+import {
+  Owner,
+  PriorityTag,
+  StatusTag,
+  assigneeNames,
+  priorityNames,
+  statusNames,
+  statusStyle,
+} from './presentation'
 
 interface BoardProps {
   tasks: Task[]
@@ -162,11 +170,24 @@ export function Board({ tasks, onOpen, onAdd, onMove }: BoardProps) {
   )
 }
 
+const compactList = '(max-width: 640px)'
+
+function subscribeListLayout(onChange: () => void) {
+  const media = window.matchMedia(compactList)
+  media.addEventListener('change', onChange)
+  return () => media.removeEventListener('change', onChange)
+}
+
 export function TaskList({
   tasks,
   onOpen,
   review = false,
 }: Pick<BoardProps, 'tasks' | 'onOpen'> & { review?: boolean }) {
+  const compact = useSyncExternalStore(
+    subscribeListLayout,
+    () => window.matchMedia(compactList).matches,
+    () => false,
+  )
   if (!tasks.length)
     return (
       <div className="empty-panel">
@@ -183,47 +204,76 @@ export function TaskList({
   return (
     <Table
       aria-label="Danh sách công việc"
-      containerClassName="task-table"
+      size="sm"
+      className="task-table"
       onRowAction={(id) => {
         const task = tasks.find((item) => item.id === id)
         if (task) onOpen(task)
       }}
     >
       <TableHeader>
-        <TableColumn id="task" isRowHeader>
+        {!compact && (
+          <TableColumn id="id" className="code-column">
+            Mã
+          </TableColumn>
+        )}
+        <TableColumn id="task" className="name-column" isRowHeader>
           Công việc
         </TableColumn>
-        <TableColumn id="status">Trạng thái</TableColumn>
-        <TableColumn id="assignee">Phụ trách</TableColumn>
-        <TableColumn id="priority">Ưu tiên</TableColumn>
+        <TableColumn id="status" className="status-column">
+          Trạng thái
+        </TableColumn>
+        {!compact && <TableColumn id="assignee">Phụ trách</TableColumn>}
+        {!compact && <TableColumn id="priority">Ưu tiên</TableColumn>}
       </TableHeader>
-      <TableBody items={tasks}>
+      <TableBody items={tasks} dependencies={[compact]}>
         {(task) => (
           <TableRow id={task.id} textValue={task.title}>
-            <TableCell>
-              <div className="flex min-w-0 flex-col items-start gap-1">
+            {!compact && (
+              <TableCell className="code-column">
                 <span className="task-id">{task.id}</span>
-                <button
-                  type="button"
-                  className="list-title"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onOpen(task)
-                  }}
-                >
-                  {task.title}
-                </button>
-              </div>
+              </TableCell>
+            )}
+            <TableCell>
+              <button
+                type="button"
+                className="list-title"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onOpen(task)
+                }}
+              >
+                {task.title}
+              </button>
+              {compact && (
+                <div className="compact-task-meta">
+                  {task.id}
+                  <span aria-hidden>·</span>
+                  <span>
+                    <span className="sr-only">Phụ trách </span>
+                    {assigneeNames[task.assignee]}
+                  </span>
+                </div>
+              )}
             </TableCell>
             <TableCell>
               <StatusTag status={task.status} />
+              {compact && (
+                <span className={task.priority === 'normal' ? 'sr-only' : 'compact-task-meta'}>
+                  Ưu tiên {priorityNames[task.priority].toLocaleLowerCase('vi')}
+                </span>
+              )}
             </TableCell>
-            <TableCell>
-              <Owner assignee={task.assignee} />
-            </TableCell>
-            <TableCell>
-              <PriorityTag priority={task.priority} />
-            </TableCell>
+            {!compact && (
+              <TableCell>
+                <Owner assignee={task.assignee} />
+              </TableCell>
+            )}
+            {!compact && (
+              <TableCell>
+                <PriorityTag priority={task.priority} />
+              </TableCell>
+            )}
           </TableRow>
         )}
       </TableBody>

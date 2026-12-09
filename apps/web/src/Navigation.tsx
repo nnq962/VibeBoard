@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type Ref } from 'react'
 import {
   DashboardNavRow,
   DashboardSidebar,
   type DashboardNavItem,
 } from '@/components/application/dashboard/dashboard-sidebar'
 import { Button, ButtonLink } from '@/components/base/buttons/button'
-import { Counter } from '@/components/base/badges/counter'
 import { Drawer } from '@/components/base/drawer/drawer'
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/base/modal/modal'
-import { ProgressBar } from '@/components/base/progress/progress'
+import { ProgressCircle } from '@/components/base/progress/progress'
+import { cx } from '@/utils/cx'
 import type { Project } from '@vibeboard/contracts'
+import { version as webVersion } from '../package.json'
 import {
   AddIcon,
   BrandIcon,
@@ -19,10 +20,10 @@ import {
   FolderIcon,
   GuideIcon,
   ListIcon,
+  MenuIcon,
+  ProjectIcon,
   ReviewIcon,
   SettingsIcon,
-  StorageIcon,
-  projectArt,
 } from './icons'
 import { projectColorClass } from './presentation'
 
@@ -30,23 +31,63 @@ interface NavProps {
   projects: Project[]
   scope: string
   reviewCount: number
-  online: boolean
+  connection: 'connected' | 'connecting' | 'offline'
   onSelect: (scope: string) => void
   onCreate: () => void
+  onGuide: () => void
+}
+
+function WebVersion() {
+  return (
+    <span className="web-version" title="Phiên bản web">
+      <span className="sr-only">Phiên bản web </span>v{webVersion}
+    </span>
+  )
+}
+
+export function MobileBar({
+  menuRef,
+  onMenu,
+}: {
+  menuRef: Ref<HTMLButtonElement>
+  onMenu: () => void
+}) {
+  return (
+    <div className="mobile-bar">
+      <Button
+        ref={menuRef}
+        variant="ghost"
+        size="small"
+        iconOnly
+        leadingIcon={MenuIcon}
+        aria-label="Mở điều hướng"
+        onClick={onMenu}
+      />
+      <span className="text-body-semibold text-text-primary">VibeBoard</span>
+      <WebVersion />
+    </div>
+  )
 }
 
 function WorkspaceNav({
   projects,
   scope,
   reviewCount,
-  online,
+  connection,
   onSelect,
   onCreate,
+  onGuide,
   onClose,
 }: NavProps & { onClose?: () => void }) {
   const main: DashboardNavItem[] = [
     { key: 'all', label: 'Tất cả công việc', icon: ListIcon, href: '#all' },
-    { key: 'review', label: 'Chờ tôi duyệt', icon: ReviewIcon, href: '#review', badge: reviewCount },
+    {
+      key: 'review',
+      label: 'Chờ tôi duyệt',
+      icon: ReviewIcon,
+      href: '#review',
+      badge: reviewCount,
+    },
   ]
   const row = (item: DashboardNavItem) => (
     <DashboardNavRow key={item.key} item={item} selected={scope === item.key} onSelect={onSelect} />
@@ -73,16 +114,28 @@ function WorkspaceNav({
         </div>
       }
       footer={
-        <div className="mx-2 mb-1 flex items-center gap-3 border-t border-separator-border px-1.5 pt-4 pb-2">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border-button-default bg-background-primary-default shadow-card">
-            <StorageIcon className="size-5 text-foreground-icon-secondary" aria-hidden />
-          </span>
-          <div>
-            <p className="text-body-medium text-text-primary">Máy cá nhân</p>
-            <p className="flex items-center gap-1.5 text-caption-1-regular text-text-secondary">
-              <span aria-hidden className={online ? 'status-light online' : 'status-light'} />
-              {online ? 'Đã kết nối SQLite' : 'Đang kết nối'}
-            </p>
+        <div className="nav-footer">
+          <Button
+            variant="ghost"
+            size="small"
+            className="nav-utility"
+            leadingIcon={GuideIcon}
+            onClick={onGuide}
+          >
+            Hướng dẫn Agent
+          </Button>
+          <div className="nav-build">
+            <span className="inline-flex items-center gap-2">
+              <span aria-hidden className="status-light" data-state={connection} />
+              {
+                {
+                  connected: 'Đã kết nối SQLite',
+                  connecting: 'Đang kết nối',
+                  offline: 'Mất kết nối',
+                }[connection]
+              }
+            </span>
+            <WebVersion />
           </div>
         </div>
       }
@@ -145,6 +198,7 @@ export function Navigation({
 }
 
 export function ProjectHeader({
+  title,
   project,
   review,
   done,
@@ -153,6 +207,7 @@ export function ProjectHeader({
   onAdd,
   hasProjects,
 }: {
+  title: string
   project?: Project
   review: boolean
   done: number
@@ -161,81 +216,59 @@ export function ProjectHeader({
   onSettings: () => void
   onAdd: () => void
 }) {
-  const title = project?.name ?? (review ? 'Chờ tôi duyệt' : 'Tất cả công việc')
-  const description = project
-    ? project.description || project.repoPath
-    : review
-      ? 'Đọc kết quả Agent bàn giao và kiểm tra từng công việc.'
-      : 'Công việc trong tất cả dự án của bạn.'
-  const SectionIcon = review ? ReviewIcon : ListIcon
+  const SectionIcon = project ? ProjectIcon : review ? ReviewIcon : ListIcon
   return (
     <header className="project-header">
       <div className="project-intro">
-        {project ? (
-          <img className="project-art" src={projectArt} alt="" />
-        ) : (
-          <span className="overview-glyph">
-            <SectionIcon className="size-9" aria-hidden />
-          </span>
-        )}
+        <span
+          className={cx(
+            'project-symbol',
+            project ? projectColorClass[project.color] : 'text-foreground-icon-secondary',
+          )}
+        >
+          <SectionIcon className="size-6" aria-hidden />
+        </span>
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <h1 className="project-name text-title-1-semibold lg:text-display-4-medium text-text-primary">
-              {title}
-            </h1>
-            {project?.isDemo && (
-              <span className="rounded-md border border-separator-border px-1.5 py-0.5 text-caption-2-medium text-text-secondary">
-                Dự án mẫu
-              </span>
+          <div className="flex items-center gap-1.5">
+            <h1 className="project-name">{title}</h1>
+            {project && (
+              <Button
+                variant="ghost"
+                size="small"
+                iconOnly
+                className="project-settings"
+                aria-label="Cài đặt dự án"
+                title="Cài đặt dự án"
+                leadingIcon={SettingsIcon}
+                onClick={onSettings}
+              />
             )}
           </div>
-          {description && (
-            <p className="project-description mt-1 text-body-regular text-text-secondary">
-              {description}
-            </p>
-          )}
-          {hasProjects && (total > 0 || review) && (
-            <div className="mt-2.5 flex items-center gap-2 text-caption-1-medium text-text-secondary">
-              {review ? (
-                <>
-                  <Counter>{total}</Counter> công việc cần duyệt
-                </>
-              ) : (
-                <>
-                  <ProgressBar
-                    aria-label="Tiến độ hoàn tất"
-                    value={done}
-                    maxValue={total || 1}
-                    size="sm"
-                    className="w-14"
-                  />
-                  <span>
-                    {done}/{total} hoàn tất
-                  </span>
-                </>
-              )}
+          {!review && total > 0 && (
+            <div className="project-progress">
+              <ProgressCircle
+                size="sm"
+                aria-label="Tiến độ hoàn tất"
+                value={done}
+                maxValue={total}
+              />
+              <span>
+                {done}/{total} hoàn tất
+              </span>
             </div>
           )}
         </div>
       </div>
-      {hasProjects && (
-        <div className="project-actions">
-          {project && (
-            <Button
-              variant="secondary"
-              iconOnly
-              aria-label="Cài đặt dự án"
-              title="Cài đặt dự án"
-              leadingIcon={SettingsIcon}
-              onClick={onSettings}
-            />
-          )}
-          {(total > 0 || review) && (
-            <Button leadingIcon={AddIcon} onClick={onAdd}>
-              Thêm công việc
-            </Button>
-          )}
-        </div>
+      {hasProjects && (total > 0 || review) && (
+        <Button
+          className="add-task"
+          aria-label="Thêm công việc"
+          leadingIcon={AddIcon}
+          onClick={onAdd}
+        >
+          <span className="hidden sm:inline">Thêm công việc</span>
+          <span className="sm:hidden">Thêm</span>
+        </Button>
       )}
     </header>
   )
