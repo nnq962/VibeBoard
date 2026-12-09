@@ -1,4 +1,6 @@
 import type { SVGProps } from 'react'
+import sunUrl from './assets/iconly/light/Sun - 60058.svg?url'
+import moonUrl from './assets/iconly/light/Moon - 59997.svg?url'
 import errorUrl from './assets/iconly/light/Danger Circle - 38186.svg?url'
 import sortUrl from './assets/iconly/light/Swap vertical - 54150.svg?url'
 import brandUrl from './assets/iconly/light/Layers - 56649.svg?url'
@@ -52,6 +54,8 @@ function fromIconly(url: string) {
 }
 
 export const ErrorIcon = fromIconly(errorUrl)
+export const SunIcon = fromIconly(sunUrl)
+export const MoonIcon = fromIconly(moonUrl)
 export const SortIcon = fromIconly(sortUrl)
 export const BrandIcon = fromIconly(brandUrl)
 export const BoardIcon = fromIconly(boardUrl)

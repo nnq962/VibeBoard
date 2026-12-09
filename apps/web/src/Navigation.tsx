@@ -13,6 +13,7 @@ import { version } from '../package.json'
 import { AddIcon, BrandIcon, CheckIcon, CloseIcon, CopyIcon, FolderIcon, GuideIcon, ListIcon, ReviewIcon, SettingsIcon } from './icons'
 import { ProjectSwatch, statusTones } from './presentation'
 import { OverlayLayout } from './OverlayLayout'
+import { ThemeToggle } from './ui/ThemeToggle'
 
 interface NavProps {
   projects: Project[]
@@ -117,7 +118,10 @@ export function WorkspaceBar({ project }: { project?: Project }) {
           <span className="truncate font-mono text-xs text-foreground">{project.id}</span></>
           : <><ListIcon className="size-4" /><span>Công việc</span></>}
       </div>
-      <span className="ml-auto font-mono text-xs text-muted-foreground md:hidden" title="Phiên bản web">v{version}</span>
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <span className="font-mono text-xs text-muted-foreground md:hidden" title="Phiên bản web">v{version}</span>
+        <ThemeToggle />
+      </div>
     </header>
   )
 }

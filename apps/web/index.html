@@ -4,6 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#ffffff" />
+    <script>
+      (() => {
+        // Apply the saved theme before the app bundle loads, including on a cold start.
+        const root = document.documentElement
+        let dark = matchMedia('(prefers-color-scheme: dark)').matches
+        try {
+          const saved = localStorage.getItem('vibeboard-theme')
+          if (saved === 'light' || saved === 'dark') dark = saved === 'dark'
+          else if (saved && saved !== 'system') localStorage.removeItem('vibeboard-theme')
+        } catch { /* Storage can be unavailable in private browsing. */ }
+        root.classList.toggle('dark', dark)
+        root.style.colorScheme = dark ? 'dark' : 'light'
+
+        const themeColor = document.querySelector('meta[name="theme-color"]')
+        const syncThemeColor = () => {
+          themeColor.content = root.classList.contains('dark') ? '#0a0a0a' : '#ffffff'
+        }
+        syncThemeColor()
+        new MutationObserver(syncThemeColor).observe(root, { attributes: true, attributeFilter: ['class'] })
+      })()
+    </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>VibeBoard · Bảng công việc</title>
   </head>
