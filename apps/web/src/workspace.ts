@@ -3,9 +3,11 @@ import type { Workspace } from '@vibeboard/contracts'
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(message: string, status: number) {
+  readonly issues: { field: string; message: string }[]
+  constructor(message: string, status: number, issues: ApiError['issues'] = []) {
     super(message)
     this.status = status
+    this.issues = issues
   }
 }
 
@@ -17,7 +19,7 @@ export async function api<T>(path: string, method = 'GET', data?: unknown): Prom
   })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
-    throw new ApiError(body.error ?? 'Không thể kết nối với VibeBoard.', response.status)
+    throw new ApiError(body.error ?? 'Không thể kết nối với VibeBoard.', response.status, Array.isArray(body.issues) ? body.issues : [])
   }
   return response.status === 204 ? (undefined as T) : response.json()
 }

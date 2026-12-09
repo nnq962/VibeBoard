@@ -6,16 +6,21 @@ export const assignees = ['unassigned', 'me', 'agent'] as const
 export const defaultProjectColor = 'neutral'
 export const projectColors = [defaultProjectColor, 'violet', 'blue', 'teal', 'orange', 'rose'] as const
 
+export const projectLimits = { name: 80, id: 8, description: 500, repoPath: 1024 } as const
+export const taskLimits = { title: 160, description: 32000, result: 32000 } as const
+
 const projectId = z
-  .string()
+  .string({ error: 'Nhập mã dự án.' })
   .trim()
   .toUpperCase()
-  .regex(/^[A-Z][A-Z0-9]{0,7}$/, 'Mã dự án gồm 1–8 chữ cái hoặc chữ số và bắt đầu bằng chữ cái.')
+  .min(1, { error: 'Nhập mã dự án.', abort: true })
+  .max(projectLimits.id, 'Mã dự án tối đa 8 ký tự.')
+  .regex(/^[A-Z][A-Z0-9]*$/, 'Bắt đầu mã bằng chữ cái A–Z và chỉ dùng chữ cái hoặc chữ số.')
 const projectFields = z.strictObject({
-  name: z.string().trim().min(1, 'Nhập tên dự án.').max(80, 'Tên dự án tối đa 80 ký tự.'),
-  description: z.string().trim().max(500, 'Mô tả dự án tối đa 500 ký tự.'),
-  repoPath: z.string().trim().max(1024),
-  color: z.enum(projectColors),
+  name: z.string({ error: 'Nhập tên dự án.' }).trim().min(1, 'Nhập tên dự án.').max(projectLimits.name, 'Tên dự án tối đa 80 ký tự.'),
+  description: z.string().trim().max(projectLimits.description, 'Mô tả dự án tối đa 500 ký tự.'),
+  repoPath: z.string().trim().max(projectLimits.repoPath, 'Đường dẫn thư mục tối đa 1.024 ký tự.'),
+  color: z.enum(projectColors, { error: 'Chọn một màu dự án trong danh sách.' }),
 })
 
 export const createProject = projectFields.extend({
@@ -29,12 +34,12 @@ export const updateProject = projectFields
   .refine((p) => Object.keys(p).length > 0, 'Cần ít nhất một thay đổi.')
 
 const taskFields = z.strictObject({
-  title: z.string().trim().min(1, 'Nhập tiêu đề công việc.').max(160, 'Tiêu đề tối đa 160 ký tự.'),
-  description: z.string().max(32000, 'Mô tả tối đa 32.000 ký tự.'),
-  result: z.string().max(32000, 'Kết quả tối đa 32.000 ký tự.'),
-  status: z.enum(statuses),
-  priority: z.enum(priorities),
-  assignee: z.enum(assignees),
+  title: z.string({ error: 'Nhập tiêu đề công việc.' }).trim().min(1, 'Nhập tiêu đề công việc.').max(taskLimits.title, 'Tiêu đề tối đa 160 ký tự.'),
+  description: z.string().max(taskLimits.description, 'Mô tả tối đa 32.000 ký tự.'),
+  result: z.string().max(taskLimits.result, 'Kết quả tối đa 32.000 ký tự.'),
+  status: z.enum(statuses, { error: 'Chọn trạng thái công việc.' }),
+  priority: z.enum(priorities, { error: 'Chọn mức ưu tiên.' }),
+  assignee: z.enum(assignees, { error: 'Chọn người phụ trách trong danh sách.' }),
 })
 
 export const createTask = taskFields.extend({

@@ -5,6 +5,19 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { buildApp } from '../src/app.ts'
 
+test('an empty project returns a Vietnamese issue for every required field in one response', async (t) => {
+  const app = buildApp({ database: ':memory:', seedDemo: false, serveWeb: false })
+  t.after(() => app.close())
+  for (const payload of [{}, { name: '  ', id: '' }]) {
+    const response = await app.inject({ method: 'POST', url: '/api/projects', payload })
+    assert.equal(response.statusCode, 400)
+    assert.deepEqual(response.json().issues, [
+      { field: 'name', message: 'Nhập tên dự án.' },
+      { field: 'id', message: 'Nhập mã dự án.' },
+    ])
+  }
+})
+
 test('Agent creates and claims a task, sends it to review, and the owner approves it', async (t) => {
   const app = buildApp({ database: ':memory:', seedDemo: false, serveWeb: false })
   t.after(() => app.close())

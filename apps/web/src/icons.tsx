@@ -1,4 +1,6 @@
 import type { SVGProps } from 'react'
+import errorUrl from './assets/iconly/light/Danger Circle - 38186.svg?url'
+import sortUrl from './assets/iconly/light/Swap vertical - 54150.svg?url'
 import brandUrl from './assets/iconly/light/Layers - 56649.svg?url'
 import boardUrl from './assets/iconly/light/Grid interface - 9242.svg?url'
 import listUrl from './assets/iconly/light/Bulleted list - 58964.svg?url'
@@ -49,6 +51,8 @@ function fromIconly(url: string) {
   }
 }
 
+export const ErrorIcon = fromIconly(errorUrl)
+export const SortIcon = fromIconly(sortUrl)
 export const BrandIcon = fromIconly(brandUrl)
 export const BoardIcon = fromIconly(boardUrl)
 export const ListIcon = fromIconly(listUrl)

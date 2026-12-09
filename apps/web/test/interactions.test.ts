@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import { chromium, type Browser } from 'playwright'
+import { buildApp } from '../../api/src/app.ts'
+
+const app = buildApp({ database: ':memory:' })
+let browser: Browser
+let origin: string
+
+before(async () => {
+  origin = await app.listen({ host: '127.0.0.1', port: 0 })
+  browser = await chromium.launch({ channel: 'chrome' })
+})
+
+after(async () => {
+  await browser?.close()
+  await app.close()
+})
+
+test('the first click on Create reports both missing project fields, even near the button edge', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 850 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin)
+  await page.getByRole('button', { name: 'Thêm dự án', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Tạo dự án' })
+  const name = dialog.getByRole('textbox', { name: 'Tên dự án' })
+  const code = dialog.getByRole('textbox', { name: 'Mã dự án' })
+  const save = dialog.getByRole('button', { name: 'Tạo dự án' })
+  await name.focus()
+  assert.equal(await dialog.getByRole('alert').count(), 0)
+
+  // Leaving the name field used to move the submit button between pointerdown and pointerup.
+  await save.click({ position: { x: 12, y: 3 }, delay: 100 })
+  await dialog.getByText('Nhập mã dự án.', { exact: true }).waitFor()
+  assert.deepEqual(await dialog.getByRole('alert').allTextContents(), ['Nhập tên dự án.', 'Nhập mã dự án.'])
+  assert.equal(await name.getAttribute('aria-invalid'), 'true')
+  assert.equal(await code.getAttribute('aria-invalid'), 'true')
+  assert(await name.evaluate(input => input === document.activeElement))
+
+  await name.fill('Dự án mới')
+  assert.equal(await code.inputValue(), 'DAM')
+  assert.equal(await dialog.getByRole('alert').count(), 0)
+})
+
+test('priority header cycles through both ranked directions and restores the original order', async (t) => {
+  const page = await browser.newPage()
+  t.after(() => page.close())
+  await page.goto(origin + '/#VB')
+  await page.getByRole('tab', { name: 'Danh sách' }).click()
+  const table = page.getByRole('table', { name: 'Danh sách công việc' })
+  const header = table.getByRole('columnheader', { name: 'Ưu tiên' })
+  const sort = header.getByRole('button', { name: 'Ưu tiên' })
+  const rows = table.locator('tbody tr')
+  await rows.first().waitFor()
+  const initial = await rows.allTextContents()
+  const levels = () => rows.locator('[data-priority]').evaluateAll(badges => badges.map(badge => badge.textContent))
+  const initialLevels = await levels()
+  const highFirst = ['Cao', 'Thường', 'Thấp']
+  const expected = (order: string[]) => order.flatMap(level => initialLevels.filter(value => value === level))
+
+  await sort.press('Enter')
+  assert.equal(await header.getAttribute('aria-sort'), 'descending')
+  assert.deepEqual(await levels(), expected(highFirst))
+  await sort.press('Space')
+  assert.equal(await header.getAttribute('aria-sort'), 'ascending')
+  assert.deepEqual(await levels(), expected(highFirst.toReversed()))
+  await sort.click()
+  assert.equal(await header.getAttribute('aria-sort'), null)
+  assert.deepEqual(await rows.allTextContents(), initial)
+})

@@ -1,10 +1,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Button, Choice, Input, Textarea } from './ui/controls'
+import { fieldMessages, useFormFeedback } from './ui/use-form-feedback'
 import { CheckIcon, TrashIcon } from './icons'
 import {
   createProject,
   createTask,
   defaultProjectColor,
+  projectLimits,
+  taskLimits,
   type Project,
   type ProjectColor,
   type ProjectInput,
@@ -25,7 +28,7 @@ import {
   priorityNames,
   statusNames,
 } from './presentation'
-import { api, messageOf } from './workspace'
+import { api, ApiError, messageOf } from './workspace'
 import { OverlayLayout } from './OverlayLayout'
 
 interface DeleteAction {
@@ -154,6 +157,17 @@ export function TaskEditor({
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const changedOutside = Boolean(baseline && latestTask && baseline.version !== latestTask.version)
+  const input = createTask.safeParse(values)
+  const messages = fieldMessages(input.error?.issues ?? [])
+  if (!task && !projects.some(project => project.id === projectId)) {
+    messages.projectId = projects.length ? 'Chọn một dự án hiện có cho công việc.' : 'Tạo dự án trước khi thêm công việc.'
+  }
+  const feedback = useFormFeedback({ ...values, projectId }, messages)
+  const { formRef } = feedback
+
+  useEffect(() => {
+    if (task && editing) formRef.current?.querySelector<HTMLInputElement>('[name="title"]')?.focus()
+  }, [editing, task, formRef])
 
   function field<K extends keyof TaskInput>(key: K, value: TaskInput[K]) {
     setValues((current) => ({ ...current, [key]: value }))
@@ -161,20 +175,19 @@ export function TaskEditor({
   async function save(e: FormEvent) {
     e.preventDefault()
     if (busy || changedOutside || confirmDelete || (baseline && !latestTask)) return
-    const input = createTask.safeParse(values)
-    if (!input.success) {
-      setError(input.error.issues[0].message)
-      return
-    }
-    setBusy(true)
     setError('')
+    if (!feedback.validate() || !input.success) return
+    setBusy(true)
     try {
       if (baseline)
         await api('/tasks/' + baseline.id, 'PATCH', { ...input.data, expectedVersion: baseline.version })
       else await api('/projects/' + projectId + '/tasks', 'POST', input.data)
       await onSaved(baseline ? 'Đã lưu công việc ' + baseline.id + '.' : 'Đã tạo công việc.')
     } catch (err) {
-      setError(messageOf(err))
+      const issues = err instanceof ApiError && err.status === 404 && !baseline
+        ? [{ field: 'projectId', message: 'Dự án vừa bị xóa. Chọn dự án khác để lưu công việc.' }]
+        : err instanceof ApiError ? err.issues : []
+      if (!feedback.report(issues)) setError(messageOf(err))
       setBusy(false)
     }
   }
@@ -198,6 +211,7 @@ export function TaskEditor({
     if (!latestTask) return
     setBaseline(latestTask)
     setValues(taskValues(latestTask.status, latestTask))
+    feedback.reset()
     setError('')
   }
   async function approve() {
@@ -323,33 +337,39 @@ export function TaskEditor({
         />
       }
     >
-      <form id={formId} onSubmit={save} inert={confirmDelete} className="editor-fields">
+      <form id={formId} ref={feedback.formRef} noValidate onSubmit={save} inert={confirmDelete || busy} aria-busy={busy} className="editor-fields">
         {conflict}
         {!task && (
           <Choice
+            {...feedback.field('projectId')}
             label="Dự án"
+            required
             value={projectId}
             choices={Object.fromEntries(projects.map((p) => [p.id, p.name]))}
             onChange={setProjectId}
           />
         )}
         <Input
+          {...feedback.field('title')}
           label="Tiêu đề"
           value={values.title}
           onChange={(v) => field('title', v)}
           autoFocus
           required
-          maxLength={160}
+          limit={taskLimits.title}
           placeholder="Tên công việc"
         />
         <Textarea
+          {...feedback.field('description')}
           label="Mô tả"
           value={values.description}
+          limit={taskLimits.description}
           onChange={(v) => field('description', v)}
           rows={4}
           placeholder="Yêu cầu và cách kiểm tra kết quả"
         />
         <Choice
+          {...feedback.field('status')}
           label="Trạng thái"
           value={values.status}
           choices={statusNames}
@@ -358,6 +378,7 @@ export function TaskEditor({
         />
         <div className="field-pair">
           <Choice
+            {...feedback.field('priority')}
             label="Ưu tiên"
             value={values.priority}
             choices={priorityNames}
@@ -365,6 +386,7 @@ export function TaskEditor({
             onChange={(v) => field('priority', v)}
           />
           <Choice
+            {...feedback.field('assignee')}
             label="Phụ trách"
             value={values.assignee}
             choices={assigneeNames}
@@ -373,8 +395,10 @@ export function TaskEditor({
           />
         </div>
         <Textarea
+          {...feedback.field('result')}
           label="Kết quả thực hiện"
           value={values.result}
+          limit={taskLimits.result}
           onChange={(v) => field('result', v)}
           rows={3}
           placeholder="Ghi chú hoặc đường dẫn để duyệt"
@@ -393,15 +417,17 @@ function suggestId(name: string) {
       .toUpperCase()
       .match(/[A-Z0-9]+/g) ?? []
   const code = words.length > 1 ? words.map((w) => w[0]).join('') : (words[0] ?? '')
-  return code.replace(/^[^A-Z]+/, '').slice(0, words.length > 1 ? 8 : 3)
+  return code.replace(/^[^A-Z]+/, '').slice(0, words.length > 1 ? projectLimits.id : 3)
 }
 
 export function ProjectEditor({
   project,
+  projects,
   onClose,
   onSaved,
 }: {
   project?: Project
+  projects: Project[]
   onClose: () => void
   onSaved: (id?: string) => Promise<void>
 }) {
@@ -413,26 +439,33 @@ export function ProjectEditor({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const { id, name, description, repoPath, color } = values
+  const draft = { id, name, description, repoPath, color }
+  const input = createProject.safeParse(draft)
+  const messages = fieldMessages(input.error?.issues ?? [])
+  if (!project && !messages.id && projects.some(p => p.id === id.trim().toUpperCase())) {
+    messages.id = 'Mã dự án đã được sử dụng. Chọn một mã khác.'
+  }
+  const feedback = useFormFeedback(draft, messages)
+
   function field<K extends keyof ProjectInput>(key: K, value: ProjectInput[K]) {
     setValues((p) => ({ ...p, [key]: value }))
   }
   async function save(e: FormEvent) {
     e.preventDefault()
     if (busy || confirmDelete) return
-    const { id, name, description, repoPath, color } = values
-    const input = createProject.safeParse({ id, name, description, repoPath, color })
-    if (!input.success) {
-      setError(input.error.issues[0].message)
-      return
-    }
-    setBusy(true)
     setError('')
+    if (!feedback.validate() || !input.success) return
+    setBusy(true)
     try {
       if (project) await api('/projects/' + id, 'PATCH', { name, description, repoPath, color })
       else await api('/projects', 'POST', input.data)
-      await onSaved(id)
+      await onSaved(input.data.id)
     } catch (err) {
-      setError(messageOf(err))
+      const issues = !project && err instanceof ApiError && err.status === 409
+        ? [{ field: 'id', message: 'Mã dự án đã được sử dụng. Chọn một mã khác.' }]
+        : err instanceof ApiError ? err.issues : []
+      if (!feedback.report(issues)) setError(messageOf(err))
       setBusy(false)
     }
   }
@@ -477,30 +510,35 @@ export function ProjectEditor({
         />
       }
     >
-      <form id={formId} onSubmit={save} inert={confirmDelete} className="editor-fields">
+      <form id={formId} ref={feedback.formRef} noValidate onSubmit={save} inert={confirmDelete || busy} aria-busy={busy} className="editor-fields">
         <Input
+          {...feedback.field('name')}
           label="Tên dự án"
           value={values.name}
           onChange={(name) => setValues((p) => ({ ...p, name, id: customId ? p.id : suggestId(name) }))}
           autoFocus
           required
-          maxLength={80}
+          limit={projectLimits.name}
           placeholder="Ví dụ: Website cá nhân"
         />
         <div className="field-pair">
           <Input
+            {...feedback.field('id')}
             label="Mã dự án"
             dir="ltr"
             value={values.id}
             readOnly={Boolean(project)}
+            required={!project}
+            hint={project ? 'Mã cố định sau khi tạo dự án.' : '1–8 ký tự, bắt đầu bằng A–Z.'}
             onChange={(id) => {
               setCustomId(true)
               field('id', id.toUpperCase())
             }}
             placeholder="WEB"
-            maxLength={8}
+            limit={projectLimits.id}
           />
           <Choice
+            {...feedback.field('color')}
             label="Màu dự án"
             value={values.color}
             choices={colorNames}
@@ -509,16 +547,20 @@ export function ProjectEditor({
           />
         </div>
         <Textarea
+          {...feedback.field('description')}
           label="Mô tả"
           value={values.description}
           onChange={(v) => field('description', v)}
           rows={3}
-          maxLength={500}
+          limit={projectLimits.description}
+          trimCount
           placeholder="Mục tiêu của dự án"
         />
         <Input
+          {...feedback.field('repoPath')}
           label="Thư mục repo"
           dir="ltr"
+          limit={projectLimits.repoPath}
           value={values.repoPath}
           onChange={(v) => field('repoPath', v)}
           hint="Đường dẫn để Agent mở đúng thư mục trên máy."

@@ -58,6 +58,7 @@ docs/
 | `pnpm dev:web` / `pnpm dev:api` | Chạy riêng một ứng dụng |
 | `pnpm typecheck` | Kiểm tra kiểu trên toàn workspace |
 | `pnpm test` | Chạy kiểm thử với DB tạm |
+| `pnpm test:web` | Kiểm tra biểu mẫu và sắp xếp bằng Google Chrome trên máy, dùng SQLite trong bộ nhớ |
 | `pnpm build` | Kiểm tra kiểu và tạo bản build web |
 
 DB mặc định ở `data/vibeboard.sqlite`. Đổi vị trí bằng `VIBEBOARD_DB` (nên dùng đường dẫn tuyệt đối). Đổi cổng API bằng `VIBEBOARD_PORT` trước khi chạy. Cả web và API mặc định lắng nghe trên `127.0.0.1` cho một người và Agent chạy cùng máy.

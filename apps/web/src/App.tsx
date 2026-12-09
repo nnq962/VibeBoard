@@ -9,7 +9,8 @@ import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Board, TaskList } from './Board'
+import { Board } from './Board'
+import { TaskList, type TaskSort } from './TaskList'
 import { ProjectEditor, TaskEditor } from './Editors'
 import { AgentGuide, Navigation, ProjectHeader, WorkspaceBar } from './Navigation'
 import { OverlayHost } from './OverlayLayout'
@@ -42,7 +43,7 @@ function FilterMenu({ filters, onChange }: { filters: Filters; onChange: (next: 
         <Choice label="Ưu tiên" value={filters.priority} choices={{ all: 'Tất cả', ...priorityNames }}
           icon={priority => priority !== 'all' && <PriorityMark priority={priority} />} onChange={priority => onChange({ ...filters, priority })} />
         <div className="flex justify-between gap-2">
-          <Button size="sm" variant="ghost" onClick={() => onChange(emptyFilters)}>Xóa bộ lọc</Button>
+          <Button size="sm" variant="ghost" disabled={!count} onClick={() => onChange(emptyFilters)}>Xóa bộ lọc</Button>
           <Button size="sm" onClick={() => setOpen(false)}>Xong</Button>
         </div>
       </PopoverContent>
@@ -54,6 +55,7 @@ export function App() {
   const { workspace, refresh, connectionError } = useWorkspace()
   const [locationScope, setLocationScope] = useState(() => location.hash.slice(1))
   const [view, setView] = useState('board')
+  const [sort, setSort] = useState<TaskSort>(null)
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState<Filters>(emptyFilters)
   const [session, setSession] = useState<PanelSession | null>(null)
@@ -67,6 +69,7 @@ export function App() {
   const pageTitle = project?.name ?? (review ? 'Chờ tôi duyệt' : 'Tất cả công việc')
   const inScope = allTasks.filter(task => project ? task.projectId === project.id : !review || task.status === 'review')
   const term = normalize(search.trim())
+  const filtering = Boolean(term || filters.priority !== 'all' || filters.assignee !== 'all')
   const tasks = inScope.filter(task =>
     (!term || normalize([task.id, task.title, task.description].join(' ')).includes(term)) &&
     (filters.priority === 'all' || filters.priority === task.priority) && (filters.assignee === 'all' || filters.assignee === task.assignee))
@@ -84,7 +87,7 @@ export function App() {
     location.hash = next
   }
   function addTask(status: Status) { show(projects.length ? { kind: 'task', status } : { kind: 'project' }) }
-  function openTask(task: Task) { show({ kind: 'task', task, status: task.status }) }
+  function openTask(task: Task, trigger: HTMLElement | null) { show({ kind: 'task', task, status: task.status }, trigger) }
 
   useEffect(() => {
     function handleHash() {
@@ -169,10 +172,11 @@ export function App() {
           </AlertDescription></Alert>}
           {!workspace ? <p role="status" className="text-sm text-muted-foreground">{connectionError ? 'Chưa tải được dữ liệu.' : 'Đang tải công việc…'}</p> : <>
             <ProjectHeader title={pageTitle} project={project} review={review} done={inScope.filter(task => task.status === 'done').length}
-              total={inScope.length} canAdd={projects.length > 0} onSettings={() => show({ kind: 'project', project })} onAdd={() => addTask(review ? 'review' : 'todo')} />
+              total={inScope.length} filteredCount={filtering ? tasks.length : undefined} canAdd={projects.length > 0}
+              onSettings={() => show({ kind: 'project', project })} onAdd={() => addTask(review ? 'review' : 'todo')} />
             {!projects.length ? empty : review ? <section aria-label="Công việc chờ duyệt" className="mt-6">
               {inScope.length > 0 && <div className="task-toolbar justify-end">{controls}</div>}
-              {empty ?? <TaskList tasks={tasks} onOpen={openTask} />}
+              {empty ?? <TaskList tasks={tasks} sort={sort} onSort={setSort} onOpen={openTask} />}
             </section> : <Tabs value={view} onValueChange={next => { if (typeof next === 'string') setView(next) }} className="mt-7 min-w-0 gap-0">
               <div className="task-toolbar justify-between">
                 <TabsList aria-label="Kiểu hiển thị">
@@ -182,7 +186,7 @@ export function App() {
                 {inScope.length > 0 && controls}
               </div>
               <TabsContent value="board" className="min-w-0">{inScope.length > 0 && empty ? empty : <Board tasks={tasks} onOpen={openTask} onMove={move} onAdd={addTask} />}</TabsContent>
-              <TabsContent value="list" className="min-w-0">{empty ?? <TaskList tasks={tasks} onOpen={openTask} />}</TabsContent>
+              <TabsContent value="list" className="min-w-0">{empty ?? <TaskList tasks={tasks} sort={sort} onSort={setSort} onOpen={openTask} />}</TabsContent>
             </Tabs>}
           </>}
         </div>
@@ -191,7 +195,7 @@ export function App() {
         {panel?.kind === 'task' && <TaskEditor task={panel.task} latestTask={allTasks.find(task => task.id === panel.task?.id)}
           projects={projects} initialProject={project?.id ?? projects[0]?.id ?? ''} status={panel.status} onClose={closePanel}
           onSaved={async text => { await refresh(); closePanel(); setNotice({ text }) }} />}
-        {panel?.kind === 'project' && <ProjectEditor project={panel.project} onClose={closePanel} onSaved={async id => {
+        {panel?.kind === 'project' && <ProjectEditor project={panel.project} projects={projects} onClose={closePanel} onSaved={async id => {
           await refresh(); navigate(id ?? 'all'); setNotice({ text: id ? 'Đã lưu dự án.' : 'Đã xóa dự án.' })
         }} />}
         {panel?.kind === 'guide' && <AgentGuide project={project} onClose={closePanel} />}
