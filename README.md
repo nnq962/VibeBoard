@@ -23,9 +23,9 @@ Mở [VibeBoard bản build](http://127.0.0.1:4317). Dừng chế độ dev trư
 ## Bắt đầu dự án thật
 
 1. Chọn **Thêm dự án**, đặt tên và mã để tạo task có mã riêng như `WEB-1`. Bạn có thể điền đường dẫn repo để Agent biết cần làm việc ở đâu.
-2. Chọn **Thêm công việc**, viết mô tả và chọn người phụ trách. Mở thẻ để đọc hoặc sửa. Kéo giữa các cột để lưu trạng thái mới. Trên bàn phím, bạn cũng có thể mở tiêu đề thẻ và đổi trường **Trạng thái**.
+2. Chọn **Thêm công việc**, viết mô tả và chọn người phụ trách. Mở thẻ để đọc mô tả và kết quả. Chọn **Chỉnh sửa** để cập nhật nội dung. Kéo giữa các cột để lưu trạng thái mới. Trên bàn phím, bạn cũng có thể mở tiêu đề thẻ và đổi trường **Trạng thái**.
 3. Mở **Hướng dẫn Agent** và sao chép yêu cầu vào công cụ Agent đang dùng. Bảng đọc lại dữ liệu sau mỗi bốn giây khi tab hiển thị và khi quay lại tab.
-4. Chọn **Chờ tôi duyệt** để xem công việc chờ kiểm tra của mọi dự án. Bạn có thể duyệt trong chi tiết hoặc kéo thẻ trên bảng Kanban.
+4. Chọn **Chờ tôi duyệt** để xem công việc chờ kiểm tra của mọi dự án. Chọn **Duyệt hoàn tất** trong chi tiết hoặc kéo thẻ trên bảng Kanban.
 
 Lần khởi tạo đầu có một dự án mẫu gồm bảy task. Các dự án bạn tự tạo luôn bắt đầu trống. Bạn có thể xóa mẫu trong **Cài đặt dự án**. Để tạo DB mới hoàn toàn trống, đặt `VIBEBOARD_DEMO=0` trước lần chạy đầu tiên.
 
@@ -33,9 +33,12 @@ Lần khởi tạo đầu có một dự án mẫu gồm bảy task. Các dự �
 
 ```text
 apps/
-  web/                React, Vite, template Kanban và component Astryx
-    .agents/skills/   Skill Astryx cho agent thiết kế
-    src/              Màn hình bảng, biểu mẫu và theme
+  web/                React, Vite, Tailwind CSS và BoardUI
+    .agents/skills/   Skill BoardUI chính thức cho Agent
+    src/              Màn hình bảng và biểu mẫu
+      components/     Component BoardUI cài qua CLI
+      styles/         Token, typography và CSS của BoardUI
+      assets/iconly/  Các icon Iconly Pro dùng trong VibeBoard
   api/                Fastify và kho dữ liệu SQLite
     migrations/       Thay đổi cấu trúc DB theo phiên bản
     src/              HTTP routes, lưu trữ và dữ liệu mẫu
@@ -55,8 +58,7 @@ docs/
 | `pnpm typecheck` | Kiểm tra kiểu trên toàn workspace |
 | `pnpm test` | Chạy kiểm thử với DB tạm |
 | `pnpm build` | Kiểm tra kiểu và tạo bản build web |
-| `pnpm --filter @vibeboard/web exec astryx doctor --built dist` | Kiểm tra cấu hình và bản build Astryx |
 
 DB mặc định ở `data/vibeboard.sqlite`. Đổi vị trí bằng `VIBEBOARD_DB` (nên dùng đường dẫn tuyệt đối). Đổi cổng API bằng `VIBEBOARD_PORT` trước khi chạy. Cả web và API mặc định lắng nghe trên `127.0.0.1` cho một người và Agent chạy cùng máy.
 
-Xem [hướng dẫn cho Agent](docs/agent-guide.md) và [tài liệu Astryx](https://astryx.atmeta.com/docs/getting-started).
+Xem [hướng dẫn cho Agent](docs/agent-guide.md) và [danh mục component BoardUI](https://www.boardui.com/components).

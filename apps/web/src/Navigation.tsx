@@ -1,24 +1,30 @@
 import { useEffect, useState } from 'react'
-import { Button } from '@astryxdesign/core/Button'
-import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog'
-import { Drawer } from '@astryxdesign/core/Drawer'
-import { HStack, VStack } from '@astryxdesign/core/Layout'
-import { Heading, Text } from '@astryxdesign/core/Text'
 import {
-  Check,
-  ChevronRight,
-  Copy,
-  Database,
-  FolderPlus,
-  Layers3,
-  ListChecks,
-  PanelsTopLeft,
-  ScanEye,
-  Terminal,
-  X,
-} from 'lucide-react'
-import { ProgressSummary } from './presentation'
+  DashboardNavRow,
+  DashboardSidebar,
+  type DashboardNavItem,
+} from '@/components/application/dashboard/dashboard-sidebar'
+import { Button, ButtonLink } from '@/components/base/buttons/button'
+import { Counter } from '@/components/base/badges/counter'
+import { Drawer } from '@/components/base/drawer/drawer'
+import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/base/modal/modal'
+import { ProgressBar } from '@/components/base/progress/progress'
 import type { Project } from '@vibeboard/contracts'
+import {
+  AddIcon,
+  BrandIcon,
+  CheckIcon,
+  CloseIcon,
+  CopyIcon,
+  FolderIcon,
+  GuideIcon,
+  ListIcon,
+  ReviewIcon,
+  SettingsIcon,
+  StorageIcon,
+  projectArt,
+} from './icons'
+import { projectColorClass } from './presentation'
 
 interface NavProps {
   projects: Project[]
@@ -29,7 +35,7 @@ interface NavProps {
   onCreate: () => void
 }
 
-function NavContent({
+function WorkspaceNav({
   projects,
   scope,
   reviewCount,
@@ -38,100 +44,75 @@ function NavContent({
   onCreate,
   onClose,
 }: NavProps & { onClose?: () => void }) {
+  const main: DashboardNavItem[] = [
+    { key: 'all', label: 'Tất cả công việc', icon: ListIcon, href: '#all' },
+    { key: 'review', label: 'Chờ tôi duyệt', icon: ReviewIcon, href: '#review', badge: reviewCount },
+  ]
+  const row = (item: DashboardNavItem) => (
+    <DashboardNavRow key={item.key} item={item} selected={scope === item.key} onSelect={onSelect} />
+  )
   return (
-    <VStack className="navigation-contents">
-      <HStack className="brand" gap={3} vAlign="center">
-        <img alt="" className="brand-mark" src="/favicon.svg" width="34" height="34" />
-        <Text className="brand-type">VibeBoard</Text>
-        {onClose && (
-          <Button
-            label="Đóng điều hướng"
-            variant="ghost"
-            size="sm"
-            isIconOnly
-            icon={<X size={16} />}
-            onClick={onClose}
-            className="push-end"
-          />
-        )}
-      </HStack>
-      <nav aria-label="Không gian làm việc">
-        <Text className="nav-heading">Không gian làm việc</Text>
-        <VStack gap={1}>
-          <Button
-            className={'nav-link ' + (scope === 'all' ? 'selected' : '')}
-            aria-current={scope === 'all' ? 'page' : undefined}
-            label="Tất cả công việc"
-            icon={<PanelsTopLeft size={17} />}
-            variant="ghost"
-            onClick={() => onSelect('all')}
-          />
-          <Button
-            className={'nav-link ' + (scope === 'review' ? 'selected' : '')}
-            aria-current={scope === 'review' ? 'page' : undefined}
-            label="Chờ tôi duyệt"
-            variant="ghost"
-            onClick={() => onSelect('review')}
-          >
-            <HStack gap={3} vAlign="center" width="100%">
-              <ScanEye size={17} />
-              <Text color="inherit">Chờ tôi duyệt</Text>
-              <Text className="review-count">{reviewCount}</Text>
-            </HStack>
-          </Button>
-        </VStack>
-        <HStack className="projects-heading" vAlign="center" hAlign="between">
-          <Text className="nav-heading">Dự án</Text>
-          <Button
-            label="Tạo dự án"
-            isIconOnly
-            icon={<FolderPlus size={16} />}
-            size="sm"
-            variant="ghost"
-            onClick={onCreate}
-          />
-        </HStack>
-        <VStack gap={1}>
-          {projects.map((project) => (
+    <DashboardSidebar
+      header={
+        <div className="flex items-center gap-2.5 px-3.5 py-4">
+          <span className="brand-sign">
+            <BrandIcon className="size-6" aria-hidden />
+          </span>
+          <span className="text-title-2-semibold text-text-primary">VibeBoard</span>
+          {onClose && (
             <Button
-              key={project.id}
-              label={project.name}
-              className={'nav-link project-link ' + (scope === project.id ? 'selected' : '')}
-              aria-current={scope === project.id ? 'page' : undefined}
+              className="ms-auto"
+              size="small"
               variant="ghost"
-              onClick={() => onSelect(project.id)}
-            >
-              <HStack width="100%" gap={3} vAlign="center">
-                <i className={'project-dot color-' + project.color} aria-hidden="true" />
-                <Text color="inherit" className="project-link-name" maxLines={1}>
-                  {project.name}
-                </Text>
-                {scope === project.id && <ChevronRight size={14} className="project-arrow" />}
-              </HStack>
-            </Button>
-          ))}
-          <Button
-            label="Thêm dự án"
-            icon={<FolderPlus size={16} />}
-            className="nav-link new-project"
-            variant="ghost"
-            onClick={onCreate}
-          />
-        </VStack>
-      </nav>
-      <HStack className="sidebar-footer" gap={3} vAlign="center">
-        <Text className="db-symbol">
-          <Database size={17} />
-        </Text>
-        <VStack gap={0.5}>
-          <Text weight="semibold">Workspace cục bộ</Text>
-          <HStack gap={1.5} vAlign="center">
-            <i className={'live-dot ' + (online ? 'is-live' : '')} aria-hidden="true" />
-            <Text className="connection-label">{online ? 'SQLite đã kết nối' : 'Đang kết nối'}</Text>
-          </HStack>
-        </VStack>
-      </HStack>
-    </VStack>
+              iconOnly
+              leadingIcon={CloseIcon}
+              aria-label="Đóng điều hướng"
+              onClick={onClose}
+            />
+          )}
+        </div>
+      }
+      footer={
+        <div className="mx-2 mb-1 flex items-center gap-3 border-t border-separator-border px-1.5 pt-4 pb-2">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border-button-default bg-background-primary-default shadow-card">
+            <StorageIcon className="size-5 text-foreground-icon-secondary" aria-hidden />
+          </span>
+          <div>
+            <p className="text-body-medium text-text-primary">Máy cá nhân</p>
+            <p className="flex items-center gap-1.5 text-caption-1-regular text-text-secondary">
+              <span aria-hidden className={online ? 'status-light online' : 'status-light'} />
+              {online ? 'Đã kết nối SQLite' : 'Đang kết nối'}
+            </p>
+          </div>
+        </div>
+      }
+    >
+      <section className="space-y-1">
+        <h2 className="nav-heading">Không gian làm việc</h2>
+        {main.map(row)}
+      </section>
+      <section className="mt-7 space-y-1">
+        <h2 className="nav-heading">Dự án</h2>
+        {projects.map((p) =>
+          row({
+            key: p.id,
+            label: p.name,
+            href: '#' + p.id,
+            icon: FolderIcon,
+            iconClassName: projectColorClass[p.color],
+          }),
+        )}
+        <Button
+          className="new-project-link"
+          size="small"
+          variant="ghost"
+          leadingIcon={AddIcon}
+          onClick={onCreate}
+        >
+          Thêm dự án
+        </Button>
+      </section>
+    </DashboardSidebar>
   )
 }
 
@@ -142,110 +123,177 @@ export function Navigation({
 }: NavProps & { mobileOpen: boolean; onClose: () => void }) {
   return (
     <>
-      <aside className="sidebar">
-        <NavContent {...props} />
+      <aside className="desktop-nav">
+        <WorkspaceNav {...props} />
       </aside>
       {mobileOpen && (
-        <Drawer isOpen label="Điều hướng" side="start" width={270} padding={0} onOpenChange={onClose}>
-          <NavContent {...props} onClose={onClose} />
+        <Drawer
+          isOpen
+          placement="start"
+          size="sm"
+          aria-label="Điều hướng"
+          onOpenChange={(open) => {
+            if (!open) onClose()
+          }}
+          className="p-0"
+        >
+          <WorkspaceNav {...props} onClose={onClose} />
         </Drawer>
       )}
     </>
   )
 }
 
-export function AgentGuide({ project, onClose }: { project?: Project; onClose: () => void }) {
-  const [copied, setCopied] = useState(false)
-  const [copyError, setCopyError] = useState(false)
-  const base = window.location.origin + '/api'
-  const prompt = `Đọc hướng dẫn tại ${base}/guide. ${project ? 'Làm việc trong dự án ' + project.id + ' (' + project.name + ').' : 'Liệt kê dự án tại ' + base + '/projects để chọn đúng dự án.'} Đọc các công việc cần làm. Khi nhận một việc, chuyển sang in_progress. Làm xong, ghi kết quả và chuyển sang review để tôi tự kiểm tra.`
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(prompt)
-      setCopied(true)
-    } catch {
-      setCopyError(true)
-    }
-  }
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 2000)
-    return () => clearTimeout(timer)
-  }, [copied])
-  return (
-    <Dialog isOpen onOpenChange={onClose} width={540} padding={0} aria-label="Hướng dẫn Agent">
-      <DialogHeader title="Hướng dẫn Agent" onOpenChange={onClose} hasDivider />
-      <VStack gap={4} padding={5} className="agent-guide">
-        <Text>
-          Agent trên cùng máy có thể đọc dự án, thêm công việc và cập nhật trạng thái qua HTTP API của
-          VibeBoard.
-        </Text>
-        <VStack gap={2}>
-          <Heading level={3}>Gửi cho Agent</Heading>
-          <blockquote>{prompt}</blockquote>
-          <Button
-            label={copied ? 'Đã sao chép' : 'Sao chép yêu cầu'}
-            variant="primary"
-            icon={copied ? <Check size={16} /> : <Copy size={16} />}
-            onClick={copy}
-          />
-        </VStack>
-        {copyError && <Text role="status">Hãy chọn và sao chép đoạn văn bản ở trên.</Text>}
-        <Button
-          href="/api/guide"
-          target="_blank"
-          rel="noreferrer"
-          label="Xem tài liệu API"
-          variant="ghost"
-          icon={<Terminal size={16} />}
-        />
-      </VStack>
-    </Dialog>
-  )
-}
-
-export function Hero({
+export function ProjectHeader({
   project,
   review,
   done,
   total,
+  onSettings,
+  onAdd,
+  hasProjects,
 }: {
   project?: Project
   review: boolean
   done: number
   total: number
+  hasProjects: boolean
+  onSettings: () => void
+  onAdd: () => void
 }) {
-  const Icon = project ? Layers3 : review ? ScanEye : ListChecks
+  const title = project?.name ?? (review ? 'Chờ tôi duyệt' : 'Tất cả công việc')
+  const description = project
+    ? project.description || project.repoPath
+    : review
+      ? 'Đọc kết quả Agent bàn giao và kiểm tra từng công việc.'
+      : 'Công việc trong tất cả dự án của bạn.'
+  const SectionIcon = review ? ReviewIcon : ListIcon
   return (
-    <section className={'hero color-' + (project?.color ?? 'violet')}>
-      <VStack className="hero-copy" gap={2}>
-        <HStack gap={2} vAlign="center" className="hero-overline">
-          <Icon size={15} />
-          <Text color="inherit">{project ? 'Dự án / ' + project.id : 'Không gian cá nhân'}</Text>
-          {project?.isDemo && <Text className="sample-label">Bảng mẫu</Text>}
-        </HStack>
-        <Heading level={1} className="hero-title">
-          {project?.name ?? (review ? 'Chờ tôi duyệt' : 'Tất cả công việc')}
-        </Heading>
-        <Text className="hero-description" color="inherit" maxLines={2}>
-          {project
-            ? project.description || project.repoPath
-            : review
-              ? 'Các công việc đang đợi bạn kiểm tra trước khi hoàn tất.'
-              : 'Theo dõi công việc của bạn và Agent trên tất cả dự án.'}
-        </Text>
-      </VStack>
-      <i className="hero-grid" aria-hidden="true" />
-      <aside className="hero-progress">
-        {review ? (
-          <VStack gap={1}>
-            <Text color="inherit">Cần kiểm tra</Text>
-            <strong>{total}</strong>
-          </VStack>
+    <header className="project-header">
+      <div className="project-intro">
+        {project ? (
+          <img className="project-art" src={projectArt} alt="" />
         ) : (
-          <ProgressSummary done={done} total={total} />
+          <span className="overview-glyph">
+            <SectionIcon className="size-9" aria-hidden />
+          </span>
         )}
-      </aside>
-    </section>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h1 className="project-name text-title-1-semibold lg:text-display-4-medium text-text-primary">
+              {title}
+            </h1>
+            {project?.isDemo && (
+              <span className="rounded-md border border-separator-border px-1.5 py-0.5 text-caption-2-medium text-text-secondary">
+                Dự án mẫu
+              </span>
+            )}
+          </div>
+          {description && (
+            <p className="project-description mt-1 text-body-regular text-text-secondary">
+              {description}
+            </p>
+          )}
+          {hasProjects && (total > 0 || review) && (
+            <div className="mt-2.5 flex items-center gap-2 text-caption-1-medium text-text-secondary">
+              {review ? (
+                <>
+                  <Counter>{total}</Counter> công việc cần duyệt
+                </>
+              ) : (
+                <>
+                  <ProgressBar
+                    aria-label="Tiến độ hoàn tất"
+                    value={done}
+                    maxValue={total || 1}
+                    size="sm"
+                    className="w-14"
+                  />
+                  <span>
+                    {done}/{total} hoàn tất
+                  </span>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+      {hasProjects && (
+        <div className="project-actions">
+          {project && (
+            <Button
+              variant="secondary"
+              iconOnly
+              aria-label="Cài đặt dự án"
+              title="Cài đặt dự án"
+              leadingIcon={SettingsIcon}
+              onClick={onSettings}
+            />
+          )}
+          {(total > 0 || review) && (
+            <Button leadingIcon={AddIcon} onClick={onAdd}>
+              Thêm công việc
+            </Button>
+          )}
+        </div>
+      )}
+    </header>
+  )
+}
+
+export function AgentGuide({ project, onClose }: { project?: Project; onClose: () => void }) {
+  const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const base = window.location.origin + '/api'
+  const prompt = `Đọc hướng dẫn tại ${base}/guide. ${project ? 'Làm việc trong dự án ' + project.id + ' (' + project.name + ').' : 'Liệt kê dự án tại ' + base + '/projects để chọn đúng dự án.'} Khi nhận một công việc, chuyển sang in_progress. Khi làm xong, ghi kết quả và chuyển sang review để tôi kiểm tra.`
+  useEffect(() => {
+    if (copied) {
+      const timer = setTimeout(() => setCopied(false), 2200)
+      return () => clearTimeout(timer)
+    }
+  }, [copied])
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(prompt)
+      setCopied(true)
+      setFailed(false)
+    } catch {
+      setFailed(true)
+    }
+  }
+  return (
+    <Modal
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+      aria-label="Hướng dẫn Agent"
+    >
+      <ModalHeader
+        className="dialog-heading"
+        title="Hướng dẫn Agent"
+        closeLabel="Đóng"
+        icon={GuideIcon}
+        description="Sao chép yêu cầu này vào Agent đang chạy trên máy của bạn."
+      />
+      <ModalBody>
+        <blockquote className="rounded-2xl border border-separator-border bg-background-secondary-default p-4 text-body-regular whitespace-pre-wrap break-words text-text-primary">
+          {prompt}
+        </blockquote>
+        {failed && (
+          <p role="status" className="mt-2">
+            Chọn đoạn văn bản trên và sao chép bằng bàn phím.
+          </p>
+        )}
+      </ModalBody>
+      <ModalFooter>
+        <ButtonLink variant="ghost" href="/api/guide" target="_blank" rel="noreferrer">
+          Tài liệu API
+        </ButtonLink>
+        <Button leadingIcon={copied ? CheckIcon : CopyIcon} onClick={copy}>
+          {copied ? 'Đã sao chép' : 'Sao chép yêu cầu'}
+        </Button>
+      </ModalFooter>
+    </Modal>
   )
 }

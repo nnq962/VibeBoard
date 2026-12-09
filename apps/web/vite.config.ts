@@ -1,8 +1,11 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   build: {
     rolldownOptions: {
       output: {
@@ -11,10 +14,8 @@ export default defineConfig({
           groups: [
             { name: 'react', test: /\/node_modules\/(react|react-dom|scheduler)\//, priority: 3 },
             {
-              name: 'astryx',
-              test: /\/node_modules\/@astryxdesign\//,
-              tags: ['$initial'],
-              maxSize: 900_000,
+              name: 'react-aria',
+              test: /\/node_modules\/(?:@react-aria|react-aria(?:-components)?|@react-stately|react-stately)\//,
               priority: 2,
             },
             { name: 'drag-drop', test: /\/node_modules\/@dnd-kit\//, priority: 1 },

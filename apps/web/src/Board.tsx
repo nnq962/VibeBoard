@@ -1,14 +1,28 @@
-// Adapted from the Astryx kanban-board template, © Meta Platforms, Inc. and affiliates.
+// Drag behavior adapted from the Astryx Kanban template. License in ../ASTRYX-LICENSE.
+'use client'
+
 import { useRef, useState } from 'react'
-import { DragDropProvider, useDraggable, useDroppable } from '@dnd-kit/react'
-import { Card } from '@astryxdesign/core/Card'
-import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from '@astryxdesign/core/Layout'
-import { Heading, Text } from '@astryxdesign/core/Text'
-import { Button } from '@astryxdesign/core/Button'
-import { Badge } from '@astryxdesign/core/Badge'
-import { GripVertical, Plus } from 'lucide-react'
+import {
+  DragDropProvider,
+  KeyboardSensor,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+} from '@dnd-kit/react'
 import { statuses, type Status, type Task } from '@vibeboard/contracts'
-import { Owner, PriorityTag, StatusMark, statusInfo } from './presentation'
+import { Counter } from '@/components/base/badges/counter'
+import { Button } from '@/components/base/buttons/button'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableColumn,
+  TableHeader,
+  TableRow,
+} from '@/components/base/table/table'
+import { cx } from '@/utils/cx'
+import { AddIcon, DragIcon } from './icons'
+import { Owner, PriorityTag, StatusTag, statusNames, statusStyle } from './presentation'
 
 interface BoardProps {
   tasks: Task[]
@@ -16,192 +30,203 @@ interface BoardProps {
   onAdd: (status: Status) => void
   onMove: (task: Task, status: Status) => void
 }
+const sensors = [
+  PointerSensor.configure({ activatorElements: (source) => [source.element] }),
+  KeyboardSensor,
+]
 
-function BoardCard({ task, onOpen }: Pick<BoardProps, 'onOpen'> & { task: Task }) {
-  const { ref, isDragging } = useDraggable({ id: task.id })
+function TaskCard({ task, onOpen }: { task: Task; onOpen: (task: Task) => void }) {
+  const { ref, handleRef, isDragging } = useDraggable({ id: task.id })
   return (
-    <Card
+    <article
       ref={ref}
-      padding={3}
-      className="task-card"
       data-task={task.id}
-      data-dragging={String(isDragging)}
+      data-dragging={isDragging}
+      className="task-card group/card"
       onClick={() => onOpen(task)}
     >
-      <VStack gap={2}>
-        <HStack hAlign="between" vAlign="center" className="task-id-row">
-          <Text className="task-id">{task.id}</Text>
-          <GripVertical size={15} className="grip" aria-hidden />
-        </HStack>
-        <VStack gap={1.5}>
-          <button
-            type="button"
-            className="card-title"
-            onClick={(e) => {
-              e.stopPropagation()
-              onOpen(task)
-            }}
-          >
-            {task.title}
-          </button>
-          {task.description && (
-            <Text color="secondary" maxLines={2} className="card-description">
-              {task.description}
-            </Text>
-          )}
-        </VStack>
-        <HStack hAlign="between" vAlign="center" className="card-meta">
-          <PriorityTag priority={task.priority} />
-          <Owner assignee={task.assignee} />
-        </HStack>
-      </VStack>
-    </Card>
+      <div className="flex items-center justify-between gap-2">
+        <span className="task-id">{task.id}</span>
+        <PriorityTag priority={task.priority} />
+      </div>
+      <button
+        type="button"
+        className="task-title"
+        onClick={(e) => {
+          e.stopPropagation()
+          onOpen(task)
+        }}
+      >
+        {task.title}
+      </button>
+      {task.description.trim() && <p className="task-excerpt">{task.description}</p>}
+      <div className="task-footer">
+        <Owner assignee={task.assignee} />
+        <Button
+          ref={handleRef}
+          size="xs"
+          variant="ghost"
+          iconOnly
+          leadingIcon={DragIcon}
+          className="drag-handle"
+          aria-label={'Di chuyển ' + task.id}
+          title="Kéo để chuyển trạng thái"
+          onClick={(e) => e.stopPropagation()}
+        />
+      </div>
+    </article>
   )
 }
 
-function BoardColumn({
+function Lane({
   status,
   tasks,
   onAdd,
   onOpen,
   dragging,
-}: Omit<BoardProps, 'onMove'> & { status: Status; dragging: boolean }) {
+}: { status: Status; tasks: Task[]; dragging: boolean } & Pick<BoardProps, 'onAdd' | 'onOpen'>) {
   const { ref, isDropTarget } = useDroppable({ id: status })
-  const label = statusInfo[status].label
+  const { icon: Icon, ink } = statusStyle[status]
   return (
-    <Card
+    <section
       ref={ref}
-      role="region"
-      aria-label={label}
+      className="board-lane"
       data-lane={status}
-      data-over={String(dragging && isDropTarget)}
-      className={'board-column lane-' + status}
-      variant="muted"
-      padding={0}
+      data-over={dragging && isDropTarget}
+      aria-label={statusNames[status]}
     >
-      <Layout
-        height="auto"
-        header={
-          <LayoutHeader padding={3} className="lane-header">
-            <HStack hAlign="between" vAlign="center">
-              <HStack gap={2} vAlign="center">
-                <StatusMark status={status} />
-                <Heading level={3} className="lane-title">
-                  {label}
-                </Heading>
-                <Badge label={String(tasks.length)} className="lane-count" />
-              </HStack>
-              <Button
-                size="sm"
-                isIconOnly
-                variant="ghost"
-                label={'Thêm vào ' + label}
-                icon={<Plus size={15} />}
-                onClick={() => onAdd(status)}
-              />
-            </HStack>
-          </LayoutHeader>
-        }
-        content={
-          <LayoutContent padding={2} isScrollable={false} className="lane-content">
-            <VStack gap={2}>
-              {tasks.map((task) => (
-                <BoardCard key={task.id} task={task} onOpen={onOpen} />
-              ))}
-              {!tasks.length && (
-                <Text className="empty-lane" color="secondary">
-                  Chưa có công việc
-                </Text>
-              )}
-            </VStack>
-          </LayoutContent>
-        }
-      />
-    </Card>
+      <div className="lane-heading">
+        <Icon className={cx('size-5 shrink-0', ink)} aria-hidden />
+        <h2 className="text-body-semibold text-text-primary">{statusNames[status]}</h2>
+        <Counter className="ms-0.5">{tasks.length}</Counter>
+        <Button
+          variant="ghost"
+          size="xs"
+          iconOnly
+          className="ms-auto"
+          leadingIcon={AddIcon}
+          aria-label={'Thêm vào ' + statusNames[status]}
+          onClick={() => onAdd(status)}
+        />
+      </div>
+      <div className="flex flex-col gap-3">
+        {tasks.map((task) => (
+          <TaskCard key={task.id} task={task} onOpen={onOpen} />
+        ))}
+      </div>
+      {tasks.length === 0 && (
+        <button
+          type="button"
+          className="empty-lane"
+          aria-label={'Tạo công việc trong cột ' + statusNames[status]}
+          onClick={() => onAdd(status)}
+        >
+          <AddIcon className="size-4" aria-hidden />
+          Thêm công việc
+        </button>
+      )}
+    </section>
   )
 }
 
 export function Board({ tasks, onOpen, onAdd, onMove }: BoardProps) {
   const [dragging, setDragging] = useState(false)
-  const ignoreClickUntil = useRef(0)
+  const suppressClick = useRef(0)
   return (
     <DragDropProvider
+      sensors={sensors}
       onDragStart={() => setDragging(true)}
       onDragEnd={({ canceled, operation }) => {
         setDragging(false)
-        ignoreClickUntil.current = performance.now() + 180
-        const task = tasks.find((t) => t.id === operation.source?.id)
-        const next = statuses.find((s) => s === operation.target?.id)
-        if (!canceled && task && next && task.status !== next) onMove(task, next)
+        suppressClick.current = performance.now() + 180
+        const task = tasks.find((item) => item.id === operation.source?.id)
+        const target = statuses.find((status) => status === operation.target?.id)
+        if (!canceled && task && target && target !== task.status) onMove(task, target)
       }}
     >
-      <HStack className="board-grid" gap={4} aria-label="Bảng Kanban">
+      <div className="board-grid">
         {statuses.map((status) => (
-          <BoardColumn
+          <Lane
             key={status}
             status={status}
             tasks={tasks.filter((t) => t.status === status)}
             dragging={dragging}
             onAdd={onAdd}
             onOpen={(task) => {
-              if (performance.now() > ignoreClickUntil.current) onOpen(task)
+              if (performance.now() > suppressClick.current) onOpen(task)
             }}
           />
         ))}
-      </HStack>
+      </div>
     </DragDropProvider>
   )
 }
 
-export function TaskList({ tasks, onOpen }: Pick<BoardProps, 'tasks' | 'onOpen'>) {
+export function TaskList({
+  tasks,
+  onOpen,
+  review = false,
+}: Pick<BoardProps, 'tasks' | 'onOpen'> & { review?: boolean }) {
+  if (!tasks.length)
+    return (
+      <div className="empty-panel">
+        <h2 className="text-headline-medium">
+          {review ? 'Đã duyệt hết công việc' : 'Chưa có công việc'}
+        </h2>
+        {review && (
+          <p className="text-body-regular text-text-secondary">
+            Công việc Agent chuyển sang Chờ duyệt sẽ xuất hiện ở đây.
+          </p>
+        )}
+      </div>
+    )
   return (
-    <section className="list-view" aria-label="Danh sách công việc">
-      {!tasks.length ? (
-        <Text className="empty-list">Không có công việc phù hợp.</Text>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Công việc</th>
-              <th>Trạng thái</th>
-              <th>Ưu tiên</th>
-              <th>Phụ trách</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tasks.map((task) => (
-              <tr key={task.id} onClick={() => onOpen(task)}>
-                <td>
-                  <VStack gap={1}>
-                    <Text className="task-id">{task.id}</Text>
-                    <button
-                      className="card-title"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onOpen(task)
-                      }}
-                    >
-                      {task.title}
-                    </button>
-                  </VStack>
-                </td>
-                <td>
-                  <HStack gap={2} vAlign="center">
-                    <StatusMark status={task.status} />
-                    {statusInfo[task.status].label}
-                  </HStack>
-                </td>
-                <td>
-                  <PriorityTag priority={task.priority} />
-                </td>
-                <td>
-                  <Owner assignee={task.assignee} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
+    <Table
+      aria-label="Danh sách công việc"
+      containerClassName="task-table"
+      onRowAction={(id) => {
+        const task = tasks.find((item) => item.id === id)
+        if (task) onOpen(task)
+      }}
+    >
+      <TableHeader>
+        <TableColumn id="task" isRowHeader>
+          Công việc
+        </TableColumn>
+        <TableColumn id="status">Trạng thái</TableColumn>
+        <TableColumn id="assignee">Phụ trách</TableColumn>
+        <TableColumn id="priority">Ưu tiên</TableColumn>
+      </TableHeader>
+      <TableBody items={tasks}>
+        {(task) => (
+          <TableRow id={task.id} textValue={task.title}>
+            <TableCell>
+              <div className="flex min-w-0 flex-col items-start gap-1">
+                <span className="task-id">{task.id}</span>
+                <button
+                  type="button"
+                  className="list-title"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onOpen(task)
+                  }}
+                >
+                  {task.title}
+                </button>
+              </div>
+            </TableCell>
+            <TableCell>
+              <StatusTag status={task.status} />
+            </TableCell>
+            <TableCell>
+              <Owner assignee={task.assignee} />
+            </TableCell>
+            <TableCell>
+              <PriorityTag priority={task.priority} />
+            </TableCell>
+          </TableRow>
+        )}
+      </TableBody>
+    </Table>
   )
 }

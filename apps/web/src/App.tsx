@@ -1,30 +1,27 @@
+import emptyTasksArt from './assets/iconly/real/tasks-basic-11443.webp'
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@astryxdesign/core/Button'
-import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog'
-import { HStack, VStack } from '@astryxdesign/core/Layout'
-import { Text } from '@astryxdesign/core/Text'
-import { TextInput } from '@astryxdesign/core/TextInput'
-import {
-  Check,
-  ChevronRight,
-  Columns3,
-  Folder,
-  Folders,
-  List,
-  Menu,
-  Plus,
-  Search,
-  Settings2,
-  SlidersHorizontal,
-  Terminal,
-  X,
-} from 'lucide-react'
+import { Button } from '@/components/base/buttons/button'
+import { Breadcrumb, BreadcrumbItem } from '@/components/base/breadcrumb/breadcrumb'
+import { Notification } from '@/components/base/notification/notification'
+import { SearchField } from '@/components/base/search-field/search-field'
+import { Tab, TabList, TabPanel, Tabs } from '@/components/base/tabs/tabs'
 import type { Assignee, Priority, Project, Status, Task } from '@vibeboard/contracts'
 import { Board, TaskList } from './Board'
 import { ProjectEditor, TaskEditor } from './Editors'
-import { AgentGuide, Hero, Navigation } from './Navigation'
+import { AgentGuide, ProjectHeader, Navigation } from './Navigation'
+import { OverlayLayout } from './OverlayLayout'
 import { Choice, assigneeNames, priorityNames, statusNames } from './presentation'
 import { api, messageOf, useWorkspace } from './workspace'
+import {
+  AddIcon,
+  BoardIcon,
+  FilterIcon,
+  FolderIcon,
+  GuideIcon,
+  ListIcon,
+  MenuIcon,
+  SearchIcon,
+} from './icons'
 
 type Overlay =
   | { kind: 'task'; task?: Task; status: Status }
@@ -54,7 +51,7 @@ export function App() {
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [notice, setNotice] = useState('')
-  const searchRef = useRef<HTMLInputElement>(null)
+  const searchRef = useRef<HTMLDivElement>(null)
   const projects = workspace?.projects ?? []
   const allTasks = workspace?.tasks ?? []
   const project =
@@ -96,18 +93,19 @@ export function App() {
     const handler = (event: KeyboardEvent) => {
       if (
         overlay ||
+        mobileOpen ||
         (event.target instanceof HTMLElement &&
           event.target.closest('input, textarea, [contenteditable="true"]'))
       )
         return
       if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault()
-        searchRef.current?.focus()
+        searchRef.current?.querySelector('input')?.focus()
       }
     }
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
-  }, [overlay])
+  }, [overlay, mobileOpen])
   useEffect(() => {
     document.title =
       (project?.name ?? (review ? 'Chờ tôi duyệt' : 'Không gian làm việc')) + ' · VibeBoard'
@@ -137,12 +135,75 @@ export function App() {
     await refresh()
   }
   const close = () => setOverlay(null)
-  const list = review || view === 'list'
+  const controls = (
+    <div className="filter-controls">
+      <div ref={searchRef} className="search-control">
+        <SearchField
+          size="small"
+          shape="rounded"
+          aria-label="Tìm công việc"
+          placeholder="Tìm công việc…"
+          value={search}
+          onChange={setSearch}
+          icon={SearchIcon}
+          clearLabel="Xóa tìm kiếm"
+        />
+      </div>
+      <Button
+        size="small"
+        variant="secondary"
+        leadingIcon={FilterIcon}
+        onClick={() => setOverlay({ kind: 'filters' })}
+      >
+        {activeFilters ? 'Bộ lọc · ' + activeFilters : 'Bộ lọc'}
+      </Button>
+    </div>
+  )
+  let empty
+  if (!projects.length)
+    empty = (
+      <div className="empty-panel">
+        <FolderIcon className="size-9 text-foreground-icon-secondary" aria-hidden />
+        <h2 className="text-headline-medium">Chưa có dự án</h2>
+        <Button onClick={() => setOverlay({ kind: 'project' })}>Tạo dự án đầu tiên</Button>
+      </div>
+    )
+  else if (!review && inScope.length === 0)
+    empty = (
+      <section className="first-task-panel">
+        <img alt="" width="104" height="128" src={emptyTasksArt} className="h-28 w-auto" />
+        <h2 className="mt-4 text-title-2-semibold">Chưa có công việc</h2>
+        <p className="mt-1 max-w-sm text-body-regular text-text-secondary">
+          Tạo một công việc và mô tả kết quả bạn muốn Agent bàn giao.
+        </p>
+        <Button className="mt-5" leadingIcon={AddIcon} onClick={() => addTask('todo')}>
+          Thêm công việc
+        </Button>
+      </section>
+    )
+  else if ((query || activeFilters > 0) && tasks.length === 0)
+    empty = (
+      <div className="empty-panel">
+        <SearchIcon className="size-8 text-foreground-icon-secondary" aria-hidden />
+        <h2 className="text-headline-medium">Không tìm thấy công việc phù hợp</h2>
+        <Button
+          variant="secondary"
+          size="small"
+          onClick={() => {
+            setFilters(emptyFilters)
+            setSearch('')
+          }}
+        >
+          Xóa tìm kiếm và bộ lọc
+        </Button>
+      </div>
+    )
+
   return (
-    <section className="app-shell">
+    <div className="app-shell">
       <a
-        href="#workspace-content"
         className="skip-link"
+        href="#workspace-content"
         onClick={(e) => {
           e.preventDefault()
           document.getElementById('workspace-content')?.focus()
@@ -155,150 +216,106 @@ export function App() {
         scope={scope}
         reviewCount={reviewCount}
         online={Boolean(workspace && !connectionError)}
+        onSelect={navigate}
         onCreate={() => {
           setMobileOpen(false)
           setOverlay({ kind: 'project' })
         }}
-        onSelect={navigate}
         mobileOpen={mobileOpen}
         onClose={() => setMobileOpen(false)}
       />
-      <main id="workspace-content" className="main" tabIndex={-1}>
-        <header className="topbar">
-          <HStack vAlign="center" gap={2} className="breadcrumbs">
-            <Button
-              label="Mở điều hướng"
-              className="mobile-menu"
-              variant="ghost"
-              size="sm"
-              isIconOnly
-              icon={<Menu size={19} />}
-              onClick={() => setMobileOpen(true)}
-            />
-            <Folders className="breadcrumb-icon" size={16} />
-            <Text color="secondary">Workspace</Text>
-            <ChevronRight size={13} />
-            <Text weight="semibold" maxLines={1}>
-              {project ? 'Bảng dự án' : review ? 'Chờ tôi duyệt' : 'Tất cả công việc'}
-            </Text>
-          </HStack>
+      <main className="work-main" id="workspace-content" tabIndex={-1}>
+        <div className="topbar">
           <Button
-            className="guide-button"
-            label="Hướng dẫn Agent"
-            icon={<Terminal size={15} />}
-            size="sm"
-            onClick={() => setOverlay({ kind: 'guide' })}
+            className="mobile-menu"
+            size="small"
+            variant="secondary"
+            iconOnly
+            leadingIcon={MenuIcon}
+            aria-label="Mở điều hướng"
+            onClick={() => setMobileOpen(true)}
           />
-        </header>
-
+          <Breadcrumb aria-label="Vị trí hiện tại" className="min-w-0 flex-1">
+            <BreadcrumbItem href="#all" icon={FolderIcon}>
+              Cá nhân
+            </BreadcrumbItem>
+            <BreadcrumbItem current>
+              {project ? 'Dự án ' + project.id : review ? 'Chờ tôi duyệt' : 'Tất cả công việc'}
+            </BreadcrumbItem>
+          </Breadcrumb>
+          <Button
+            className="guide-action"
+            variant="secondary"
+            size="small"
+            aria-label="Hướng dẫn Agent"
+            leadingIcon={GuideIcon}
+            onClick={() => setOverlay({ kind: 'guide' })}
+          >
+            <span className="hidden sm:inline">Hướng dẫn Agent</span>
+            <span className="sm:hidden">Agent</span>
+          </Button>
+        </div>
         {connectionError && (
-          <HStack vAlign="center" gap={2} className="network-error" role="alert">
-            <Text>{connectionError}</Text>
-            <Button size="sm" label="Thử lại" onClick={() => void refresh()} />
-          </HStack>
+          <div className="form-conflict" role="alert">
+            <span>{connectionError}</span>
+            <Button size="small" variant="secondary" onClick={() => void refresh()}>
+              Thử lại
+            </Button>
+          </div>
         )}
         {!workspace ? (
-          <Text role="status" className="empty-list">
-            {connectionError ? 'Chưa tải được workspace.' : 'Đang tải bảng công việc…'}
-          </Text>
+          <p role="status" className="empty-panel text-body-regular">
+            {connectionError ? 'Chưa tải được dữ liệu.' : 'Đang tải công việc…'}
+          </p>
         ) : (
-          <VStack className="workspace-content">
-            <Hero project={project} review={review} done={done} total={inScope.length} />
-            <HStack vAlign="center" hAlign="between" gap={2} className="view-toolbar">
-              <HStack gap={1} className="view-switch" role="group" aria-label="Kiểu hiển thị">
-                {!review && (
-                  <Button
-                    label="Bảng Kanban"
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={!list}
-                    className={!list ? 'view-active' : ''}
-                    icon={<Columns3 size={15} />}
-                    onClick={() => setView('board')}
-                  />
-                )}
-                <Button
-                  label="Danh sách"
-                  variant="ghost"
-                  size="sm"
-                  aria-pressed={list}
-                  className={list ? 'view-active' : ''}
-                  icon={<List size={16} />}
-                  onClick={() => setView('list')}
-                />
-              </HStack>
-              <HStack gap={2} vAlign="center">
-                {project && (
-                  <Button
-                    label="Cài đặt dự án"
-                    variant="ghost"
-                    size="sm"
-                    isIconOnly
-                    icon={<Settings2 size={17} />}
-                    onClick={() => setOverlay({ kind: 'project', project })}
-                  />
-                )}
-                <Button
-                  label={projects.length ? 'Thêm công việc' : 'Tạo dự án'}
-                  variant="primary"
-                  className="primary-action"
-                  icon={<Plus size={16} />}
-                  onClick={() => addTask(review ? 'review' : 'todo')}
-                />
-              </HStack>
-            </HStack>
-            <HStack vAlign="center" hAlign="between" gap={2} className="board-toolbar">
-              <HStack vAlign="center" gap={2} className="work-count">
-                <Text weight="semibold">Công việc</Text>
-                <Text className="total-count">{tasks.length}</Text>
-              </HStack>
-              <HStack vAlign="center" gap={2} className="filter-controls">
-                <TextInput
-                  label="Tìm công việc"
-                  isLabelHidden
-                  value={search}
-                  onChange={setSearch}
-                  ref={searchRef}
-                  placeholder="Tìm công việc…"
-                  size="sm"
-                  startIcon={<Search size={15} />}
-                  hasClear
-                  containerClassName="search-input"
-                />
-                <Button
-                  label={activeFilters ? 'Bộ lọc · ' + activeFilters : 'Bộ lọc'}
-                  icon={<SlidersHorizontal size={15} />}
-                  size="sm"
-                  className={'filter-button ' + (activeFilters ? 'active' : '')}
-                  onClick={() => setOverlay({ kind: 'filters' })}
-                />
-              </HStack>
-            </HStack>
-            {(activeFilters > 0 || query) && tasks.length === 0 ? (
-              <HStack className="no-results" vAlign="center" gap={2}>
-                <Text>Không tìm thấy công việc phù hợp.</Text>
-                <Button
-                  label="Xóa tìm kiếm và bộ lọc"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setFilters(emptyFilters)
-                    setSearch('')
-                  }}
-                />
-              </HStack>
-            ) : !projects.length ? (
-              <VStack vAlign="center" hAlign="center" gap={3} className="empty-workspace">
-                <Folder size={28} />
-                <Text>Thêm dự án đầu tiên để bắt đầu tạo công việc.</Text>
-                <Button label="Tạo dự án đầu tiên" onClick={() => setOverlay({ kind: 'project' })} />
-              </VStack>
-            ) : list ? (
-              <TaskList tasks={tasks} onOpen={openTask} />
+          <>
+            <ProjectHeader
+              project={project}
+              review={review}
+              done={done}
+              total={inScope.length}
+              hasProjects={projects.length > 0}
+              onSettings={() => setOverlay({ kind: 'project', project })}
+              onAdd={() => addTask(review ? 'review' : 'todo')}
+            />
+            {!projects.length || (!review && !inScope.length) ? (
+              empty
+            ) : review ? (
+              <section className="workspace-views">
+                <div className="board-controls">
+                  <h2 className="text-headline-medium text-text-primary">Danh sách duyệt</h2>
+                  {controls}
+                </div>
+                {empty ?? <TaskList tasks={tasks} review onOpen={openTask} />}
+              </section>
             ) : (
-              <Board tasks={tasks} onOpen={openTask} onAdd={addTask} onMove={move} />
+              <Tabs
+                selectedKey={view}
+                onSelectionChange={(key) => setView(key === 'list' ? 'list' : 'board')}
+                className="workspace-views"
+              >
+                <div className="board-controls">
+                  <div className="tab-switch">
+                    <TabList aria-label="Kiểu hiển thị" className="view-tabs">
+                      <Tab id="board" icon={BoardIcon}>
+                        Bảng Kanban
+                      </Tab>
+                      <Tab id="list" icon={ListIcon}>
+                        Danh sách
+                      </Tab>
+                    </TabList>
+                  </div>
+                  {controls}
+                </div>
+                <TabPanel id="board" className="view-panel">
+                  {empty ?? <Board tasks={tasks} onOpen={openTask} onAdd={addTask} onMove={move} />}
+                </TabPanel>
+                <TabPanel id="list" className="view-panel">
+                  {empty ?? <TaskList tasks={tasks} onOpen={openTask} />}
+                </TabPanel>
+              </Tabs>
             )}
-          </VStack>
+          </>
         )}
       </main>
       {overlay?.kind === 'task' && (
@@ -309,10 +326,10 @@ export function App() {
           initialProject={project?.id ?? projects[0]?.id ?? ''}
           status={overlay.status}
           onClose={close}
-          onSaved={async () => {
+          onSaved={async (message) => {
             await refresh()
             close()
-            setNotice('Đã cập nhật bảng công việc.')
+            setNotice(message)
           }}
         />
       )}
@@ -329,9 +346,19 @@ export function App() {
       )}
       {overlay?.kind === 'guide' && <AgentGuide project={project} onClose={close} />}
       {overlay?.kind === 'filters' && (
-        <Dialog isOpen width={360} padding={0} onOpenChange={close} aria-label="Bộ lọc công việc">
-          <DialogHeader title="Bộ lọc công việc" onOpenChange={close} hasDivider />
-          <VStack padding={5} gap={4}>
+        <OverlayLayout
+          title="Bộ lọc công việc"
+          onClose={close}
+          footer={
+            <div className="flex w-full justify-end gap-2">
+              <Button variant="secondary" onClick={() => setFilters(emptyFilters)}>
+                Xóa bộ lọc
+              </Button>
+              <Button onClick={close}>Xong</Button>
+            </div>
+          }
+        >
+          <div className="editor-fields">
             <Choice
               label="Phụ trách"
               value={filters.assignee}
@@ -344,26 +371,20 @@ export function App() {
               choices={{ all: 'Tất cả', ...priorityNames }}
               onChange={(priority) => setFilters((f) => ({ ...f, priority }))}
             />
-            <HStack gap={2} hAlign="end">
-              <Button label="Xóa bộ lọc" onClick={() => setFilters(emptyFilters)} />
-              <Button label="Xong" variant="primary" icon={<Check size={15} />} onClick={close} />
-            </HStack>
-          </VStack>
-        </Dialog>
+          </div>
+        </OverlayLayout>
       )}
       {notice && (
-        <HStack className="notice" gap={3} vAlign="center" role="status">
-          <Text color="inherit">{notice}</Text>
-          <Button
-            label="Đóng thông báo"
-            size="sm"
-            isIconOnly
-            variant="ghost"
-            icon={<X size={14} />}
-            onClick={() => setNotice('')}
+        <div className="notice">
+          <Notification
+            key={notice}
+            role="status"
+            title={notice}
+            closeLabel="Đóng thông báo"
+            onDismiss={() => setNotice('')}
           />
-        </HStack>
+        </div>
       )}
-    </section>
+    </div>
   )
 }

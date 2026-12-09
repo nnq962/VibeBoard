@@ -21,7 +21,7 @@ export const createProject = projectFields.extend({
   id: projectId,
   description: projectFields.shape.description.default(''),
   repoPath: projectFields.shape.repoPath.default(''),
-  color: projectFields.shape.color.default('violet'),
+  color: projectFields.shape.color.default('blue'),
 })
 export const updateProject = projectFields
   .partial()
