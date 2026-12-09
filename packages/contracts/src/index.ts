@@ -3,7 +3,8 @@ import { z } from 'zod'
 export const statuses = ['todo', 'in_progress', 'review', 'done'] as const
 export const priorities = ['low', 'normal', 'high'] as const
 export const assignees = ['unassigned', 'me', 'agent'] as const
-export const projectColors = ['violet', 'blue', 'teal', 'orange', 'rose'] as const
+export const defaultProjectColor = 'neutral'
+export const projectColors = [defaultProjectColor, 'violet', 'blue', 'teal', 'orange', 'rose'] as const
 
 const projectId = z
   .string()
@@ -21,7 +22,7 @@ export const createProject = projectFields.extend({
   id: projectId,
   description: projectFields.shape.description.default(''),
   repoPath: projectFields.shape.repoPath.default(''),
-  color: projectFields.shape.color.default('blue'),
+  color: projectFields.shape.color.default(defaultProjectColor),
 })
 export const updateProject = projectFields
   .partial()

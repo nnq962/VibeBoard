@@ -58,7 +58,7 @@ Trong quy trình mặc định, Agent bàn giao ở `review`. Chủ dự án đ�
 | GET | /workspace | Ảnh chụp hiện tại của tất cả dự án và task |
 | GET | /guide | Đọc hướng dẫn này |
 
-- Mã dự án dài 1–8 ký tự, bắt đầu bằng chữ cái, phần còn lại là chữ cái hoặc chữ số. VibeBoard chuẩn hóa thành chữ hoa. Có thể thêm `description`, `repoPath` và `color` (`violet`, `blue`, `teal`, `orange`, `rose`).
+- Mã dự án dài 1–8 ký tự, bắt đầu bằng chữ cái, phần còn lại là chữ cái hoặc chữ số. VibeBoard chuẩn hóa thành chữ hoa. Có thể thêm `description`, `repoPath` và `color` (`neutral` mặc định, `violet`, `blue`, `teal`, `orange`, `rose`).
 - Task cần `title`. Các trường tùy chọn gồm `description`, `result`, `status` (`todo`, `in_progress`, `review`, `done`), `assignee` (`unassigned`, `me`, `agent`) và `priority` (`low`, `normal`, `high`).
 - Giá trị `me` chỉ người dùng VibeBoard, `agent` chỉ Agent và `unassigned` là chưa giao cho ai.
 - GET /tasks nhận bộ lọc `projectId`, `status`, `assignee`. GET /projects/:id/tasks nhận `status` và `assignee`.

@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "animate-ui": {
+      "commit": "5b7cd267e4da2bc0a62d22acce11b00a4205e1c4",
+      "computedHash": "710bd3633fad70b19a4071744d6f677354ffdc28e44f1a1b633f5dcb8447608e",
+      "skillPath": "skills/animate-ui/SKILL.md",
+      "source": "imskyleen/animate-ui",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

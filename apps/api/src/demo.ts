@@ -1,10 +1,10 @@
-import { createTask } from '@vibeboard/contracts'
+import { createTask, defaultProjectColor } from '@vibeboard/contracts'
 import type { ProjectInput, TaskInput } from '@vibeboard/contracts'
 
 export const demoProject: ProjectInput = {
   id: 'VB',
   name: 'VibeBoard',
-  color: 'blue',
+  color: defaultProjectColor,
   repoPath: '',
   description: 'Không gian mẫu để lên kế hoạch, giao việc cho Agent và duyệt bản phát hành đầu tiên.',
 }

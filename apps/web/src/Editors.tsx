@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Button } from '@/components/base/buttons/button'
-import { Input } from '@/components/base/input/input'
-import { Textarea } from '@/components/base/textarea/textarea'
-import { CheckIcon, ProjectIcon, TrashIcon } from './icons'
+import { Button, Choice, Input, Textarea } from './ui/controls'
+import { CheckIcon, TrashIcon } from './icons'
 import {
   createProject,
   createTask,
+  defaultProjectColor,
   type Project,
   type ProjectColor,
   type ProjectInput,
@@ -14,10 +13,13 @@ import {
   type TaskInput,
 } from '@vibeboard/contracts'
 import {
-  Choice,
   Owner,
+  OwnerMark,
   PriorityTag,
+  PriorityMark,
+  ProjectSwatch,
   StatusTag,
+  StatusMark,
   assigneeNames,
   colorNames,
   priorityNames,
@@ -63,18 +65,18 @@ function EditorActions({
   }, [confirming])
 
   return (
-    <div className="flex w-full flex-col gap-2">
+    <div className="action-stack">
       {error && (
-        <p role="alert" className="text-body-medium text-text-error-primary">
+        <p role="alert" className="error-message">
           {error}
         </p>
       )}
       {confirming && deletion ? (
         <>
-          <p role="alert" className="text-body-medium text-text-primary">
+          <p role="alert" className="confirm-message">
             {deletion.question}
           </p>
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="action-row">
             <Button
               ref={keepButton}
               variant="secondary"
@@ -89,10 +91,10 @@ function EditorActions({
           </div>
         </>
       ) : (
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="action-row">
           {deletion && (
             <Button
-              className="me-auto"
+              className="push-start"
               variant="ghost"
               ref={deleteButton}
               aria-label={deletion.label}
@@ -232,13 +234,13 @@ export function TaskEditor({
         busy={busy}
         onClose={close}
         footer={
-          <div className="flex w-full flex-col gap-2">
+          <div className="action-stack">
             {error && (
-              <p role="alert" className="text-body-medium text-text-error-primary">
+              <p role="alert" className="error-message">
                 {error}
               </p>
             )}
-            <div className="flex flex-wrap justify-end gap-2">
+            <div className="action-row">
               <Button
                 variant={baseline.status === 'review' ? 'secondary' : 'primary'}
                 disabled={busy || unavailable || changedOutside}
@@ -259,7 +261,7 @@ export function TaskEditor({
           </div>
         }
       >
-        <div className="flex flex-col gap-7">
+        <div className="task-detail">
           {conflict}
           <dl className="task-properties">
             <div>
@@ -336,7 +338,7 @@ export function TaskEditor({
           value={values.title}
           onChange={(v) => field('title', v)}
           autoFocus
-          isRequired
+          required
           maxLength={160}
           placeholder="Tên công việc"
         />
@@ -351,6 +353,7 @@ export function TaskEditor({
           label="Trạng thái"
           value={values.status}
           choices={statusNames}
+          icon={status => <StatusMark status={status} />}
           onChange={(v) => field('status', v)}
         />
         <div className="field-pair">
@@ -358,12 +361,14 @@ export function TaskEditor({
             label="Ưu tiên"
             value={values.priority}
             choices={priorityNames}
+            icon={priority => <PriorityMark priority={priority} />}
             onChange={(v) => field('priority', v)}
           />
           <Choice
             label="Phụ trách"
             value={values.assignee}
             choices={assigneeNames}
+            icon={assignee => <OwnerMark assignee={assignee} />}
             onChange={(v) => field('assignee', v)}
           />
         </div>
@@ -402,7 +407,7 @@ export function ProjectEditor({
 }) {
   const formId = useId()
   const [values, setValues] = useState<ProjectInput>(
-    project ?? { id: '', name: '', description: '', repoPath: '', color: 'blue' },
+    project ?? { id: '', name: '', description: '', repoPath: '', color: defaultProjectColor },
   )
   const [customId, setCustomId] = useState(Boolean(project))
   const [error, setError] = useState('')
@@ -449,7 +454,6 @@ export function ProjectEditor({
     <OverlayLayout
       title={project ? 'Cài đặt dự án' : 'Tạo dự án'}
       description={project?.isDemo ? 'Dự án mẫu' : undefined}
-      icon={ProjectIcon}
       onClose={close}
       busy={busy}
       footer={
@@ -479,16 +483,16 @@ export function ProjectEditor({
           value={values.name}
           onChange={(name) => setValues((p) => ({ ...p, name, id: customId ? p.id : suggestId(name) }))}
           autoFocus
-          isRequired
+          required
           maxLength={80}
           placeholder="Ví dụ: Website cá nhân"
         />
         <div className="field-pair">
           <Input
             label="Mã dự án"
-            inputDir="ltr"
+            dir="ltr"
             value={values.id}
-            isReadOnly={Boolean(project)}
+            readOnly={Boolean(project)}
             onChange={(id) => {
               setCustomId(true)
               field('id', id.toUpperCase())
@@ -500,6 +504,7 @@ export function ProjectEditor({
             label="Màu dự án"
             value={values.color}
             choices={colorNames}
+            icon={color => <ProjectSwatch color={color} />}
             onChange={(color: ProjectColor) => field('color', color)}
           />
         </div>
@@ -513,7 +518,7 @@ export function ProjectEditor({
         />
         <Input
           label="Thư mục repo"
-          inputDir="ltr"
+          dir="ltr"
           value={values.repoPath}
           onChange={(v) => field('repoPath', v)}
           hint="Đường dẫn để Agent mở đúng thư mục trên máy."

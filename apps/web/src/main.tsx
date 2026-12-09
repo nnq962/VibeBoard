@@ -1,15 +1,12 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import '@fontsource-variable/inter'
-import '@/styles/globals.css'
-import './workspace.css'
-import { DirectionProvider } from '@/components/foundations/direction/direction'
+import { AnimateUIProvider } from '@animate-ui/react/provider'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import './app.css'
 import { App } from './App'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <DirectionProvider locale="vi-VN">
-      <App />
-    </DirectionProvider>
+    <AnimateUIProvider><TooltipProvider><App /></TooltipProvider></AnimateUIProvider>
   </StrictMode>,
 )

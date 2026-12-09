@@ -10,9 +10,13 @@ test('Agent creates and claims a task, sends it to review, and the owner approve
   t.after(() => app.close())
   const post = (url: string, payload: object) => app.inject({ method: 'POST', url, payload })
   const patch = (url: string, payload: object) => app.inject({ method: 'PATCH', url, payload })
-  assert.equal((await post('/api/projects', { id: 'P', name: 'Project' })).statusCode, 201)
+  const project = await post('/api/projects', { id: 'P', name: 'Project' })
+  assert.equal(project.statusCode, 201)
+  assert.equal(project.json().color, 'neutral')
   assert.equal((await post('/api/projects', { id: 'P', name: 'Duplicate' })).statusCode, 409)
-  assert.equal((await post('/api/projects', { id: 'Q', name: 'Other' })).statusCode, 201)
+  const other = await post('/api/projects', { id: 'Q', name: 'Other', color: 'blue' })
+  assert.equal(other.statusCode, 201)
+  assert.equal(other.json().color, 'blue')
   assert.equal((await post('/api/projects/Q/tasks', { title: 'Other task' })).json().id, 'Q-1')
   const response = await post('/api/projects/P/tasks', {
     title: 'Test',

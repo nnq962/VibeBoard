@@ -1,275 +1,148 @@
-import { useEffect, useState, type Ref } from 'react'
-import {
-  DashboardNavRow,
-  DashboardSidebar,
-  type DashboardNavItem,
-} from '@/components/application/dashboard/dashboard-sidebar'
-import { Button, ButtonLink } from '@/components/base/buttons/button'
-import { Drawer } from '@/components/base/drawer/drawer'
-import { Modal, ModalHeader, ModalBody, ModalFooter } from '@/components/base/modal/modal'
-import { ProgressCircle } from '@/components/base/progress/progress'
-import { cx } from '@/utils/cx'
+import { useEffect, useState, type MouseEvent } from 'react'
 import type { Project } from '@vibeboard/contracts'
-import { version as webVersion } from '../package.json'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { Progress } from '@/components/ui/progress'
+import { Separator } from '@/components/ui/separator'
 import {
-  AddIcon,
-  BrandIcon,
-  CheckIcon,
-  CloseIcon,
-  CopyIcon,
-  FolderIcon,
-  GuideIcon,
-  ListIcon,
-  MenuIcon,
-  ProjectIcon,
-  ReviewIcon,
-  SettingsIcon,
-} from './icons'
-import { projectColorClass } from './presentation'
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel,
+  SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem,
+  SidebarRail, SidebarSeparator, SidebarTrigger, useSidebar,
+} from '@/components/ui/sidebar'
+import { version } from '../package.json'
+import { AddIcon, BrandIcon, CheckIcon, CloseIcon, CopyIcon, FolderIcon, GuideIcon, ListIcon, ReviewIcon, SettingsIcon } from './icons'
+import { ProjectSwatch, statusTones } from './presentation'
+import { OverlayLayout } from './OverlayLayout'
 
 interface NavProps {
   projects: Project[]
   scope: string
   reviewCount: number
-  connection: 'connected' | 'connecting' | 'offline'
   onSelect: (scope: string) => void
-  onCreate: () => void
-  onGuide: () => void
+  onCreate: (from: HTMLElement | null) => void
+  onGuide: (from: HTMLElement | null) => void
 }
 
-function WebVersion() {
-  return (
-    <span className="web-version" title="Phiên bản web">
-      <span className="sr-only">Phiên bản web </span>v{webVersion}
-    </span>
-  )
-}
-
-export function MobileBar({
-  menuRef,
-  onMenu,
-}: {
-  menuRef: Ref<HTMLButtonElement>
-  onMenu: () => void
-}) {
-  return (
-    <div className="mobile-bar">
-      <Button
-        ref={menuRef}
-        variant="ghost"
-        size="small"
-        iconOnly
-        leadingIcon={MenuIcon}
-        aria-label="Mở điều hướng"
-        onClick={onMenu}
-      />
-      <span className="text-body-semibold text-text-primary">VibeBoard</span>
-      <WebVersion />
-    </div>
-  )
-}
-
-function WorkspaceNav({
-  projects,
-  scope,
-  reviewCount,
-  connection,
-  onSelect,
-  onCreate,
-  onGuide,
-  onClose,
-}: NavProps & { onClose?: () => void }) {
-  const main: DashboardNavItem[] = [
-    { key: 'all', label: 'Tất cả công việc', icon: ListIcon, href: '#all' },
-    {
-      key: 'review',
-      label: 'Chờ tôi duyệt',
-      icon: ReviewIcon,
-      href: '#review',
-      badge: reviewCount,
-    },
+export function Navigation({ projects, scope, reviewCount, onSelect, onCreate, onGuide }: NavProps) {
+  const { isMobile, setOpenMobile } = useSidebar()
+  function follow(event: MouseEvent<HTMLAnchorElement>, id: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    if (isMobile) setOpenMobile(false)
+    onSelect(id)
+  }
+  function launch(event: MouseEvent<HTMLButtonElement>, action: NavProps['onCreate']) {
+    const trigger = isMobile ? document.querySelector<HTMLElement>('[data-slot="sidebar-trigger"]') : event.currentTarget
+    if (isMobile) setOpenMobile(false)
+    action(trigger)
+  }
+  const sections = [
+    { id: 'all', label: 'Tất cả công việc', icon: ListIcon },
+    { id: 'review', label: 'Chờ tôi duyệt', icon: ReviewIcon },
   ]
-  const row = (item: DashboardNavItem) => (
-    <DashboardNavRow key={item.key} item={item} selected={scope === item.key} onSelect={onSelect} />
-  )
   return (
-    <DashboardSidebar
-      header={
-        <div className="flex items-center gap-2.5 px-3.5 py-4">
-          <span className="brand-sign">
-            <BrandIcon className="size-6" aria-hidden />
-          </span>
-          <span className="text-title-2-semibold text-text-primary">VibeBoard</span>
-          {onClose && (
-            <Button
-              className="ms-auto"
-              size="small"
-              variant="ghost"
-              iconOnly
-              leadingIcon={CloseIcon}
-              aria-label="Đóng điều hướng"
-              onClick={onClose}
-            />
-          )}
-        </div>
-      }
-      footer={
-        <div className="nav-footer">
-          <Button
-            variant="ghost"
-            size="small"
-            className="nav-utility"
-            leadingIcon={GuideIcon}
-            onClick={onGuide}
-          >
-            Hướng dẫn Agent
-          </Button>
-          <div className="nav-build">
-            <span className="inline-flex items-center gap-2">
-              <span aria-hidden className="status-light" data-state={connection} />
-              {
-                {
-                  connected: 'Đã kết nối SQLite',
-                  connecting: 'Đang kết nối',
-                  offline: 'Mất kết nối',
-                }[connection]
-              }
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="flex-row items-center">
+        <SidebarMenu className="min-w-0 flex-1"><SidebarMenuItem>
+          <SidebarMenuButton size="lg" tooltip={'VibeBoard v' + version}
+            render={<a href="#all" aria-label="VibeBoard, tất cả công việc" onClick={e => follow(e, 'all')} />}>
+            <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground"><BrandIcon className="size-5!" /></div>
+            <span className="grid text-left leading-tight">
+              <span className="text-base font-semibold tracking-tight">VibeBoard</span>
+              <span className="mt-0.5 font-mono text-xs text-muted-foreground" title="Phiên bản web">v{version}</span>
             </span>
-            <WebVersion />
-          </div>
-        </div>
-      }
-    >
-      <section className="space-y-1">
-        <h2 className="nav-heading">Không gian làm việc</h2>
-        {main.map(row)}
-      </section>
-      <section className="mt-7 space-y-1">
-        <h2 className="nav-heading">Dự án</h2>
-        {projects.map((p) =>
-          row({
-            key: p.id,
-            label: p.name,
-            href: '#' + p.id,
-            icon: FolderIcon,
-            iconClassName: projectColorClass[p.color],
-          }),
-        )}
-        <Button
-          className="new-project-link"
-          size="small"
-          variant="ghost"
-          leadingIcon={AddIcon}
-          onClick={onCreate}
-        >
-          Thêm dự án
-        </Button>
-      </section>
-    </DashboardSidebar>
+          </SidebarMenuButton>
+        </SidebarMenuItem></SidebarMenu>
+        {isMobile && <Button size="icon-sm" variant="ghost" aria-label="Đóng điều hướng" onClick={() => setOpenMobile(false)}><CloseIcon /></Button>}
+      </SidebarHeader>
+      <SidebarContent>
+        <nav aria-label="Điều hướng công việc">
+          <SidebarGroup>
+            <SidebarGroupLabel className="group-data-[collapsible=icon]:pointer-events-none">Không gian làm việc</SidebarGroupLabel>
+            <SidebarGroupContent><SidebarMenu>
+              {sections.map(({ id, label, icon: Icon }) => (
+                <SidebarMenuItem key={id}>
+                  <SidebarMenuButton isActive={scope === id} tooltip={label}
+                    render={<a href={'#' + id} aria-current={scope === id ? 'page' : undefined} aria-label={label} onClick={e => follow(e, id)} />}>
+                    <Icon /><span>{label}</span>
+                  </SidebarMenuButton>
+                  {id === 'review' && reviewCount > 0 && <SidebarMenuBadge className={cn('rounded-md px-1.5', statusTones.review)} aria-label={reviewCount + ' công việc chờ duyệt'}>{reviewCount}</SidebarMenuBadge>}
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu></SidebarGroupContent>
+          </SidebarGroup>
+          <SidebarGroup>
+            <SidebarGroupLabel className="group-data-[collapsible=icon]:pointer-events-none">Dự án</SidebarGroupLabel>
+            <SidebarGroupContent><SidebarMenu>
+              {projects.map(project => (
+                <SidebarMenuItem key={project.id}>
+                  <SidebarMenuButton isActive={scope === project.id} tooltip={project.name}
+                    render={<a href={'#' + project.id} aria-current={scope === project.id ? 'page' : undefined}
+                      aria-label={project.name} onClick={e => follow(e, project.id)} />}>
+                    <FolderIcon /><span className="min-w-0 flex-1 truncate">{project.name}</span>
+                    {projects.length > 1 && project.color !== 'neutral' && <ProjectSwatch color={project.color} />}
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+              <SidebarMenuItem>
+                <SidebarMenuButton tooltip="Thêm dự án" aria-label="Thêm dự án" className="text-muted-foreground" onClick={e => launch(e, onCreate)}>
+                  <AddIcon /><span>Thêm dự án</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu></SidebarGroupContent>
+          </SidebarGroup>
+        </nav>
+      </SidebarContent>
+      <SidebarSeparator className="data-horizontal:w-auto" />
+      <SidebarFooter>
+        <SidebarMenu><SidebarMenuItem>
+          <SidebarMenuButton tooltip="Hướng dẫn Agent" aria-label="Hướng dẫn Agent" onClick={e => launch(e, onGuide)}>
+            <GuideIcon /><span>Hướng dẫn Agent</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem></SidebarMenu>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
   )
 }
 
-export function Navigation({
-  mobileOpen,
-  onClose,
-  ...props
-}: NavProps & { mobileOpen: boolean; onClose: () => void }) {
+export function WorkspaceBar({ project }: { project?: Project }) {
+  const { isMobile, state, openMobile } = useSidebar()
   return (
-    <>
-      <aside className="desktop-nav">
-        <WorkspaceNav {...props} />
-      </aside>
-      {mobileOpen && (
-        <Drawer
-          isOpen
-          placement="start"
-          size="sm"
-          aria-label="Điều hướng"
-          onOpenChange={(open) => {
-            if (!open) onClose()
-          }}
-          className="p-0"
-        >
-          <WorkspaceNav {...props} onClose={onClose} />
-        </Drawer>
-      )}
-    </>
+    <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
+      <SidebarTrigger aria-label="Bật/tắt thanh bên" aria-expanded={isMobile ? openMobile : state === 'expanded'} />
+      <Separator orientation="vertical" className="data-vertical:h-4 data-vertical:self-center" />
+      <div className="flex min-w-0 items-center gap-2.5 text-sm text-muted-foreground">
+        {project ? <><FolderIcon className="size-4 shrink-0" /><span>Dự án</span><span aria-hidden className="opacity-50">/</span>
+          <span className="truncate font-mono text-xs text-foreground">{project.id}</span></>
+          : <><ListIcon className="size-4" /><span>Công việc</span></>}
+      </div>
+      <span className="ml-auto font-mono text-xs text-muted-foreground md:hidden" title="Phiên bản web">v{version}</span>
+    </header>
   )
 }
 
-export function ProjectHeader({
-  title,
-  project,
-  review,
-  done,
-  total,
-  onSettings,
-  onAdd,
-  hasProjects,
-}: {
-  title: string
-  project?: Project
-  review: boolean
-  done: number
-  total: number
-  hasProjects: boolean
-  onSettings: () => void
-  onAdd: () => void
+export function ProjectHeader({ title, project, review, done, total, canAdd, onSettings, onAdd }: {
+  title: string; project?: Project; review: boolean; done: number; total: number;
+  canAdd: boolean; onSettings: () => void; onAdd: () => void
 }) {
-  const SectionIcon = project ? ProjectIcon : review ? ReviewIcon : ListIcon
   return (
-    <header className="project-header">
-      <div className="project-intro">
-        <span
-          className={cx(
-            'project-symbol',
-            project ? projectColorClass[project.color] : 'text-foreground-icon-secondary',
-          )}
-        >
-          <SectionIcon className="size-6" aria-hidden />
-        </span>
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <h1 className="project-name">{title}</h1>
-            {project && (
-              <Button
-                variant="ghost"
-                size="small"
-                iconOnly
-                className="project-settings"
-                aria-label="Cài đặt dự án"
-                title="Cài đặt dự án"
-                leadingIcon={SettingsIcon}
-                onClick={onSettings}
-              />
-            )}
-          </div>
-          {!review && total > 0 && (
-            <div className="project-progress">
-              <ProgressCircle
-                size="sm"
-                aria-label="Tiến độ hoàn tất"
-                value={done}
-                maxValue={total}
-              />
-              <span>
-                {done}/{total} hoàn tất
-              </span>
-            </div>
-          )}
+    <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+      <div className="min-w-0 grow basis-32">
+        <h1 className="text-[1.85rem] leading-tight font-semibold tracking-tight wrap-anywhere sm:text-[2rem]">{title}</h1>
+        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted-foreground">
+          <span>{total} công việc</span>
+          {!review && total > 0 && <>
+            <span aria-hidden>·</span>
+            <Progress value={done} max={total} className="w-12" aria-label="Tiến độ hoàn tất" />
+            <span>{done} hoàn tất</span>
+          </>}
         </div>
       </div>
-      {hasProjects && (total > 0 || review) && (
-        <Button
-          className="add-task"
-          aria-label="Thêm công việc"
-          leadingIcon={AddIcon}
-          onClick={onAdd}
-        >
-          <span className="hidden sm:inline">Thêm công việc</span>
-          <span className="sm:hidden">Thêm</span>
-        </Button>
-      )}
+      <div className="flex shrink-0 items-center gap-2">
+        {project && <Button variant="outline" size="icon" title="Cài đặt dự án" aria-label="Cài đặt dự án" onClick={onSettings}><SettingsIcon /></Button>}
+        {canAdd && <Button onClick={onAdd} aria-label="Thêm công việc"><AddIcon /><span className="sm:hidden">Thêm</span><span className="hidden sm:inline">Thêm công việc</span></Button>}
+      </div>
     </header>
   )
 }
@@ -278,55 +151,25 @@ export function AgentGuide({ project, onClose }: { project?: Project; onClose: (
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
   const base = window.location.origin + '/api'
-  const prompt = `Đọc hướng dẫn tại ${base}/guide. ${project ? 'Làm việc trong dự án ' + project.id + ' (' + project.name + ').' : 'Liệt kê dự án tại ' + base + '/projects để chọn đúng dự án.'} Khi nhận một công việc, chuyển sang in_progress. Khi làm xong, ghi kết quả và chuyển sang review để tôi kiểm tra.`
+  const scope = project ? 'Làm việc trong dự án ' + project.id + ' (' + project.name + ').' : 'Liệt kê các dự án tại ' + base + '/projects để chọn dự án.'
+  const prompt = 'Đọc hướng dẫn tại ' + base + '/guide. ' + scope + ' Khi nhận việc, chuyển task sang in_progress. Khi làm xong, ghi kết quả và chuyển sang review để tôi duyệt.'
   useEffect(() => {
-    if (copied) {
-      const timer = setTimeout(() => setCopied(false), 2200)
-      return () => clearTimeout(timer)
-    }
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 2200)
+    return () => clearTimeout(timer)
   }, [copied])
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(prompt)
-      setCopied(true)
-      setFailed(false)
-    } catch {
-      setFailed(true)
-    }
+    try { await navigator.clipboard.writeText(prompt); setCopied(true); setFailed(false) }
+    catch { setFailed(true) }
   }
   return (
-    <Modal
-      isOpen
-      onOpenChange={(open) => {
-        if (!open) onClose()
-      }}
-      aria-label="Hướng dẫn Agent"
-    >
-      <ModalHeader
-        className="dialog-heading"
-        title="Hướng dẫn Agent"
-        closeLabel="Đóng"
-        icon={GuideIcon}
-        description="Sao chép yêu cầu này vào Agent đang chạy trên máy của bạn."
-      />
-      <ModalBody>
-        <blockquote className="rounded-2xl border border-separator-border bg-background-secondary-default p-4 text-body-regular whitespace-pre-wrap break-words text-text-primary">
-          {prompt}
-        </blockquote>
-        {failed && (
-          <p role="status" className="mt-2">
-            Chọn đoạn văn bản trên và sao chép bằng bàn phím.
-          </p>
-        )}
-      </ModalBody>
-      <ModalFooter>
-        <ButtonLink variant="ghost" href="/api/guide" target="_blank" rel="noreferrer">
-          Tài liệu API
-        </ButtonLink>
-        <Button leadingIcon={copied ? CheckIcon : CopyIcon} onClick={copy}>
-          {copied ? 'Đã sao chép' : 'Sao chép yêu cầu'}
-        </Button>
-      </ModalFooter>
-    </Modal>
+    <OverlayLayout title="Hướng dẫn Agent" description="Dán yêu cầu này vào Agent đang chạy trên máy của bạn." onClose={onClose}
+      footer={<div className="action-row">
+        <a href="/api/guide" target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'link' }), 'mr-auto px-0')}>Tài liệu API</a>
+        <Button onClick={copy}>{copied ? <CheckIcon /> : <CopyIcon />}{copied ? 'Đã sao chép' : 'Sao chép yêu cầu'}</Button>
+      </div>}>
+      <blockquote className="rounded-lg border bg-muted/40 p-4 text-sm leading-relaxed wrap-anywhere">{prompt}</blockquote>
+      {failed && <p role="status" className="mt-2 text-xs text-muted-foreground">Chọn đoạn văn bản và sao chép bằng bàn phím.</p>}
+    </OverlayLayout>
   )
 }

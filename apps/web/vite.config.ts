@@ -13,11 +13,8 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'react', test: /\/node_modules\/(react|react-dom|scheduler)\//, priority: 3 },
-            {
-              name: 'react-aria',
-              test: /\/node_modules\/(?:@react-aria|react-aria(?:-components)?|@react-stately|react-stately)\//,
-              priority: 2,
-            },
+            { name: 'motion', test: /\/node_modules\/(motion|framer-motion|motion-dom|motion-utils)\//, priority: 2 },
+            { name: 'base-ui', test: /\/node_modules\/@base-ui\//, priority: 2 },
             { name: 'drag-drop', test: /\/node_modules\/@dnd-kit\//, priority: 1 },
           ],
         },
