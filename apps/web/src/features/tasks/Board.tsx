@@ -321,7 +321,7 @@ function Lane({
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.5"
-                strokeDasharray="1.5 2"
+                strokeDasharray="3 2"
               />
             </svg>
             <AddIcon />

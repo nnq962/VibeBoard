@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.4.5 · 2026-12-10
+
+- Viền nút **Thêm công việc** trong cột Kanban trống có nét dài 3 px, dày 1,5 px và cách nhau 2 px.
+
 ## 1.4.4 · 2026-12-10
 
 - Bổ sung thanh tiến độ cạnh số công việc đã hoàn tất. Nút **Thêm công việc** trong cột Kanban trống dùng nét đứt ngắn, dài và dày 1,5 px.
