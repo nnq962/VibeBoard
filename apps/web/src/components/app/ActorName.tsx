@@ -6,8 +6,9 @@ const actorNames: Record<string, string> = { me: 'Tôi', agent: 'Agent', vibeboa
 export function ActorName({ actor }: { actor: string }) {
   const Icon = actor === 'me' ? UserIcon : AgentIcon
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
-      <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+    // The icon centers on its own, so the name's baseline is the text's and lines up with text next to it.
+    <span className="inline-flex min-w-0 items-baseline gap-1.5 font-medium">
+      <Icon aria-hidden className="size-3.5 shrink-0 self-center text-muted-foreground" />
       <span className="truncate">{actorNames[actor] ?? actor}</span>
     </span>
   )

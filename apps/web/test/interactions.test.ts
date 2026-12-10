@@ -738,3 +738,28 @@ test('a form says nothing while it is filled in, shows errors on save, and clear
   await task.getByRole('button', { name: 'Tạo công việc' }).click()
   await task.getByText('Nhập tiêu đề công việc.').waitFor()
 })
+
+test('names in the task history sit on the same baseline as the words next to them', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'LINE', name: 'Thẳng hàng' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/LINE' }))
+  await app.inject({ method: 'POST', url: '/api/projects/LINE/tasks', payload: { title: 'Kiểm tra dòng' } })
+  await app.inject({
+    method: 'PATCH',
+    url: '/api/tasks/LINE-1',
+    payload: { status: 'in_progress' },
+    headers: { 'x-actor': 'codex' },
+  })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#LINE')
+  await page.locator('[data-task="LINE-1"] .task-title').click()
+  await page.locator('.activity-list li').nth(1).waitFor()
+  const gaps = await page.evaluate(() =>
+    [...document.querySelectorAll('.activity-list .activity-meta')].map((row) => {
+      const name = row.querySelector('span > span.truncate')!.getBoundingClientRect()
+      const summary = row.children[1]!.getBoundingClientRect()
+      return Math.abs(summary.bottom - name.bottom)
+    }),
+  )
+  assert(gaps.length >= 2 && gaps.every((gap) => gap < 0.5), 'baseline gaps: ' + gaps.join(' '))
+})
