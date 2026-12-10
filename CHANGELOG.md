@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.2.4 · 2026-12-10
+
+- Panel bên phải (chi tiết công việc, form, cài đặt dự án) rộng hơn trên màn hình lớn: 576px, 672px từ 1024px, 768px từ 1280px; điện thoại vẫn toàn màn hình.
+
 ## 1.2.3 · 2026-12-10
 
 - Sửa lỗi bảng rộng hoặc dòng code dài trong mô tả, kết quả làm cả panel chi tiết và hộp Chờ duyệt phải trượt ngang; giờ chỉ bảng hoặc khối code đó tự cuộn.

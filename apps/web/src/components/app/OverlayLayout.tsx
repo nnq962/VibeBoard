@@ -67,7 +67,8 @@ export function OverlayLayout({ title, label, description, drawer, onClose, busy
         }
         className={
           drawer
-            ? 'max-h-dvh gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg'
+            ? // Wider on wider screens, so reports with tables and code fit; capped where lines stay easy to read.
+              'max-h-dvh gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl data-[side=right]:lg:max-w-2xl data-[side=right]:xl:max-w-3xl'
             : 'flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md'
         }
       >
