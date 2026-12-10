@@ -1903,3 +1903,59 @@ test('a Kanban card keeps one cursor, the arrow, everywhere but its drag handle'
   await card.hover()
   assert.equal(await card.locator('[data-task-handle]').evaluate((el) => getComputedStyle(el).cursor), 'grab')
 })
+
+test('a card pushed again while it is still gliding carries on from where it is, without snapping back', async (t) => {
+  const me = { 'x-actor': 'me' }
+  const agent = { 'x-actor': 'codex' }
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'PUSH', name: 'Trượt tiếp' }, headers: me })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/PUSH' }))
+  for (const title of ['Một', 'Hai', 'Ba'])
+    await app.inject({
+      method: 'POST',
+      url: '/api/projects/PUSH/tasks',
+      payload: { title, status: 'in_progress' },
+      headers: me,
+    })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  t.after(() => page.close())
+  // A slow machine makes the second change land mid-glide, as it does on a busy laptop.
+  await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 })
+  await page.goto(origin + '/#PUSH')
+  await page.locator('[data-task="PUSH-3"]').waitFor()
+  await page.evaluate(() => {
+    const trace: number[] = ((window as unknown as { trace: number[] }).trace = [])
+    const start = performance.now()
+    const tick = () => {
+      const card = document.querySelector('[data-task="PUSH-1"]')
+      if (card) trace.push(card.getBoundingClientRect().top)
+      if (performance.now() - start < 4000) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  // Two Agent tasks land on top of the lane one after the other, each pushing PUSH-1 down while it glides.
+  const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await app.inject({
+    method: 'POST',
+    url: '/api/projects/PUSH/tasks',
+    payload: { title: 'Bốn', status: 'in_progress' },
+    headers: agent,
+  })
+  await refresh()
+  await page.locator('[data-task="PUSH-4"]').waitFor()
+  await page.waitForTimeout(60)
+  await app.inject({
+    method: 'POST',
+    url: '/api/projects/PUSH/tasks',
+    payload: { title: 'Năm', status: 'in_progress' },
+    headers: agent,
+  })
+  await refresh()
+  await page.locator('[data-task="PUSH-5"]').waitFor()
+  await page.waitForTimeout(1500)
+  const trace = await page.evaluate(() => (window as unknown as { trace: number[] }).trace)
+  const end = trace.at(-1)!
+  // It only ever moves down towards its final place: no frame takes it back up.
+  for (let i = 1; i < trace.length; i++)
+    assert.ok(trace[i]! >= trace[i - 1]! - 1, `PUSH-1 jumped back up ${(trace[i - 1]! - trace[i]!).toFixed(0)}px`)
+  assert.ok(Math.abs(trace.at(-2)! - end) < 1, 'it settles')
+})

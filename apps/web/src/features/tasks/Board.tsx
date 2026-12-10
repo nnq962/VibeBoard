@@ -385,6 +385,11 @@ export function Board({ tasks: unordered, moves, returns, connected, labels, onO
     const next = new Map<string, { lane: string; index: number; x: number; y: number }>()
     for (const slot of root.querySelectorAll<HTMLElement>('[data-card-slot]')) {
       const id = slot.dataset.cardSlot!
+      // A card still gliding from an earlier change is measured where it is painted, then its glide is stopped, so a
+      // new glide picks up from there instead of snapping back to where the old one started.
+      const running = slot.getAnimations()
+      const painted = running.length ? slot.getBoundingClientRect() : null
+      for (const animation of running) animation.cancel()
       const lane = slot.closest('[data-lane]')?.getAttribute('data-lane') ?? ''
       const index = Array.prototype.indexOf.call(slot.parentElement?.children ?? [], slot)
       const rect = slot.getBoundingClientRect()
@@ -401,7 +406,8 @@ export function Board({ tasks: unordered, moves, returns, connected, labels, onO
         from = { x: land.rect.left, y: land.rect.top }
       } else {
         const before = placed.current.get(id)
-        if (!dragging && before && (before.lane !== lane || before.index !== index))
+        if (painted) from = { x: painted.left, y: painted.top }
+        else if (!dragging && before && (before.lane !== lane || before.index !== index))
           from = {
             x: before.x + origin.left - root.scrollLeft,
             y: before.y + origin.top - root.scrollTop,
