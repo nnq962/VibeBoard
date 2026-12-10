@@ -98,6 +98,7 @@ export function buildApp({
     agents: presence.list(),
     activity: store.recentEvents(20),
     handoffs: store.handoffs(),
+    returns: store.returns(),
   }))
   app.get('/api/agents', async () => presence.list())
   app.post('/api/agents/heartbeat', async (request) =>

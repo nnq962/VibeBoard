@@ -174,7 +174,7 @@ export interface ActivityEvent extends TaskEvent {
   projectId: string
 }
 
-/** The latest move of a task into review: who sent it, when, and the note they left. */
+/** A status change with the note left with it: a hand-off into review, or a return from review. */
 export interface Handoff {
   taskId: string
   actor: string
@@ -190,4 +190,6 @@ export interface Workspace {
   activity: ActivityEvent[]
   /** One per task now in review that reached it through a change, rather than being created there. */
   handoffs: Handoff[]
+  /** Tasks in progress whose latest status change sent them back from review, with the reason. */
+  returns: Handoff[]
 }

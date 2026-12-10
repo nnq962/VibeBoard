@@ -251,7 +251,14 @@ export function App() {
                     {inScope.length > 0 && empty ? (
                       empty
                     ) : (
-                      <Board tasks={tasks} moves={moves} onOpen={openTask} onMove={move} onAdd={addTask} />
+                      <Board
+                        tasks={tasks}
+                        moves={moves}
+                        returns={workspace.returns}
+                        onOpen={openTask}
+                        onMove={move}
+                        onAdd={addTask}
+                      />
                     )}
                   </TabsContent>
                   <TabsContent value="list" className="min-w-0">

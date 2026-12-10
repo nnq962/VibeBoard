@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import { isAgent } from './ActorName'
 import type { Assignee, Priority, ProjectColor, Status } from '@vibeboard/contracts'
 import {
   AgentIcon,
@@ -95,12 +96,25 @@ export function OwnerMark({ assignee }: { assignee: Assignee }) {
   )
 }
 
-export function Owner({ assignee }: { assignee: Assignee }) {
+/** Who the task is assigned to. For an Agent task, `actor` names the Agent that last touched it, e.g. claude. */
+export function Owner({ assignee, actor }: { assignee: Assignee; actor?: string }) {
+  const named = assignee === 'agent' && actor && isAgent(actor)
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+    <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <OwnerMark assignee={assignee} />
-      {assigneeNames[assignee]}
+      <span className={cn('truncate', named && 'font-medium text-foreground')}>
+        {named ? actor : assigneeNames[assignee]}
+      </span>
     </span>
+  )
+}
+
+/** Marks a task the owner sent back from review; `reason` shows on hover. */
+export function ReturnedTag({ reason }: { reason: string }) {
+  return (
+    <Badge variant="secondary" className={tones.rose} title={reason ? 'Lý do: ' + reason : undefined}>
+      Bị trả lại
+    </Badge>
   )
 }
 

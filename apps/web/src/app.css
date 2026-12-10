@@ -222,6 +222,10 @@ textarea,
   .result-section {
     @apply border-t pt-4;
   }
+  /* A card an Agent just changed: the ring fades out over 2.4 s (flashMs in Board.tsx). Color only, so it stays under reduced motion. */
+  .task-card[data-flash] {
+    animation: task-flash 2.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
   .activity-section {
     @apply border-t pt-4;
   }
@@ -236,5 +240,18 @@ textarea,
   }
   .activity-body {
     @apply rounded-lg bg-muted px-3 py-2 leading-relaxed whitespace-pre-wrap wrap-anywhere;
+  }
+}
+
+@keyframes task-flash {
+  from {
+    box-shadow:
+      0 0 0 2px var(--color-sky-500),
+      0 0 0 6px color-mix(in oklab, var(--color-sky-500) 25%, transparent);
+  }
+  to {
+    box-shadow:
+      0 0 0 2px transparent,
+      0 0 0 6px transparent;
   }
 }

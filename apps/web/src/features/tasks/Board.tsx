@@ -1,12 +1,17 @@
 // Drag behavior adapted from the Astryx Kanban template. See apps/web/licenses/kanban-drag.txt.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { DragDropProvider, KeyboardSensor, PointerSensor, useDraggable, useDroppable } from '@dnd-kit/react'
 import { Feedback } from '@dnd-kit/dom'
-import { statuses, type Status, type Task } from '@vibeboard/contracts'
+import { LayoutGroup, motion, type Transition } from 'motion/react'
+import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number'
+import { ReducedMotionConfig, spring, useTempoTransition } from '@animate-ui/react/utils/motion'
+import { statuses, type Handoff, type Status, type Task } from '@vibeboard/contracts'
+import { isAgent } from '@/components/app/ActorName'
+import { Owner, PriorityTag, ReturnedTag, StatusTag, statusNames } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AddIcon, DragIcon } from '@/icons'
-import { Owner, PriorityTag, StatusTag, statusNames } from '@/components/app/presentation'
+import { timeAgo } from '@/lib/time'
 
 interface BoardProps {
   tasks: Task[]
@@ -14,12 +19,62 @@ interface BoardProps {
   onAdd: (status: Status) => void
   onMove: (task: Task, status: Status) => void
   moves: ReadonlyMap<string, unknown>
+  /** Tasks the owner sent back from review, with the reason. */
+  returns: Handoff[]
+}
+
+/** How long a card stays highlighted after an Agent changed it. Matches the task-flash animation in app.css. */
+const flashMs = 2400
+
+/**
+ * Ids of the cards an Agent just changed or created, to highlight them for a moment.
+ * Nothing flashes on the first render, and a card that only came into view through a filter is not a change.
+ */
+function useAgentChanges(tasks: Task[]) {
+  const seen = useRef<Map<string, number> | null>(null)
+  const timers = useRef(new Set<number>())
+  const [flashing, setFlashing] = useState<ReadonlySet<string>>(new Set())
+  const signature = tasks.map((task) => task.id + ':' + task.version).join()
+
+  const compare = useEffectEvent(() => {
+    const previous = seen.current
+    seen.current = new Map(tasks.map((task) => [task.id, task.version]))
+    if (!previous) return
+    const changed = tasks
+      .filter(
+        (task) =>
+          isAgent(task.updatedBy) &&
+          (previous.has(task.id)
+            ? previous.get(task.id) !== task.version
+            : Date.now() - Date.parse(task.createdAt) < flashMs * 4),
+      )
+      .map((task) => task.id)
+    if (!changed.length) return
+    setFlashing((current) => new Set([...current, ...changed]))
+    const timer = window.setTimeout(() => {
+      timers.current.delete(timer)
+      setFlashing((current) => new Set([...current].filter((id) => !changed.includes(id))))
+    }, flashMs)
+    timers.current.add(timer)
+  })
+  useEffect(() => compare(), [signature])
+  useEffect(() => {
+    const pending = timers.current
+    return () => pending.forEach((timer) => window.clearTimeout(timer))
+  }, [])
+  return flashing
 }
 const sensors = [PointerSensor.configure({ activatorElements: (source) => [source.element] }), KeyboardSensor]
 // Moving to another lane replaces the source DOM node, including its drop-animation target.
 const feedback = [Feedback.configure({ dropAnimation: null })]
 
-function TaskCard({ task, pending, onOpen }: Pick<BoardProps, 'onOpen'> & { task: Task; pending: boolean }) {
+function TaskCard({
+  task,
+  pending,
+  returned,
+  flash,
+  onOpen,
+}: Pick<BoardProps, 'onOpen'> & { task: Task; pending: boolean; returned?: Handoff; flash: boolean }) {
   const { ref, handleRef, isDragging } = useDraggable({ id: task.id, disabled: pending, plugins: feedback })
   return (
     <Card
@@ -28,15 +83,19 @@ function TaskCard({ task, pending, onOpen }: Pick<BoardProps, 'onOpen'> & { task
       ref={ref}
       data-task={task.id}
       data-dragging={isDragging}
+      data-flash={flash || undefined}
       aria-busy={pending || undefined}
-      className="group/task cursor-pointer gap-3 hover:ring-foreground/25 focus-within:ring-foreground/35 data-[dragging=true]:shadow-lg"
+      className="task-card group/task cursor-pointer gap-3 hover:ring-foreground/25 focus-within:ring-foreground/35 data-[dragging=true]:shadow-lg"
       onClick={(event) => {
         if (!pending) onOpen(task, event.currentTarget.querySelector('.task-title'))
       }}
     >
       <CardHeader className="gap-2">
         <div className="flex min-h-5 items-center justify-between gap-1">
-          <span className="font-mono text-[11px] tracking-wide text-muted-foreground">{task.id}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="font-mono text-[11px] tracking-wide text-muted-foreground">{task.id}</span>
+            {returned && <ReturnedTag reason={returned.note} />}
+          </span>
           {task.priority !== 'normal' && <PriorityTag priority={task.priority} />}
         </div>
         <CardTitle>
@@ -54,8 +113,15 @@ function TaskCard({ task, pending, onOpen }: Pick<BoardProps, 'onOpen'> & { task
           </button>
         </CardTitle>
       </CardHeader>
-      <CardContent className="mt-auto flex items-center justify-between gap-2">
-        <Owner assignee={task.assignee} />
+      <CardContent className="mt-auto flex items-center gap-2">
+        <Owner assignee={task.assignee} actor={task.updatedBy} />
+        <time
+          dateTime={task.updatedAt}
+          title={'Cập nhật ' + new Date(task.updatedAt).toLocaleString('vi')}
+          className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums"
+        >
+          {timeAgo(task.updatedAt)}
+        </time>
         <Button
           type="button"
           ref={handleRef}
@@ -80,9 +146,18 @@ function Lane({
   tasks,
   moves,
   dragging,
+  returns,
+  flashing,
+  move,
   onAdd,
   onOpen,
-}: Pick<BoardProps, 'tasks' | 'moves' | 'onAdd' | 'onOpen'> & { status: Status; dragging: boolean }) {
+}: Pick<BoardProps, 'tasks' | 'moves' | 'onAdd' | 'onOpen'> & {
+  status: Status
+  dragging: boolean
+  returns: ReadonlyMap<string, Handoff>
+  flashing: ReadonlySet<string>
+  move: Transition
+}) {
   const { ref, isDropTarget } = useDroppable({ id: status })
   return (
     <section
@@ -99,7 +174,11 @@ function Lane({
             className="h-6 gap-1.5 rounded-md px-2 text-[13px] font-semibold [&>svg]:size-3.5!"
           />
         </h2>
-        <span className="text-xs font-medium text-muted-foreground tabular-nums">{tasks.length}</span>
+        <SlidingNumber
+          number={tasks.length}
+          initiallyStable
+          className="text-xs font-medium text-muted-foreground tabular-nums"
+        />
         {tasks.length > 0 && (
           <Button
             variant="ghost"
@@ -114,7 +193,21 @@ function Lane({
       </div>
       <div className="grid gap-2.5">
         {tasks.map((task) => (
-          <TaskCard key={task.id} task={task} pending={moves.has(task.id)} onOpen={onOpen} />
+          // A card moved by someone else glides to its new lane; one the user just dropped is already there.
+          <motion.div
+            key={task.id}
+            layoutId={task.id}
+            layout="position"
+            transition={moves.has(task.id) ? { duration: 0 } : move}
+          >
+            <TaskCard
+              task={task}
+              pending={moves.has(task.id)}
+              returned={returns.get(task.id)}
+              flash={flashing.has(task.id)}
+              onOpen={onOpen}
+            />
+          </motion.div>
         ))}
         {!tasks.length && (
           <Button
@@ -132,8 +225,11 @@ function Lane({
   )
 }
 
-export function Board({ tasks, moves, onOpen, onAdd, onMove }: BoardProps) {
+export function Board({ tasks, moves, returns, onOpen, onAdd, onMove }: BoardProps) {
   const [dragging, setDragging] = useState(false)
+  const flashing = useAgentChanges(tasks)
+  const move = useTempoTransition(spring.reflow)
+  const returnedTasks = new Map(returns.map((note) => [note.taskId, note]))
   const suppressClick = useRef(0)
   const board = useRef<HTMLDivElement>(null)
   const keyboardTask = useRef<string | null>(null)
@@ -159,21 +255,28 @@ export function Board({ tasks, moves, onOpen, onAdd, onMove }: BoardProps) {
         if (!canceled && task && target && target !== task.status) onMove(task, target)
       }}
     >
-      <div ref={board} className="board-grid">
-        {statuses.map((status) => (
-          <Lane
-            key={status}
-            status={status}
-            tasks={tasks.filter((task) => task.status === status)}
-            moves={moves}
-            dragging={dragging}
-            onAdd={onAdd}
-            onOpen={(task, trigger) => {
-              if (performance.now() > suppressClick.current) onOpen(task, trigger)
-            }}
-          />
-        ))}
-      </div>
+      <ReducedMotionConfig>
+        <LayoutGroup>
+          <div ref={board} className="board-grid">
+            {statuses.map((status) => (
+              <Lane
+                key={status}
+                status={status}
+                tasks={tasks.filter((task) => task.status === status)}
+                moves={moves}
+                dragging={dragging}
+                returns={returnedTasks}
+                flashing={flashing}
+                move={move}
+                onAdd={onAdd}
+                onOpen={(task, trigger) => {
+                  if (performance.now() > suppressClick.current) onOpen(task, trigger)
+                }}
+              />
+            ))}
+          </div>
+        </LayoutGroup>
+      </ReducedMotionConfig>
     </DragDropProvider>
   )
 }

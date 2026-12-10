@@ -1,4 +1,5 @@
 import { type MouseEvent } from 'react'
+import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number'
 import type { Project } from '@vibeboard/contracts'
 import { ProjectSwatch, statusTones } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
@@ -108,7 +109,7 @@ export function Sidebar({ projects, scope, reviewCount, onSelect, onCreate, onGu
                         className={cn('rounded-md px-1.5', statusTones.review)}
                         aria-label={reviewCount + ' công việc chờ duyệt'}
                       >
-                        {reviewCount}
+                        <SlidingNumber number={reviewCount} initiallyStable />
                       </SidebarMenuBadge>
                     )}
                   </SidebarMenuItem>

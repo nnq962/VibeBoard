@@ -152,6 +152,18 @@ test('every change is recorded with its actor, and comments travel with a status
     handoffs.map((h: { taskId: string; actor: string; note: string }) => [h.taskId, h.actor, h.note]),
     [['H-1', 'codex', 'Ready for you']],
   )
+  const returned = await as('me', 'PATCH', '/api/tasks/H-1', { status: 'in_progress', comment: 'Fix the email' })
+  assert.deepEqual(
+    (await app.inject('/api/workspace'))
+      .json()
+      .returns.map((r: { taskId: string; note: string }) => [r.taskId, r.note]),
+    [['H-1', 'Fix the email']],
+  )
+  // Claiming again keeps the mark; handing off clears it.
+  await as('codex', 'PATCH', '/api/tasks/H-1', { assignee: 'agent', expectedVersion: returned.json().version })
+  assert.equal((await app.inject('/api/workspace')).json().returns.length, 1)
+  await as('codex', 'PATCH', '/api/tasks/H-1', { status: 'review' })
+  assert.equal((await app.inject('/api/workspace')).json().returns.length, 0)
   assert.equal((await app.inject('/api/tasks/H-9/events')).statusCode, 404)
   await app.inject({ method: 'DELETE', url: '/api/tasks/H-1' })
   await as('me', 'POST', '/api/projects/H/tasks', { title: 'Next' })

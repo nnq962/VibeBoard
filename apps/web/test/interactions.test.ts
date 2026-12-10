@@ -383,3 +383,42 @@ test('the review inbox shows each hand-off and approves or returns it in place a
     true,
   )
 })
+
+test('a card an Agent changes moves lane, names the Agent, lights up briefly and shows a return', async (t) => {
+  const agent = { 'x-actor': 'claude' }
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'CARD', name: 'Thẻ' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/CARD' }))
+  await app.inject({ method: 'POST', url: '/api/projects/CARD/tasks', payload: { title: 'Làm trang liên hệ' } })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#CARD')
+  const card = page.locator('[data-task="CARD-1"]')
+  await page.locator('[data-lane="todo"] [data-task="CARD-1"]').waitFor()
+  // Nothing an Agent did before the page opened lights up.
+  assert.equal(await card.getAttribute('data-flash'), null)
+
+  await app.inject({
+    method: 'PATCH',
+    url: '/api/tasks/CARD-1',
+    payload: { status: 'in_progress', assignee: 'agent' },
+    headers: agent,
+  })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.locator('[data-lane="in_progress"] [data-task="CARD-1"][data-flash]').waitFor()
+  await card.getByText('claude', { exact: true }).waitFor()
+  await card.getByText('vừa xong').waitFor()
+  await page.locator('[data-lane="in_progress"]').getByText('1', { exact: true }).first().waitFor()
+  await page.locator('[data-task="CARD-1"]:not([data-flash])').waitFor({ timeout: 5000 })
+
+  await app.inject({ method: 'PATCH', url: '/api/tasks/CARD-1', payload: { status: 'review' }, headers: agent })
+  await app.inject({
+    method: 'PATCH',
+    url: '/api/tasks/CARD-1',
+    payload: { status: 'in_progress', comment: 'Thiếu bản đồ.' },
+    headers: { 'x-actor': 'me' },
+  })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const returned = page.locator('[data-lane="in_progress"] [data-task="CARD-1"]').getByText('Bị trả lại')
+  await returned.waitFor()
+  assert.equal(await returned.getAttribute('title'), 'Lý do: Thiếu bản đồ.')
+})

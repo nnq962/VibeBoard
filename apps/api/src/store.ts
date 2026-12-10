@@ -163,6 +163,20 @@ export function openStore(filename: string, seedDemo = true) {
       // Later rows win, so a task sent back and handed off again shows its latest hand-off.
       return [...new Map(rows.map((row) => [row.taskId, row])).values()]
     },
+    returns(): Handoff[] {
+      const rows = db
+        .prepare(
+          `SELECT e.taskId, e.actor, e.body AS note, e.createdAt, c.value ->> 'from' AS previous
+          FROM task_events e JOIN tasks t ON t.id = e.taskId, json_each(e.changes) c
+          WHERE t.status = 'in_progress' AND e.kind = 'updated' AND c.value ->> 'field' = 'status'
+          ORDER BY e.id`,
+        )
+        .all() as unknown as (Handoff & { previous: string })[]
+      const latest = new Map(rows.map((row) => [row.taskId, row]))
+      return [...latest.values()]
+        .filter((row) => row.previous === 'review')
+        .map(({ previous: _previous, ...note }) => note)
+    },
     recentEvents(limit: number) {
       return db
         .prepare(
