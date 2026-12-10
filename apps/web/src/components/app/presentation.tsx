@@ -8,6 +8,7 @@ import {
   AgentIcon,
   CheckIcon,
   ClockIcon,
+  FolderIcon,
   HighIcon,
   LowIcon,
   NormalIcon,
@@ -42,8 +43,32 @@ const swatches = {
   violet: 'bg-violet-500',
 } satisfies Record<ProjectColor, string>
 
+/** A color sample, for picking a color or marking a label. Projects use ProjectMark. */
 export function ProjectSwatch({ color }: { color: ProjectColor }) {
   return <span aria-hidden className={'size-2 shrink-0 rounded-full ' + swatches[color]} />
+}
+
+// Tinted fills with a matching icon color, readable in light and dark mode.
+const projectTiles = {
+  neutral: 'bg-neutral-200/70 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300',
+  blue: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
+  teal: 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300',
+  orange: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+  rose: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+  violet: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
+} satisfies Record<ProjectColor, string>
+
+/** A project's folder on a tile in its color: tells projects apart without looking like an unread dot. */
+export function ProjectMark({ color, className }: { color: ProjectColor; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      data-project-color={color}
+      className={cn('inline-grid size-5 shrink-0 place-items-center rounded-md', projectTiles[color], className)}
+    >
+      <FolderIcon className="size-3.5!" />
+    </span>
+  )
 }
 
 const tones = {

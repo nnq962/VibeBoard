@@ -1,7 +1,7 @@
 import { type MouseEvent } from 'react'
 import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number'
 import type { Project } from '@vibeboard/contracts'
-import { ProjectSwatch, statusTones } from '@/components/app/presentation'
+import { ProjectMark, statusTones } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import {
   Sidebar as SidebarRoot,
@@ -19,7 +19,7 @@ import {
   SidebarSeparator,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { AddIcon, CloseIcon, DocsIcon, FolderIcon, GuideIcon, ListIcon, ReviewIcon } from '@/icons'
+import { AddIcon, CloseIcon, DocsIcon, GuideIcon, ListIcon, ReviewIcon } from '@/icons'
 import { MotionIcon } from '@/components/app/MotionIcon'
 import { cn } from '@/lib/utils'
 import { version } from '../../../package.json'
@@ -136,9 +136,8 @@ export function Sidebar({ projects, scope, reviewCount, onSelect, onCreate, onGu
                         />
                       }
                     >
-                      <FolderIcon />
+                      <ProjectMark color={project.color} className="-ml-0.5" />
                       <span className="min-w-0 flex-1 truncate">{project.name}</span>
-                      {projects.length > 1 && project.color !== 'neutral' && <ProjectSwatch color={project.color} />}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}

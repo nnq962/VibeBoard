@@ -6,7 +6,7 @@ import { priorities, taskLimits, type Handoff, type Project, type Task } from '@
 import { ActionError } from '@/components/app/ActionError'
 import { ActorName } from '@/components/app/ActorName'
 import { Textarea } from '@/components/app/form-fields'
-import { PriorityTag, ProjectSwatch } from '@/components/app/presentation'
+import { PriorityTag, ProjectMark } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import { CheckIcon } from '@/icons'
 import { ApiError, messageOf } from '@/lib/api'
@@ -89,7 +89,7 @@ function ReviewItem({
         <span className="font-mono">{task.id}</span>
         {project && (
           <span className="inline-flex min-w-0 items-center gap-1.5">
-            <ProjectSwatch color={project.color} />
+            <ProjectMark color={project.color} className="size-4 [&_svg]:size-3!" />
             <span className="truncate">{project.name}</span>
           </span>
         )}

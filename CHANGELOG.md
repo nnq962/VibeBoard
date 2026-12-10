@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.1.1 · 2026-12-10
+
+- Dự án trên thanh bên và trong hộp Chờ duyệt hiện bằng ô thư mục tô nền màu của dự án, thay cho chấm màu dễ nhầm với thông báo.
+
 ## 1.1.0 · 2026-12-10
 
 - Mốc, nhãn, hạn chót và trường "Cách kiểm tra" cho từng việc, có ghi trong lịch sử.
