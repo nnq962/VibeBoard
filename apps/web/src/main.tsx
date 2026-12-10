@@ -10,8 +10,19 @@ import { App } from './App'
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {/* index.html applies the initial theme before Vite loads React. */}
-    <ThemeProvider attribute="class" storageKey="vibeboard-theme" defaultTheme="system" scriptProps={{ type: 'text/plain' }}>
-      <AnimateUIProvider><TooltipProvider><Toaster><App /></Toaster></TooltipProvider></AnimateUIProvider>
+    <ThemeProvider
+      attribute="class"
+      storageKey="vibeboard-theme"
+      defaultTheme="system"
+      scriptProps={{ type: 'text/plain' }}
+    >
+      <AnimateUIProvider>
+        <TooltipProvider>
+          <Toaster>
+            <App />
+          </Toaster>
+        </TooltipProvider>
+      </AnimateUIProvider>
     </ThemeProvider>
   </StrictMode>,
 )

@@ -44,7 +44,7 @@ test('Agent creates and claims a task, sends it to review, and the owner approve
     patch(url, { status: 'in_progress', expectedVersion: 1 }),
     patch(url, { status: 'in_progress', expectedVersion: 1 }),
   ])
-  assert.deepEqual(updates.map((x) => x.statusCode).sort(), [200, 409])
+  assert.deepEqual(updates.map((x) => x.statusCode).toSorted(), [200, 409])
   assert.equal(
     (
       await patch(url, {
@@ -165,7 +165,10 @@ test('a database from version 1.0.0 is upgraded in place and keeps its tasks', a
   const app = buildApp({ database, serveWeb: false })
   try {
     const { projects, tasks } = (await app.inject('/api/workspace')).json()
-    assert.deepEqual(projects.map((p: { id: string }) => p.id), ['OLD'])
+    assert.deepEqual(
+      projects.map((p: { id: string }) => p.id),
+      ['OLD'],
+    )
     assert.equal(tasks[0].updatedBy, '')
     assert.deepEqual((await app.inject('/api/tasks/OLD-1/events')).json(), [])
     const saved = await app.inject({ method: 'PATCH', url: '/api/tasks/OLD-1', payload: { status: 'review' } })

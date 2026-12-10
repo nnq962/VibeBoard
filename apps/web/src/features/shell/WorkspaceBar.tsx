@@ -13,12 +13,26 @@ export function WorkspaceBar({ project }: { project?: Project }) {
       <SidebarTrigger aria-label="Bật/tắt thanh bên" aria-expanded={isMobile ? openMobile : state === 'expanded'} />
       <Separator orientation="vertical" className="data-vertical:h-4 data-vertical:self-center" />
       <div className="flex min-w-0 items-center gap-2.5 text-sm text-muted-foreground">
-        {project ? <><FolderIcon className="size-4 shrink-0" /><span>Dự án</span><span aria-hidden className="opacity-50">/</span>
-          <span className="truncate font-mono text-xs text-foreground">{project.id}</span></>
-          : <><ListIcon className="size-4" /><span>Công việc</span></>}
+        {project ? (
+          <>
+            <FolderIcon className="size-4 shrink-0" />
+            <span>Dự án</span>
+            <span aria-hidden className="opacity-50">
+              /
+            </span>
+            <span className="truncate font-mono text-xs text-foreground">{project.id}</span>
+          </>
+        ) : (
+          <>
+            <ListIcon className="size-4" />
+            <span>Công việc</span>
+          </>
+        )}
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        <span className="font-mono text-xs text-muted-foreground md:hidden" title="Phiên bản web">v{version}</span>
+        <span className="font-mono text-xs text-muted-foreground md:hidden" title="Phiên bản web">
+          v{version}
+        </span>
         <ThemeToggle />
       </div>
     </header>

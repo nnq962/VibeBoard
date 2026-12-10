@@ -10,14 +10,26 @@ export function ThemeToggle() {
   const dark = resolved === 'dark'
   return (
     <Tooltip>
-      <TooltipTrigger render={
-        <ThemeTogglerButton type="button" variant="ghost" className="text-muted-foreground pointer-coarse:size-11"
-          theme={selection} resolvedTheme={resolved} setTheme={setTheme} modes={['light', 'dark']}
-          aria-label="Giao diện tối" aria-pressed={dark} />
-      }>
+      <TooltipTrigger
+        render={
+          <ThemeTogglerButton
+            type="button"
+            variant="ghost"
+            className="text-muted-foreground pointer-coarse:size-11"
+            theme={selection}
+            resolvedTheme={resolved}
+            setTheme={setTheme}
+            modes={['light', 'dark']}
+            aria-label="Giao diện tối"
+            aria-pressed={dark}
+          />
+        }
+      >
         <ThemeTogglerButtonIcon light={<SunIcon className="size-5" />} dark={<MoonIcon className="size-5" />} />
       </TooltipTrigger>
-      <TooltipContent side="bottom" align="end">{dark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}</TooltipContent>
+      <TooltipContent side="bottom" align="end">
+        {dark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+      </TooltipContent>
     </Tooltip>
   )
 }

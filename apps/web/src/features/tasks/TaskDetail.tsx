@@ -58,11 +58,7 @@ export function TaskDetail({
       }}
       footer={
         <div className="action-row">
-          <Button
-            variant={task.status === 'review' ? 'outline' : 'default'}
-            disabled={locked}
-            onClick={onEdit}
-          >
+          <Button variant={task.status === 'review' ? 'outline' : 'default'} disabled={locked} onClick={onEdit}>
             Chỉnh sửa
           </Button>
           {task.status === 'review' && (

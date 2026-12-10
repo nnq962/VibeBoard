@@ -1,0 +1,9 @@
+dist
+data
+pnpm-lock.yaml
+*.md
+apps/web/.agents
+apps/web/licenses
+apps/web/src/components/ui
+apps/web/src/components/animate-ui
+apps/web/src/assets

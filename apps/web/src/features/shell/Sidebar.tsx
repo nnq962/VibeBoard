@@ -3,9 +3,20 @@ import type { Project } from '@vibeboard/contracts'
 import { ProjectSwatch, statusTones } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import {
-  Sidebar as SidebarRoot, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel,
-  SidebarHeader, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem,
-  SidebarRail, SidebarSeparator, useSidebar,
+  Sidebar as SidebarRoot,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+  SidebarSeparator,
+  useSidebar,
 } from '@/components/ui/sidebar'
 import { AddIcon, BrandIcon, CloseIcon, FolderIcon, GuideIcon, ListIcon, ReviewIcon } from '@/icons'
 import { cn } from '@/lib/utils'
@@ -29,7 +40,9 @@ export function Sidebar({ projects, scope, reviewCount, onSelect, onCreate, onGu
     onSelect(id)
   }
   function launch(event: MouseEvent<HTMLButtonElement>, action: NavProps['onCreate']) {
-    const trigger = isMobile ? document.querySelector<HTMLElement>('[data-slot="sidebar-trigger"]') : event.currentTarget
+    const trigger = isMobile
+      ? document.querySelector<HTMLElement>('[data-slot="sidebar-trigger"]')
+      : event.currentTarget
     if (isMobile) setOpenMobile(false)
     action(trigger)
   }
@@ -40,63 +53,123 @@ export function Sidebar({ projects, scope, reviewCount, onSelect, onCreate, onGu
   return (
     <SidebarRoot collapsible="icon">
       <SidebarHeader className="flex-row items-center">
-        <SidebarMenu className="min-w-0 flex-1"><SidebarMenuItem>
-          <SidebarMenuButton size="lg" tooltip={'VibeBoard v' + version}
-            render={<a href="#all" aria-label="VibeBoard, tất cả công việc" onClick={e => follow(e, 'all')} />}>
-            <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground"><BrandIcon className="size-5!" /></div>
-            <span className="grid text-left leading-tight">
-              <span className="text-base font-semibold tracking-tight">VibeBoard</span>
-              <span className="mt-0.5 font-mono text-xs text-muted-foreground" title="Phiên bản web">v{version}</span>
-            </span>
-          </SidebarMenuButton>
-        </SidebarMenuItem></SidebarMenu>
-        {isMobile && <Button size="icon-sm" variant="ghost" aria-label="Đóng điều hướng" onClick={() => setOpenMobile(false)}><CloseIcon /></Button>}
+        <SidebarMenu className="min-w-0 flex-1">
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              size="lg"
+              tooltip={'VibeBoard v' + version}
+              render={<a href="#all" aria-label="VibeBoard, tất cả công việc" onClick={(e) => follow(e, 'all')} />}
+            >
+              <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                <BrandIcon className="size-5!" />
+              </div>
+              <span className="grid text-left leading-tight">
+                <span className="text-base font-semibold tracking-tight">VibeBoard</span>
+                <span className="mt-0.5 font-mono text-xs text-muted-foreground" title="Phiên bản web">
+                  v{version}
+                </span>
+              </span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+        {isMobile && (
+          <Button size="icon-sm" variant="ghost" aria-label="Đóng điều hướng" onClick={() => setOpenMobile(false)}>
+            <CloseIcon />
+          </Button>
+        )}
       </SidebarHeader>
       <SidebarContent>
         <nav aria-label="Điều hướng công việc">
           <SidebarGroup>
-            <SidebarGroupLabel className="group-data-[collapsible=icon]:pointer-events-none">Không gian làm việc</SidebarGroupLabel>
-            <SidebarGroupContent><SidebarMenu>
-              {sections.map(({ id, label, icon: Icon }) => (
-                <SidebarMenuItem key={id}>
-                  <SidebarMenuButton isActive={scope === id} tooltip={label}
-                    render={<a href={'#' + id} aria-current={scope === id ? 'page' : undefined} aria-label={label} onClick={e => follow(e, id)} />}>
-                    <Icon /><span>{label}</span>
-                  </SidebarMenuButton>
-                  {id === 'review' && reviewCount > 0 && <SidebarMenuBadge className={cn('rounded-md px-1.5', statusTones.review)} aria-label={reviewCount + ' công việc chờ duyệt'}>{reviewCount}</SidebarMenuBadge>}
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu></SidebarGroupContent>
+            <SidebarGroupLabel className="group-data-[collapsible=icon]:pointer-events-none">
+              Không gian làm việc
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {sections.map(({ id, label, icon: Icon }) => (
+                  <SidebarMenuItem key={id}>
+                    <SidebarMenuButton
+                      isActive={scope === id}
+                      tooltip={label}
+                      render={
+                        <a
+                          href={'#' + id}
+                          aria-current={scope === id ? 'page' : undefined}
+                          aria-label={label}
+                          onClick={(e) => follow(e, id)}
+                        />
+                      }
+                    >
+                      <Icon />
+                      <span>{label}</span>
+                    </SidebarMenuButton>
+                    {id === 'review' && reviewCount > 0 && (
+                      <SidebarMenuBadge
+                        className={cn('rounded-md px-1.5', statusTones.review)}
+                        aria-label={reviewCount + ' công việc chờ duyệt'}
+                      >
+                        {reviewCount}
+                      </SidebarMenuBadge>
+                    )}
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
           </SidebarGroup>
           <SidebarGroup>
             <SidebarGroupLabel className="group-data-[collapsible=icon]:pointer-events-none">Dự án</SidebarGroupLabel>
-            <SidebarGroupContent><SidebarMenu>
-              {projects.map(project => (
-                <SidebarMenuItem key={project.id}>
-                  <SidebarMenuButton isActive={scope === project.id} tooltip={project.name}
-                    render={<a href={'#' + project.id} aria-current={scope === project.id ? 'page' : undefined}
-                      aria-label={project.name} onClick={e => follow(e, project.id)} />}>
-                    <FolderIcon /><span className="min-w-0 flex-1 truncate">{project.name}</span>
-                    {projects.length > 1 && project.color !== 'neutral' && <ProjectSwatch color={project.color} />}
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {projects.map((project) => (
+                  <SidebarMenuItem key={project.id}>
+                    <SidebarMenuButton
+                      isActive={scope === project.id}
+                      tooltip={project.name}
+                      render={
+                        <a
+                          href={'#' + project.id}
+                          aria-current={scope === project.id ? 'page' : undefined}
+                          aria-label={project.name}
+                          onClick={(e) => follow(e, project.id)}
+                        />
+                      }
+                    >
+                      <FolderIcon />
+                      <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                      {projects.length > 1 && project.color !== 'neutral' && <ProjectSwatch color={project.color} />}
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    tooltip="Thêm dự án"
+                    aria-label="Thêm dự án"
+                    className="text-muted-foreground"
+                    onClick={(e) => launch(e, onCreate)}
+                  >
+                    <AddIcon />
+                    <span>Thêm dự án</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
-              ))}
-              <SidebarMenuItem>
-                <SidebarMenuButton tooltip="Thêm dự án" aria-label="Thêm dự án" className="text-muted-foreground" onClick={e => launch(e, onCreate)}>
-                  <AddIcon /><span>Thêm dự án</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu></SidebarGroupContent>
+              </SidebarMenu>
+            </SidebarGroupContent>
           </SidebarGroup>
         </nav>
       </SidebarContent>
       <SidebarSeparator className="data-horizontal:w-auto" />
       <SidebarFooter>
-        <SidebarMenu><SidebarMenuItem>
-          <SidebarMenuButton tooltip="Hướng dẫn Agent" aria-label="Hướng dẫn Agent" onClick={e => launch(e, onGuide)}>
-            <GuideIcon /><span>Hướng dẫn Agent</span>
-          </SidebarMenuButton>
-        </SidebarMenuItem></SidebarMenu>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip="Hướng dẫn Agent"
+              aria-label="Hướng dẫn Agent"
+              onClick={(e) => launch(e, onGuide)}
+            >
+              <GuideIcon />
+              <span>Hướng dẫn Agent</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />
     </SidebarRoot>

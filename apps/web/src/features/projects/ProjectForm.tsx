@@ -105,7 +105,11 @@ export function ProjectForm({
           }}
           deletion={
             project
-              ? { label: 'Xóa dự án', question: 'Xóa dự án ' + project.id + ' và toàn bộ công việc?', onConfirm: remove }
+              ? {
+                  label: 'Xóa dự án',
+                  question: 'Xóa dự án ' + project.id + ' và toàn bộ công việc?',
+                  onConfirm: remove,
+                }
               : undefined
           }
         />

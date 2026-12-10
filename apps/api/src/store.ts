@@ -27,7 +27,7 @@ const migrationsDir = new URL('../migrations/', import.meta.url)
 // Files are named 001-name.sql, 002-name.sql… and each number becomes PRAGMA user_version once applied.
 const migrations = readdirSync(migrationsDir)
   .filter((name) => /^\d{3}-[\w-]+\.sql$/.test(name))
-  .sort()
+  .toSorted()
 migrations.forEach((name, index) => {
   if (Number(name.slice(0, 3)) !== index + 1) throw new Error(`Migration ${name} không đúng thứ tự.`)
 })
@@ -35,6 +35,14 @@ migrations.forEach((name, index) => {
 const taskFields = ['title', 'description', 'result', 'status', 'priority', 'assignee'] as const satisfies TaskField[]
 const longFields = new Set<TaskField>(['description', 'result'])
 const seedActor = 'vibeboard'
+
+function asProject(row: Record<string, unknown>): Project {
+  return { ...row, isDemo: Boolean(row.isDemo) } as Project
+}
+
+function asEvent(row: Record<string, unknown>): TaskEvent {
+  return { ...row, changes: JSON.parse(row.changes as string) } as TaskEvent
+}
 
 export function openStore(filename: string, seedDemo = true) {
   if (filename !== ':memory:') mkdirSync(dirname(filename), { recursive: true })
@@ -54,16 +62,10 @@ export function openStore(filename: string, seedDemo = true) {
   }
 
   const projectColumns = 'id, name, description, repoPath, color, isDemo, createdAt'
-  function asProject(row: Record<string, unknown>): Project {
-    return { ...row, isDemo: Boolean(row.isDemo) } as Project
-  }
   function project(id: string) {
     const row = db.prepare(`SELECT ${projectColumns} FROM projects WHERE id = ?`).get(id)
     if (!row) throw new StoreError(404, 'Không tìm thấy dự án.')
     return asProject(row)
-  }
-  function asEvent(row: Record<string, unknown>): TaskEvent {
-    return { ...row, changes: JSON.parse(row.changes as string) } as TaskEvent
   }
   function task(id: string) {
     const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id)
@@ -88,9 +90,7 @@ export function openStore(filename: string, seedDemo = true) {
   }
   function insertTask(projectId: string, t: TaskInput, actor: string) {
     const counter = db
-      .prepare(
-        'UPDATE projects SET nextNumber = nextNumber + 1 WHERE id = ? RETURNING nextNumber - 1 AS number',
-      )
+      .prepare('UPDATE projects SET nextNumber = nextNumber + 1 WHERE id = ? RETURNING nextNumber - 1 AS number')
       .get(projectId)
     if (!counter) throw new StoreError(404, 'Không tìm thấy dự án.')
     const id = `${projectId}-${counter.number}`
@@ -121,10 +121,7 @@ export function openStore(filename: string, seedDemo = true) {
   }
 
   function projects() {
-    return db
-      .prepare(`SELECT ${projectColumns} FROM projects ORDER BY createdAt, id`)
-      .all()
-      .map(asProject)
+    return db.prepare(`SELECT ${projectColumns} FROM projects ORDER BY createdAt, id`).all().map(asProject)
   }
   function tasks(filters: TaskQuery = {}) {
     const clauses: string[] = []
@@ -140,9 +137,7 @@ export function openStore(filename: string, seedDemo = true) {
       values.push(new Date(filters.updatedSince).toISOString())
     }
     const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : ''
-    return db
-      .prepare('SELECT * FROM tasks' + where + ' ORDER BY rowid DESC')
-      .all(...values) as unknown as Task[]
+    return db.prepare('SELECT * FROM tasks' + where + ' ORDER BY rowid DESC').all(...values) as unknown as Task[]
   }
   return {
     project,
@@ -179,10 +174,7 @@ export function openStore(filename: string, seedDemo = true) {
       return transaction(() => {
         const current = task(id)
         if (expectedVersion !== undefined && current.version !== expectedVersion) {
-          throw new StoreError(
-            409,
-            'Công việc đã được cập nhật. Hãy đọc lại phiên bản mới trước khi lưu.',
-          )
+          throw new StoreError(409, 'Công việc đã được cập nhật. Hãy đọc lại phiên bản mới trước khi lưu.')
         }
         const t = { ...current, ...changes }
         const diff: TaskChange[] = taskFields
@@ -191,17 +183,7 @@ export function openStore(filename: string, seedDemo = true) {
         db.prepare(
           `UPDATE tasks SET title=?, description=?, result=?, status=?, priority=?, assignee=?,
           updatedAt=?, updatedBy=?, version=version+1 WHERE id=?`,
-        ).run(
-          t.title,
-          t.description,
-          t.result,
-          t.status,
-          t.priority,
-          t.assignee,
-          new Date().toISOString(),
-          actor,
-          id,
-        )
+        ).run(t.title, t.description, t.result, t.status, t.priority, t.assignee, new Date().toISOString(), actor, id)
         if (diff.length) insertEvent(id, actor, 'updated', comment, diff)
         else if (comment) insertEvent(id, actor, 'comment', comment)
         return task(id)

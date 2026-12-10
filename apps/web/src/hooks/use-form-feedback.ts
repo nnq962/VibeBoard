@@ -23,31 +23,33 @@ export function useFormFeedback<T extends Record<string, string>>(values: T, mes
     const remoteIssue = remote[name]
     return {
       name,
-      error: ((attempt > 0 || touched[name]) && messages[name])
-        || (remoteIssue?.value === values[name] ? remoteIssue?.message : undefined),
+      error:
+        ((attempt > 0 || touched[name]) && messages[name]) ||
+        (remoteIssue?.value === values[name] ? remoteIssue?.message : undefined),
       onBlur: (event: FocusEvent<HTMLElement>) => {
         // Footer actions validate on submit. Showing a blur error first can move the button during the click.
         const next = event.relatedTarget
         if (!formRef.current?.contains(next) || next?.matches('[type="submit"]')) return
-        setTouched(previous => previous[name] ? previous : { ...previous, [name]: true })
+        setTouched((previous) => (previous[name] ? previous : { ...previous, [name]: true }))
       },
     }
   }
 
   function validate() {
     if (!Object.keys(messages).length) return true
-    setAttempt(count => count + 1)
+    setAttempt((count) => count + 1)
     return false
   }
 
   function report(issues: ReadonlyArray<{ field: string; message: string }>) {
     const fields: typeof remote = {}
     for (const { field, message } of issues) {
-      if (Object.hasOwn(values, field) && !Object.hasOwn(fields, field)) fields[field] = { value: values[field], message }
+      if (Object.hasOwn(values, field) && !Object.hasOwn(fields, field))
+        fields[field] = { value: values[field], message }
     }
     if (!Object.keys(fields).length) return false
     setRemote(fields)
-    setAttempt(count => count + 1)
+    setAttempt((count) => count + 1)
     return true
   }
 

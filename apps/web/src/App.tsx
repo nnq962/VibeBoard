@@ -68,7 +68,9 @@ export function App() {
   const review = locationScope === 'review'
   const scope = project?.id ?? (review ? 'review' : 'all')
   const pageTitle = project?.name ?? (review ? 'Chờ tôi duyệt' : 'Tất cả công việc')
-  const inScope = allTasks.filter((task) => (project ? task.projectId === project.id : !review || task.status === 'review'))
+  const inScope = allTasks.filter((task) =>
+    project ? task.projectId === project.id : !review || task.status === 'review',
+  )
   const filtering = Boolean(search.trim()) || activeFilterCount(filters) > 0
   const tasks = filterTasks(inScope, search, filters)
   const panel = session?.panel
@@ -84,7 +86,12 @@ export function App() {
       await moveTask(task, status)
       toast.add({ type: 'success', title: task.id + ' đã chuyển sang ' + statusNames[status] + '.' })
     } catch (error) {
-      toast.add({ type: 'error', priority: 'high', title: 'Chưa chuyển được ' + task.id, description: messageOf(error) })
+      toast.add({
+        type: 'error',
+        priority: 'high',
+        title: 'Chưa chuyển được ' + task.id,
+        description: messageOf(error),
+      })
       void refresh()
     }
   }
@@ -145,7 +152,9 @@ export function App() {
           {connectionError && (
             <Alert variant="destructive" className="mb-4">
               <ErrorIcon />
-              <AlertTitle>{workspace ? 'Chưa cập nhật được bảng công việc' : 'Chưa tải được bảng công việc'}</AlertTitle>
+              <AlertTitle>
+                {workspace ? 'Chưa cập nhật được bảng công việc' : 'Chưa tải được bảng công việc'}
+              </AlertTitle>
               <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                 <p>{connectionError}</p>
                 <Button size="sm" variant="outline" onClick={() => void refresh()}>

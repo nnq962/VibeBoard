@@ -41,7 +41,10 @@ function actorOf(request: FastifyRequest) {
 
 function approvalGuard(status: Status | undefined, actor: string) {
   if (status === 'done' && actor !== ownerActor)
-    throw new StoreError(403, 'Chỉ chủ dự án được chuyển công việc sang Hoàn tất. Hãy chuyển sang review để chủ dự án duyệt.')
+    throw new StoreError(
+      403,
+      'Chỉ chủ dự án được chuyển công việc sang Hoàn tất. Hãy chuyển sang review để chủ dự án duyệt.',
+    )
   return actor
 }
 
@@ -50,8 +53,7 @@ export function buildApp({ database = defaultDb, seedDemo = true, serveWeb = tru
   const store = openStore(database, seedDemo)
   app.addHook('onClose', () => store.close())
   app.addHook('onRequest', async (request, reply) => {
-    if (!loopback.has(request.hostname))
-      throw new StoreError(403, 'VibeBoard chỉ phục vụ trên máy cục bộ.')
+    if (!loopback.has(request.hostname)) throw new StoreError(403, 'VibeBoard chỉ phục vụ trên máy cục bộ.')
     if (!request.url.startsWith('/api/')) return
     reply.header('Cache-Control', 'no-store')
     const origin = request.headers.origin
@@ -110,9 +112,7 @@ export function buildApp({ database = defaultDb, seedDemo = true, serveWeb = tru
   })
   app.get<ById>('/api/tasks/:id/events', async (request) => store.events(request.params.id))
   app.post<ById>('/api/tasks/:id/comments', async (request, reply) =>
-    reply
-      .code(201)
-      .send(store.addComment(request.params.id, createComment.parse(request.body).body, actorOf(request))),
+    reply.code(201).send(store.addComment(request.params.id, createComment.parse(request.body).body, actorOf(request))),
   )
   app.delete<ById>('/api/tasks/:id', async (request, reply) => {
     store.deleteTask(request.params.id)

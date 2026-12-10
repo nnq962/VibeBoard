@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#ffffff" />
     <script>
-      (() => {
+      ;(() => {
         // Apply the saved theme before the app bundle loads, including on a cold start.
         const root = document.documentElement
         let dark = matchMedia('(prefers-color-scheme: dark)').matches
@@ -13,7 +13,9 @@
           const saved = localStorage.getItem('vibeboard-theme')
           if (saved === 'light' || saved === 'dark') dark = saved === 'dark'
           else if (saved && saved !== 'system') localStorage.removeItem('vibeboard-theme')
-        } catch { /* Storage can be unavailable in private browsing. */ }
+        } catch {
+          /* Storage can be unavailable in private browsing. */
+        }
         root.classList.toggle('dark', dark)
         root.style.colorScheme = dark ? 'dark' : 'light'
 

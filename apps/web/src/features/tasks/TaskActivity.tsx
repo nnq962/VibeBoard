@@ -37,14 +37,20 @@ function summary(event: TaskEvent) {
 
 export function ActorName({ actor }: { actor: string }) {
   const Icon = actor === 'me' ? UserIcon : AgentIcon
-  return <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
-    <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-    <span className="truncate">{actorNames[actor] ?? actor}</span>
-  </span>
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
+      <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="truncate">{actorNames[actor] ?? actor}</span>
+    </span>
+  )
 }
 
 /** History of a task plus a box to comment or, while it waits for review, send it back with a reason. */
-export function TaskActivity({ task, locked, onReturned }: {
+export function TaskActivity({
+  task,
+  locked,
+  onReturned,
+}: {
   task: Task
   locked: boolean
   onReturned: (message: string) => Promise<void>
@@ -61,7 +67,10 @@ export function TaskActivity({ task, locked, onReturned }: {
     const sequence = ++latest.current
     try {
       const data = await api<TaskEvent[]>('/tasks/' + task.id + '/events')
-      if (sequence === latest.current) { setEvents(data); setLoadError('') }
+      if (sequence === latest.current) {
+        setEvents(data)
+        setLoadError('')
+      }
     } catch (err) {
       if (sequence === latest.current) setLoadError(messageOf(err))
     }
@@ -72,8 +81,11 @@ export function TaskActivity({ task, locked, onReturned }: {
 
   function check() {
     const body = draft.trim()
-    const message = !body ? 'Nhập nội dung bình luận.'
-      : body.length > taskLimits.comment ? 'Bình luận tối đa 8.000 ký tự.' : ''
+    const message = !body
+      ? 'Nhập nội dung bình luận.'
+      : body.length > taskLimits.comment
+        ? 'Bình luận tối đa 8.000 ký tự.'
+        : ''
     setFieldError(message)
     return message ? null : body
   }
@@ -112,45 +124,63 @@ export function TaskActivity({ task, locked, onReturned }: {
     }
   }
 
-  return <section className="activity-section" aria-labelledby={task.id + '-activity'}>
-    <h3 id={task.id + '-activity'} className="detail-label">Trao đổi và lịch sử</h3>
-    {loadError && !events && <p className="text-sm text-destructive">{loadError}</p>}
-    {!events && !loadError && <p className="text-sm text-muted-foreground">Đang tải lịch sử…</p>}
-    {events?.length === 0 && <p className="text-sm text-muted-foreground">Chưa có lịch sử cho công việc này.</p>}
-    {!!events?.length && <ol className="activity-list">
-      {events.map(event => <li key={event.id} data-kind={event.kind}>
-        <div className="activity-meta">
-          <ActorName actor={event.actor} />
-          <span className="min-w-0 text-muted-foreground">{summary(event)}</span>
-          <time className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums" dateTime={event.createdAt}>
-            {time.format(new Date(event.createdAt))}
-          </time>
+  return (
+    <section className="activity-section" aria-labelledby={task.id + '-activity'}>
+      <h3 id={task.id + '-activity'} className="detail-label">
+        Trao đổi và lịch sử
+      </h3>
+      {loadError && !events && <p className="text-sm text-destructive">{loadError}</p>}
+      {!events && !loadError && <p className="text-sm text-muted-foreground">Đang tải lịch sử…</p>}
+      {events?.length === 0 && <p className="text-sm text-muted-foreground">Chưa có lịch sử cho công việc này.</p>}
+      {!!events?.length && (
+        <ol className="activity-list">
+          {events.map((event) => (
+            <li key={event.id} data-kind={event.kind}>
+              <div className="activity-meta">
+                <ActorName actor={event.actor} />
+                <span className="min-w-0 text-muted-foreground">{summary(event)}</span>
+                <time
+                  className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums"
+                  dateTime={event.createdAt}
+                >
+                  {time.format(new Date(event.createdAt))}
+                </time>
+              </div>
+              {event.body && <p className="activity-body">{event.body}</p>}
+            </li>
+          ))}
+        </ol>
+      )}
+      <form className="mt-4 grid gap-3" noValidate onSubmit={comment} aria-busy={!!busy}>
+        {error && <ActionError title="Chưa gửi được" message={error} className="" />}
+        <Textarea
+          label="Bình luận"
+          name="comment"
+          value={draft}
+          onChange={(value) => {
+            setDraft(value)
+            if (fieldError) setFieldError('')
+          }}
+          error={fieldError}
+          limit={taskLimits.comment}
+          trimCount
+          rows={3}
+          disabled={!!busy}
+          placeholder={
+            task.status === 'review' ? 'Góp ý cho Agent hoặc lý do cần sửa' : 'Ghi chú cho Agent hoặc người duyệt'
+          }
+        />
+        <div className="action-row">
+          {task.status === 'review' && (
+            <Button type="button" variant="outline" disabled={!!busy || locked} onClick={() => void sendBack()}>
+              {busy === 'return' ? 'Đang trả lại…' : 'Trả lại để sửa'}
+            </Button>
+          )}
+          <Button type="submit" variant={task.status === 'review' ? 'secondary' : 'outline'} disabled={!!busy}>
+            {busy === 'comment' ? 'Đang gửi…' : 'Gửi bình luận'}
+          </Button>
         </div>
-        {event.body && <p className="activity-body">{event.body}</p>}
-      </li>)}
-    </ol>}
-    <form className="mt-4 grid gap-3" noValidate onSubmit={comment} aria-busy={!!busy}>
-      {error && <ActionError title="Chưa gửi được" message={error} className="" />}
-      <Textarea
-        label="Bình luận"
-        name="comment"
-        value={draft}
-        onChange={value => { setDraft(value); if (fieldError) setFieldError('') }}
-        error={fieldError}
-        limit={taskLimits.comment}
-        trimCount
-        rows={3}
-        disabled={!!busy}
-        placeholder={task.status === 'review' ? 'Góp ý cho Agent hoặc lý do cần sửa' : 'Ghi chú cho Agent hoặc người duyệt'}
-      />
-      <div className="action-row">
-        {task.status === 'review' && <Button type="button" variant="outline" disabled={!!busy || locked} onClick={() => void sendBack()}>
-          {busy === 'return' ? 'Đang trả lại…' : 'Trả lại để sửa'}
-        </Button>}
-        <Button type="submit" variant={task.status === 'review' ? 'secondary' : 'outline'} disabled={!!busy}>
-          {busy === 'comment' ? 'Đang gửi…' : 'Gửi bình luận'}
-        </Button>
-      </div>
-    </form>
-  </section>
+      </form>
+    </section>
+  )
 }

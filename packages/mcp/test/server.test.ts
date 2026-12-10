@@ -36,16 +36,27 @@ test('an Agent finds its project, takes the next task, reads feedback and hands 
   const { client, call } = await connect()
   t.after(() => client.close())
   assert.match(client.getInstructions() ?? '', /claim_task/)
-  const names = (await client.listTools()).tools.map(tool => tool.name).sort()
+  const names = (await client.listTools()).tools.map((tool) => tool.name).toSorted()
   assert.deepEqual(names, [
-    'add_comment', 'claim_task', 'create_project', 'create_task', 'get_task',
-    'hand_off', 'list_projects', 'list_tasks', 'next_task', 'update_task',
+    'add_comment',
+    'claim_task',
+    'create_project',
+    'create_task',
+    'get_task',
+    'hand_off',
+    'list_projects',
+    'list_tasks',
+    'next_task',
+    'update_task',
   ])
 
   await owner('POST', '/api/projects', { id: 'WEB', name: 'Web', repoPath: '/work/web' })
   await owner('POST', '/api/projects', { id: 'OPS', name: 'Ops', repoPath: '/work/web-ops' })
   const found = (await call('list_projects', { path: '/work/web/src/app' })).json()
-  assert.deepEqual(found.map((p: { id: string }) => p.id), ['WEB'])
+  assert.deepEqual(
+    found.map((p: { id: string }) => p.id),
+    ['WEB'],
+  )
   assert.match((await call('list_projects', { path: '/elsewhere' })).text, /^Không dự án nào/)
 
   await owner('POST', '/api/projects/WEB/tasks', { title: 'Low', priority: 'low' })
@@ -53,7 +64,10 @@ test('an Agent finds its project, takes the next task, reads feedback and hands 
   await owner('POST', '/api/projects/WEB/tasks', { title: 'Urgent', priority: 'high', description: 'Fix login' })
   const next = (await call('next_task', { projectId: 'web' })).json()
   assert.equal(next.next.task.id, 'WEB-3')
-  assert.deepEqual(next.alsoWaiting.map((x: { id: string }) => x.id), ['WEB-1'])
+  assert.deepEqual(
+    next.alsoWaiting.map((x: { id: string }) => x.id),
+    ['WEB-1'],
+  )
 
   const claimed = (await call('claim_task', { id: 'WEB-3', comment: 'Bắt đầu' })).json()
   assert.equal(claimed.task.status, 'in_progress')

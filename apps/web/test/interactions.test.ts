@@ -24,7 +24,8 @@ async function dragToLane(page: Page, id: string, target: string) {
   const lane = page.locator('[data-lane="' + target + '"]')
   const dest = await lane.boundingBox()
   assert(handle && dest)
-  const x = handle.x + handle.width / 2, y = handle.y + handle.height / 2
+  const x = handle.x + handle.width / 2,
+    y = handle.y + handle.height / 2
   await page.mouse.move(x, y)
   await page.mouse.down()
   await page.mouse.move(x + 18, y, { steps: 4 })
@@ -34,17 +35,21 @@ async function dragToLane(page: Page, id: string, target: string) {
   await page.mouse.up()
 }
 
-test('a Kanban drop lands immediately, survives a poll, and rolls back on a rejected move', async t => {
+test('a Kanban drop lands immediately, survives a poll, and rolls back on a rejected move', async (t) => {
   await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'DRAG', name: 'Kéo thả' } })
-  const task = (await app.inject({ method: 'POST', url: '/api/projects/DRAG/tasks', payload: { title: 'Kiểm tra vị trí thả' } })).json()
+  const task = (
+    await app.inject({ method: 'POST', url: '/api/projects/DRAG/tasks', payload: { title: 'Kiểm tra vị trí thả' } })
+  ).json()
   t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/DRAG' }))
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   t.after(() => page.close())
   let respond!: () => void
-  const waiting = new Promise<void>(resolve => { respond = resolve })
+  const waiting = new Promise<void>((resolve) => {
+    respond = resolve
+  })
   t.after(() => respond())
   let reject = false
-  await page.route('**/api/tasks/' + task.id, async route => {
+  await page.route('**/api/tasks/' + task.id, async (route) => {
     if (reject) return route.fulfill({ status: 409, json: { error: 'Công việc đã được cập nhật.' } })
     await waiting
     return route.continue()
@@ -54,7 +59,7 @@ test('a Kanban drop lands immediately, survives a poll, and rolls back on a reje
   const landed = page.locator('[data-lane="in_progress"] [data-task="' + task.id + '"]')
   await landed.waitFor()
   assert.equal(await landed.getAttribute('aria-busy'), 'true')
-  const poll = page.waitForResponse(response => response.url().endsWith('/api/workspace'))
+  const poll = page.waitForResponse((response) => response.url().endsWith('/api/workspace'))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await poll
   const bounds = await landed.boundingBox()
@@ -77,12 +82,16 @@ test('a Kanban drop lands immediately, survives a poll, and rolls back on a reje
   await error.waitFor({ state: 'hidden' })
 })
 
-test('long connection and form errors wrap at 320px and retry and save remain reachable', async t => {
-  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, colorScheme: 'dark', reducedMotion: 'reduce' })
+test('long connection and form errors wrap at 320px and retry and save remain reachable', async (t) => {
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 568 },
+    colorScheme: 'dark',
+    reducedMotion: 'reduce',
+  })
   t.after(() => page.close())
   const error = 'Chưa thể cập nhật ' + 'X'.repeat(150)
   const failure = { status: 503, json: { error } }
-  await page.route('**/api/workspace', route => route.fulfill(failure), { times: 1 })
+  await page.route('**/api/workspace', (route) => route.fulfill(failure), { times: 1 })
   await page.goto(origin + '/#VB')
   const banner = page.getByRole('alert').filter({ hasText: error })
   await banner.waitFor()
@@ -100,17 +109,18 @@ test('long connection and form errors wrap at 320px and retry and save remain re
   await dialog.getByText('Nhập mã dự án.', { exact: true }).waitFor()
   assert.equal(await dialog.getByRole('alert').count(), 2)
   await dialog.getByRole('textbox', { name: 'Tên dự án' }).fill('Chạy thử')
-  await page.route('**/api/projects', route => route.fulfill(failure))
+  await page.route('**/api/projects', (route) => route.fulfill(failure))
   await save.click()
   const alert = dialog.getByRole('alert').filter({ hasText: error })
   await alert.waitFor()
-  assert(await alert.evaluate(el => el === document.activeElement && el.scrollWidth <= el.clientWidth + 1))
-  const box = await alert.boundingBox(), footer = await save.boundingBox()
+  assert(await alert.evaluate((el) => el === document.activeElement && el.scrollWidth <= el.clientWidth + 1))
+  const box = await alert.boundingBox(),
+    footer = await save.boundingBox()
   assert(box && footer && box.y >= 0 && box.y + box.height <= footer.y && footer.y + footer.height <= 568)
   assert.equal(await dialog.getByRole('textbox', { name: 'Tên dự án' }).inputValue(), 'Chạy thử')
 })
 
-test('a failed delete keeps its message and both confirmation actions reachable at 320px', async t => {
+test('a failed delete keeps its message and both confirmation actions reachable at 320px', async (t) => {
   const path = '/api/projects/DEL'
   await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'DEL', name: 'Dự án cần xóa' } })
   t.after(() => app.inject({ method: 'DELETE', url: path }))
@@ -129,11 +139,19 @@ test('a failed delete keeps its message and both confirmation actions reachable 
   await dialog.waitFor({ state: 'hidden' })
   assert.equal(await editor.isVisible(), true)
   await remove.click()
-  await page.route('**' + path, route => route.fulfill({ status: 503, json: { error: 'Máy chủ đang bận. '.repeat(90) } }), { times: 1 })
+  await page.route(
+    '**' + path,
+    (route) => route.fulfill({ status: 503, json: { error: 'Máy chủ đang bận. '.repeat(90) } }),
+    { times: 1 },
+  )
   await confirm.click()
   const error = dialog.getByRole('alert')
   await error.waitFor()
-  assert(await error.evaluate(el => el === document.activeElement && el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight))
+  assert(
+    await error.evaluate(
+      (el) => el === document.activeElement && el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight,
+    ),
+  )
   const box = await error.boundingBox()
   for (const action of [confirm, cancel]) {
     const bounds = await action.boundingBox()
@@ -163,7 +181,7 @@ test('the first click on Create reports both missing project fields, even near t
   assert.deepEqual(await dialog.getByRole('alert').allTextContents(), ['Nhập tên dự án.', 'Nhập mã dự án.'])
   assert.equal(await name.getAttribute('aria-invalid'), 'true')
   assert.equal(await code.getAttribute('aria-invalid'), 'true')
-  assert(await name.evaluate(input => input === document.activeElement))
+  assert(await name.evaluate((input) => input === document.activeElement))
 
   await name.fill('Dự án mới')
   assert.equal(await code.inputValue(), 'DAM')
@@ -181,10 +199,10 @@ test('priority header cycles through both ranked directions and restores the ori
   const rows = table.locator('tbody tr')
   await rows.first().waitFor()
   const initial = await rows.allTextContents()
-  const levels = () => rows.locator('[data-priority]').evaluateAll(badges => badges.map(badge => badge.textContent))
+  const levels = () => rows.locator('[data-priority]').evaluateAll((badges) => badges.map((badge) => badge.textContent))
   const initialLevels = await levels()
   const highFirst = ['Cao', 'Thường', 'Thấp']
-  const expected = (order: string[]) => order.flatMap(level => initialLevels.filter(value => value === level))
+  const expected = (order: string[]) => order.flatMap((level) => initialLevels.filter((value) => value === level))
 
   await sort.press('Enter')
   assert.equal(await header.getAttribute('aria-sort'), 'descending')
@@ -213,25 +231,29 @@ test('theme follows the system until toggled, persists before first render, and 
   await page.reload()
   await toggle.waitFor()
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
-  assert.equal(await page.locator('html').evaluate(root => root.style.colorScheme), 'light')
+  assert.equal(await page.locator('html').evaluate((root) => root.style.colorScheme), 'light')
 
   const other = await context.newPage()
   await other.goto(origin)
   await toggle.press('Enter')
   await other.getByRole('button', { name: 'Giao diện tối', pressed: true }).waitFor()
-  await other.route('**/assets/*.js', route => route.abort())
+  await other.route('**/assets/*.js', (route) => route.abort())
   await other.reload()
   assert.equal(await other.locator('#root').innerHTML(), '')
-  assert(await other.locator('html').evaluate(root => root.classList.contains('dark')))
+  assert(await other.locator('html').evaluate((root) => root.classList.contains('dark')))
   assert.equal(await other.locator('meta[name="theme-color"]').getAttribute('content'), '#0a0a0a')
 })
 
-test('the owner reads the Agent hand-off and sends it back with a reason at 320px', async t => {
+test('the owner reads the Agent hand-off and sends it back with a reason at 320px', async (t) => {
   const send = (method: 'POST' | 'PATCH', url: string, payload: object) =>
     app.inject({ method, url, payload, headers: { 'x-actor': 'codex' } })
   await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'BACK', name: 'Trả lại' } })
   t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/BACK' }))
-  await send('POST', '/api/projects/BACK/tasks', { title: 'Sửa thông báo lỗi', status: 'in_progress', assignee: 'agent' })
+  await send('POST', '/api/projects/BACK/tasks', {
+    title: 'Sửa thông báo lỗi',
+    status: 'in_progress',
+    assignee: 'agent',
+  })
   await send('PATCH', '/api/tasks/BACK-1', { status: 'review', result: 'Đã sửa', comment: 'Xem giúp nội dung mới.' })
   const page = await browser.newPage({ viewport: { width: 320, height: 640 } })
   t.after(() => page.close())

@@ -20,7 +20,10 @@ export const actor = z
   .trim()
   .min(1, 'Nhập tên người thao tác trong X-Actor.')
   .max(40, 'Tên trong X-Actor tối đa 40 ký tự.')
-  .regex(/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u, 'Tên trong X-Actor chỉ dùng chữ, số, khoảng trắng, dấu chấm, gạch dưới hoặc gạch ngang.')
+  .regex(
+    /^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u,
+    'Tên trong X-Actor chỉ dùng chữ, số, khoảng trắng, dấu chấm, gạch dưới hoặc gạch ngang.',
+  )
 
 const commentBody = z
   .string({ error: 'Nhập nội dung bình luận.' })
@@ -38,7 +41,11 @@ const projectId = z
   .max(projectLimits.id, 'Mã dự án tối đa 8 ký tự.')
   .regex(/^[A-Z][A-Z0-9]*$/, 'Bắt đầu mã bằng chữ cái A–Z và chỉ dùng chữ cái hoặc chữ số.')
 const projectFields = z.strictObject({
-  name: z.string({ error: 'Nhập tên dự án.' }).trim().min(1, 'Nhập tên dự án.').max(projectLimits.name, 'Tên dự án tối đa 80 ký tự.'),
+  name: z
+    .string({ error: 'Nhập tên dự án.' })
+    .trim()
+    .min(1, 'Nhập tên dự án.')
+    .max(projectLimits.name, 'Tên dự án tối đa 80 ký tự.'),
   description: z.string().trim().max(projectLimits.description, 'Mô tả dự án tối đa 500 ký tự.'),
   repoPath: z.string().trim().max(projectLimits.repoPath, 'Đường dẫn thư mục tối đa 1.024 ký tự.'),
   color: z.enum(projectColors, { error: 'Chọn một màu dự án trong danh sách.' }),
@@ -55,7 +62,11 @@ export const updateProject = projectFields
   .refine((p) => Object.keys(p).length > 0, 'Cần ít nhất một thay đổi.')
 
 const taskFields = z.strictObject({
-  title: z.string({ error: 'Nhập tiêu đề công việc.' }).trim().min(1, 'Nhập tiêu đề công việc.').max(taskLimits.title, 'Tiêu đề tối đa 160 ký tự.'),
+  title: z
+    .string({ error: 'Nhập tiêu đề công việc.' })
+    .trim()
+    .min(1, 'Nhập tiêu đề công việc.')
+    .max(taskLimits.title, 'Tiêu đề tối đa 160 ký tự.'),
   description: z.string().max(taskLimits.description, 'Mô tả tối đa 32.000 ký tự.'),
   result: z.string().max(taskLimits.result, 'Kết quả tối đa 32.000 ký tự.'),
   status: z.enum(statuses, { error: 'Chọn trạng thái công việc.' }),
