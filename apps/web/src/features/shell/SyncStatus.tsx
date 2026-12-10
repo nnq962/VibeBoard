@@ -38,7 +38,7 @@ export function SyncStatus({ syncedAt, error, onRetry }: { syncedAt?: Date; erro
           }
           aria-label="Đã đồng bộ. Bấm để làm mới."
         >
-          <MotionIcon name="cloudRefresh" mode="hover" className="size-4" />
+          <MotionIcon name="cloudRefresh" mode="loop" className="size-4" />
           <span className="hidden lg:inline">Đã đồng bộ</span>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end">

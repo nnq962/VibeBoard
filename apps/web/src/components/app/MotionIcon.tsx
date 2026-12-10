@@ -99,16 +99,26 @@ export function MotionIcon({
     return () => target.removeEventListener('pointerenter', play)
   }, [mode])
 
-  // A loop off screen or in a hidden tab only costs battery.
+  // A loop off screen or in a hidden tab only costs battery. It pauses there and picks up again once it is back on
+  // screen and the tab is shown, whichever happens last.
   useEffect(() => {
     if (mode !== 'loop' || !host.current) return
-    const observer = new IntersectionObserver(([entry]) => {
+    let onScreen = true
+    const sync = () => {
       if (!item.current || reduced()) return
-      if (entry?.isIntersecting && !document.hidden) item.current.play()
+      if (onScreen && !document.hidden) item.current.play()
       else item.current.pause()
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      onScreen = entry?.isIntersecting ?? true
+      sync()
     })
     observer.observe(host.current)
-    return () => observer.disconnect()
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', sync)
+    }
   }, [mode])
 
   return (

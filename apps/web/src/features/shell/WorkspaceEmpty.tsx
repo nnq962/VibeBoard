@@ -53,7 +53,7 @@ export function WorkspaceEmpty({
     <Empty className="empty-work">
       <EmptyHeader>
         <EmptyMedia variant="icon">
-          {review ? <MotionIcon name="celebrate" mode="once" className="size-6" /> : <ListIcon />}
+          {review ? <MotionIcon name="celebrate" mode="loop" className="size-6" /> : <ListIcon />}
         </EmptyMedia>
         <EmptyTitle>{review ? 'Đã duyệt hết công việc' : 'Chưa có công việc'}</EmptyTitle>
         {review && <EmptyDescription>Công việc Agent gửi duyệt sẽ xuất hiện ở đây.</EmptyDescription>}

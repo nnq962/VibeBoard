@@ -54,7 +54,6 @@ export function AgentStatus({
   const trigger = useRef<HTMLButtonElement>(null)
   const recent = activity.filter((event) => isAgent(event.actor)).slice(0, 6)
   const online = agents.length > 0
-  const working = agents.some((agent) => currentTask(agent.actor, tasks))
   const single = agents.length === 1 ? agents[0] : undefined
   const singleTask = single && currentTask(single.actor, tasks)
   const label = single
@@ -80,11 +79,7 @@ export function AgentStatus({
         aria-label={'Trạng thái Agent: ' + label}
       >
         {online ? (
-          <MotionIcon
-            name="sparks"
-            mode={working ? 'loop' : 'still'}
-            className="size-4 text-emerald-600 dark:text-emerald-400"
-          />
+          <MotionIcon name="sparks" mode="loop" className="size-4 text-emerald-600 dark:text-emerald-400" />
         ) : (
           <StatusDot online={false} />
         )}
