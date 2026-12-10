@@ -120,7 +120,7 @@ export function TaskForm({
   }
   async function save(e: FormEvent) {
     e.preventDefault()
-    if (busy || changedOutside || confirmDelete || deleted) return
+    if (busy || guard.asking || changedOutside || confirmDelete || deleted) return
     setError('')
     if (!feedback.validate() || !input.success) return
     setBusy(true)
@@ -152,9 +152,9 @@ export function TaskForm({
       setBusy(false)
     }
   }
-  const guard = useDiscardGuard(JSON.stringify([projectId, values]) !== opened, onClose)
-  const close = () => {
-    if (!busy) guard.requestClose()
+  const guard = useDiscardGuard(JSON.stringify([projectId, values]) !== opened, onClose, formRef)
+  const close = (reason?: string) => {
+    if (!busy) guard.requestClose(reason)
   }
   const projectName = projects.find((p) => p.id === projectId)?.name
 
@@ -166,34 +166,35 @@ export function TaskForm({
       onClose={close}
       busy={busy}
       footer={
-        <EditorActions
-          formId={formId}
-          saveLabel={task ? 'Lưu thay đổi' : 'Tạo công việc'}
-          onClose={close}
-          busy={busy}
-          error={error}
-          disabled={changedOutside || deleted}
-          confirming={confirmDelete}
-          setConfirming={(next) => {
-            setError('')
-            setConfirmDelete(next)
-          }}
-          deletion={
-            task
-              ? { label: 'Xóa công việc', question: 'Xóa vĩnh viễn công việc ' + task.id + '?', onConfirm: remove }
-              : undefined
-          }
-        />
+        guard.confirmation || (
+          <EditorActions
+            formId={formId}
+            saveLabel={task ? 'Lưu thay đổi' : 'Tạo công việc'}
+            onClose={() => close()}
+            busy={busy}
+            error={error}
+            disabled={changedOutside || deleted}
+            confirming={confirmDelete}
+            setConfirming={(next) => {
+              setError('')
+              setConfirmDelete(next)
+            }}
+            deletion={
+              task
+                ? { label: 'Xóa công việc', question: 'Xóa vĩnh viễn công việc ' + task.id + '?', onConfirm: remove }
+                : undefined
+            }
+          />
+        )
       }
     >
-      {guard.dialog}
       {!confirmDelete && error && <ActionError title="Chưa lưu được thay đổi" message={error} />}
       <form
         id={formId}
         ref={formRef}
         noValidate
         onSubmit={save}
-        inert={confirmDelete || busy}
+        inert={confirmDelete || guard.asking || busy}
         aria-busy={busy}
         className="editor-fields"
       >
@@ -285,7 +286,7 @@ export function TaskForm({
         </fieldset>
         <fieldset className="form-section">
           <legend>Bàn giao</legend>
-          <p className="form-section-hint">Thường do Agent điền khi bàn giao. Viết Markdown được.</p>
+          <p className="form-section-hint">Hỗ trợ Markdown.</p>
           <Textarea
             {...feedback.field('result')}
             label="Kết quả thực hiện"

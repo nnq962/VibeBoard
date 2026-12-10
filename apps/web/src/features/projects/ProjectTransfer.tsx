@@ -87,7 +87,7 @@ export function ProjectTransfer({
           Nhập và xuất
         </h3>
         <p className="text-sm text-muted-foreground">
-          Tệp JSON gồm mốc, nhãn, công việc và lịch sử của dự án. Chỉ nhập được vào dự án chưa có công việc.
+          Tệp JSON lưu công việc, lịch sử, mốc và nhãn. Chỉ nhập khi dự án chưa có công việc.
         </p>
       </div>
       {error && <ActionError title="Chưa nhập được" message={error} className="" />}

@@ -2,6 +2,12 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.4.0 · 2026-12-10
+
+- Thông báo hoạt động Agent theo người dùng khi chuyển màn hình. Có thể bật thông báo hệ thống cho lúc đang ở tab hoặc ứng dụng khác.
+- Biểu mẫu xác nhận bỏ thay đổi ngay ở chân panel. Bảng Agent tách danh sách phiên và hoạt động, mở chi tiết theo nhu cầu.
+- Làm mới tiêu đề dự án và các cột Kanban. Chi tiết công việc tập trung vào trường có dữ liệu, lịch sử gần nhất và kết quả bàn giao. Trong hộp duyệt, bấm **Cách kiểm tra** để mở hướng dẫn.
+
 ## 1.3.1 · 2026-12-10
 
 - Thẻ mà một Agent đang kết nối đang làm nổi bật trên Kanban: hai vệt sáng xanh, tím chạy quanh viền, nền và quầng nhạt, biểu tượng động cạnh tên Agent. Viền đứng yên khi bật giảm chuyển động, tắt khi Agent ngắt kết nối.

@@ -113,36 +113,34 @@ export function TaskDetail({
               <PriorityTag priority={task.priority} />
             </dd>
           </div>
-          <div>
-            <dt>Mốc</dt>
-            <dd className="text-sm">{task.milestone ?? <span className="text-muted-foreground">Không có mốc</span>}</dd>
-          </div>
-          <div>
-            <dt>Hạn chót</dt>
-            <dd>
-              {task.dueDate ? (
+          {task.milestone && (
+            <div>
+              <dt>Mốc</dt>
+              <dd>{task.milestone}</dd>
+            </div>
+          )}
+          {task.dueDate && (
+            <div>
+              <dt>Hạn chót</dt>
+              <dd>
                 <DueTag dueDate={task.dueDate} overdue={isOverdue(task)} />
-              ) : (
-                <span className="text-sm text-muted-foreground">Không có hạn</span>
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Nhãn</dt>
-            <dd className="flex flex-wrap gap-1">
-              {task.labels.length ? (
-                task.labels.map((name) => (
+              </dd>
+            </div>
+          )}
+          {task.labels.length > 0 && (
+            <div>
+              <dt>Nhãn</dt>
+              <dd className="flex min-w-0 flex-wrap gap-1">
+                {task.labels.map((name) => (
                   <LabelChip
                     key={name}
                     name={name}
                     color={labels.find((l) => l.projectId === task.projectId && l.name === name)?.color ?? 'neutral'}
                   />
-                ))
-              ) : (
-                <span className="text-sm text-muted-foreground">Không có nhãn</span>
-              )}
-            </dd>
-          </div>
+                ))}
+              </dd>
+            </div>
+          )}
           {task.updatedBy && (
             <div>
               <dt>Cập nhật bởi</dt>
@@ -152,11 +150,13 @@ export function TaskDetail({
             </div>
           )}
         </dl>
-        <TextSection title="Mô tả" text={task.description} empty="Chưa có mô tả." />
-        <div className="result-section grid gap-4">
-          <TextSection title="Kết quả thực hiện" text={task.result} empty="Chưa có kết quả." />
-          {task.verify.trim() && <TextSection title="Cách kiểm tra" text={task.verify} />}
-        </div>
+        {task.description.trim() && <TextSection title="Mô tả" text={task.description} />}
+        {(task.result.trim() || task.verify.trim() || task.status === 'review') && (
+          <div className="result-section grid gap-4">
+            <TextSection title="Kết quả thực hiện" text={task.result} empty="Chưa có kết quả bàn giao." />
+            {task.verify.trim() && <TextSection title="Cách kiểm tra" text={task.verify} />}
+          </div>
+        )}
         <TaskActivity task={task} locked={locked} onReturned={onSaved} />
       </div>
     </OverlayLayout>

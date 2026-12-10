@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { MotionIcon } from '@/components/app/MotionIcon'
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { AddIcon, FolderIcon, ListIcon, SearchIcon } from '@/icons'
 
 export type EmptyKind = 'no-projects' | 'no-tasks' | 'review-clear' | 'no-matches'
@@ -56,7 +56,6 @@ export function WorkspaceEmpty({
           {review ? <MotionIcon name="celebrate" mode="loop" className="size-6" /> : <ListIcon />}
         </EmptyMedia>
         <EmptyTitle>{review ? 'Đã duyệt hết công việc' : 'Chưa có công việc'}</EmptyTitle>
-        {review && <EmptyDescription>Công việc Agent gửi duyệt sẽ xuất hiện ở đây.</EmptyDescription>}
       </EmptyHeader>
     </Empty>
   )

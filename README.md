@@ -1,4 +1,4 @@
-# VibeBoard 1.0.0
+# VibeBoard
 
 Bảng công việc cá nhân để bạn và Agent làm việc trên nhiều dự án. Bạn thêm yêu cầu, Agent cập nhật tiến độ qua HTTP API, rồi bạn kiểm tra và kéo thẻ từ **Chờ duyệt** sang **Hoàn tất**. Dữ liệu nằm trong SQLite trên máy chạy ứng dụng.
 
@@ -58,7 +58,7 @@ Toàn bộ dự án và task nằm trong thư mục `data/` (Git bỏ qua). Đ�
 
 1. Trong thanh bên, chọn **Thêm dự án**, đặt tên và mã để tạo task có mã riêng như `WEB-1`. Bạn có thể điền đường dẫn repo để Agent biết cần làm việc ở đâu.
 2. Chọn **Thêm công việc**, viết mô tả và chọn người phụ trách. Mở thẻ để đọc mô tả và kết quả. Chọn **Chỉnh sửa** để cập nhật nội dung. Kéo giữa các cột để lưu trạng thái mới. Trên bàn phím, bạn cũng có thể mở tiêu đề thẻ và đổi trường **Trạng thái**.
-3. Mở **Hướng dẫn Agent**, sao chép lệnh cài MCP để Claude Code, Codex hoặc Cursor dùng bảng bằng tool, rồi sao chép yêu cầu vào Agent. Bảng đọc lại dữ liệu sau mỗi bốn giây khi tab hiển thị và khi quay lại tab. Header cho biết Agent nào đang kết nối qua MCP, đang làm task nào, và bảng đã đồng bộ hay mất kết nối; bấm vào để xem hoạt động gần đây.
+3. Mở **Hướng dẫn Agent**, sao chép lệnh cài MCP để Claude Code, Codex hoặc Cursor dùng bảng bằng tool, rồi sao chép yêu cầu vào Agent. Bảng đọc lại dữ liệu sau mỗi bốn giây khi tab hiển thị và khi quay lại tab. Bấm vào Agent ở đầu trang để xem **Phiên** hoặc **Hoạt động**. Muốn nhận thông báo khi dùng tab khác, bật **Báo ngoài tab** trong **Chờ tôi duyệt**, cho phép trình duyệt gửi thông báo và giữ bảng mở.
 4. Chọn **Chờ tôi duyệt** để mở hộp duyệt của mọi dự án: mỗi task hiện kết quả Agent ghi, lời nhắn khi bàn giao, ai gửi và gửi lúc nào. Chọn **Duyệt** ngay trên task, hoặc **Trả lại** và ghi điều cần sửa; Agent đọc góp ý trong lịch sử task. Bạn cũng có thể duyệt trong chi tiết task hoặc kéo thẻ trên bảng Kanban. Chỉ bạn được chuyển task sang Hoàn tất.
 
 Lần khởi tạo đầu có một dự án mẫu gồm bảy task. Các dự án bạn tự tạo luôn bắt đầu trống. Bạn có thể xóa mẫu trong **Cài đặt dự án**. Để tạo DB mới hoàn toàn trống, đặt `VIBEBOARD_DEMO=0` trước lần chạy đầu tiên.

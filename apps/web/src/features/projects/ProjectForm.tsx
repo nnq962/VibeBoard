@@ -73,7 +73,7 @@ export function ProjectForm({
   }
   async function save(e: FormEvent) {
     e.preventDefault()
-    if (busy || confirmDelete) return
+    if (busy || guard.asking || confirmDelete) return
     setError('')
     if (!feedback.validate() || !input.success) return
     setBusy(true)
@@ -105,9 +105,9 @@ export function ProjectForm({
       setBusy(false)
     }
   }
-  const guard = useDiscardGuard(JSON.stringify(draft) !== opened, onClose)
-  const close = () => {
-    if (!busy) guard.requestClose()
+  const guard = useDiscardGuard(JSON.stringify(draft) !== opened, onClose, feedback.formRef)
+  const close = (reason?: string) => {
+    if (!busy) guard.requestClose(reason)
   }
   return (
     <OverlayLayout
@@ -117,37 +117,38 @@ export function ProjectForm({
       onClose={close}
       busy={busy}
       footer={
-        <EditorActions
-          formId={formId}
-          saveLabel={project ? 'Lưu thay đổi' : 'Tạo dự án'}
-          busy={busy}
-          error={error}
-          onClose={close}
-          confirming={confirmDelete}
-          setConfirming={(next) => {
-            setError('')
-            setConfirmDelete(next)
-          }}
-          deletion={
-            project
-              ? {
-                  label: 'Xóa dự án',
-                  question: 'Xóa dự án ' + project.id + ' và toàn bộ công việc?',
-                  onConfirm: remove,
-                }
-              : undefined
-          }
-        />
+        guard.confirmation || (
+          <EditorActions
+            formId={formId}
+            saveLabel={project ? 'Lưu thay đổi' : 'Tạo dự án'}
+            busy={busy}
+            error={error}
+            onClose={() => close()}
+            confirming={confirmDelete}
+            setConfirming={(next) => {
+              setError('')
+              setConfirmDelete(next)
+            }}
+            deletion={
+              project
+                ? {
+                    label: 'Xóa dự án',
+                    question: 'Xóa dự án ' + project.id + ' và toàn bộ công việc?',
+                    onConfirm: remove,
+                  }
+                : undefined
+            }
+          />
+        )
       }
     >
-      {guard.dialog}
       {!confirmDelete && error && <ActionError title="Chưa lưu được thay đổi" message={error} />}
       <form
         id={formId}
         ref={feedback.formRef}
         noValidate
         onSubmit={save}
-        inert={confirmDelete || busy}
+        inert={confirmDelete || guard.asking || busy}
         aria-busy={busy}
         className="editor-fields"
       >
@@ -208,7 +209,7 @@ export function ProjectForm({
         />
       </form>
       {project && (
-        <div className="mt-6 grid gap-6">
+        <div className="mt-6 grid gap-6" inert={guard.asking}>
           <MilestoneManager
             project={project}
             milestones={milestones.filter((m) => m.projectId === project.id)}

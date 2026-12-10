@@ -329,8 +329,13 @@ test('the header shows which Agent is connected and what it works on, and opens 
 
   await status.click()
   const panel = page.getByRole('dialog', { name: 'Agent' })
-  await panel.getByText('claude-code').waitFor()
-  await panel.getByText('site').waitFor()
+  const sessions = panel.getByRole('button', { name: '1 phiên của claude' })
+  assert.equal(await sessions.getAttribute('aria-expanded'), 'false')
+  await sessions.focus()
+  await page.keyboard.press('Enter')
+  await panel.getByText(/claude-code/).waitFor()
+  await panel.getByText('/work/site').waitFor()
+  await panel.getByRole('tab', { name: 'Hoạt động' }).click()
   await panel.getByRole('button', { name: /chuyển từ Cần làm sang Đang làm/ }).click()
   await page.getByRole('dialog', { name: 'Viết trang giới thiệu' }).waitFor()
   await page.keyboard.press('Escape')
@@ -381,7 +386,9 @@ test('the review inbox shows each hand-off and approves or returns it in place a
   await login.getByText('Xem kỹ thông báo lỗi.').waitFor()
   await login.getByText('codex').waitFor()
   await login.getByText('Đã sửa trường email.').waitFor()
-  await login.getByText('Cách kiểm tra').waitFor()
+  const verify = login.getByRole('button', { name: 'Cách kiểm tra', exact: true })
+  assert.equal(await verify.getAttribute('aria-expanded'), 'false')
+  await verify.click()
   await login.getByText('Đăng nhập › bỏ trống email › thấy thông báo.').waitFor()
 
   await login.getByRole('button', { name: 'Trả lại' }).click()
@@ -744,10 +751,7 @@ test('a form says nothing while it is filled in, shows errors on save, and clear
   assert.equal(await dialog.getByRole('alert').count(), 1)
   // The form holds unsaved input, so closing asks first.
   await page.keyboard.press('Escape')
-  await page
-    .getByRole('alertdialog', { name: 'Bỏ thay đổi chưa lưu?' })
-    .getByRole('button', { name: 'Bỏ thay đổi' })
-    .click()
+  await page.getByRole('group', { name: 'Bỏ thay đổi chưa lưu?' }).getByRole('button', { name: 'Bỏ thay đổi' }).click()
   await dialog.waitFor({ state: 'hidden' })
 
   await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
@@ -1123,7 +1127,7 @@ test('several Agents show apart: one row per Agent with all its sessions, busy o
     })
   await take('MANY-1', 'codex')
   await take('MANY-2', 'claude')
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' })
   t.after(() => page.close())
   await page.goto(origin + '/#MANY')
   const status = page.getByRole('button', { name: 'Trạng thái Agent: 4 Agent · 2 đang làm' })
@@ -1133,7 +1137,7 @@ test('several Agents show apart: one row per Agent with all its sessions, busy o
 
   await status.click()
   const panel = page.getByRole('dialog', { name: 'Agent' })
-  await panel.getByText('Đang kết nối qua MCP · 4 Agent').waitFor()
+  await panel.getByText('4 kết nối').waitFor()
   const rows = panel.locator('[data-agent]')
   assert.deepEqual(await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-agent'))), [
     'claude',
@@ -1142,10 +1146,14 @@ test('several Agents show apart: one row per Agent with all its sessions, busy o
     'zeta',
   ])
   const claude = rows.filter({ has: page.locator('[data-agent-avatar="claude"]') }).first()
-  await claude.getByText('2 phiên').waitFor()
-  await claude.getByText('docs').waitFor()
-  assert.equal(await panel.getByText(/Đang làm MANY-2/).count(), 1)
-  await rows.last().getByText('Chưa nhận việc').waitFor()
+  const disclosure = claude.getByRole('button', { name: '2 phiên của claude' })
+  assert.equal(await disclosure.getAttribute('aria-expanded'), 'false')
+  await rows.last().getByText('Chờ việc').waitFor()
+  await disclosure.click()
+  await claude.getByText('/work/docs').waitFor()
+  await claude.getByText('/work/site').waitFor()
+  const box = await panel.boundingBox()
+  assert(box && box.x >= 0 && box.x + box.width <= 320 && box.y >= 0 && box.y + box.height <= 568, JSON.stringify(box))
 
   // Cards name the Agent with its colored initial, the same as the panel.
   const tone = (selector: string) =>
@@ -1161,6 +1169,8 @@ test('several Agents show apart: one row per Agent with all its sessions, busy o
     await tone('[data-task="MANY-1"] [data-agent-avatar="codex"]'),
     await tone('[data-task="MANY-2"] [data-agent-avatar="claude"]'),
   )
+  await claude.getByRole('button', { name: /đang làm MANY-2/ }).click()
+  await page.getByRole('dialog', { name: 'Hai' }).waitFor()
 })
 
 test('results and verify steps show as Markdown and copy with their formatting', async (t) => {
@@ -1361,7 +1371,7 @@ test('a form with unsaved input asks before closing; an untouched one closes at 
   t.after(() => page.close())
   await page.goto(origin + '/#VB')
   const form = page.getByRole('dialog', { name: 'Thêm công việc' })
-  const ask = page.getByRole('alertdialog', { name: 'Bỏ thay đổi chưa lưu?' })
+  const ask = page.getByRole('group', { name: 'Bỏ thay đổi chưa lưu?' })
 
   // Untouched: Escape closes without asking.
   await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
@@ -1375,9 +1385,30 @@ test('a form with unsaved input asks before closing; an untouched one closes at 
   await form.getByRole('textbox', { name: 'Tiêu đề' }).fill('Việc đang nhập dở')
   await page.keyboard.press('Escape')
   await ask.waitFor()
+  assert.equal(await form.getByRole('group', { name: 'Bỏ thay đổi chưa lưu?' }).count(), 1)
+  assert.equal(await page.getByRole('alertdialog').count(), 0)
+  assert.equal(
+    await ask.getByRole('button', { name: 'Tiếp tục sửa' }).evaluate((el) => el === document.activeElement),
+    true,
+  )
+  await page.keyboard.press('Escape')
+  await ask.waitFor({ state: 'hidden' })
+  const draft = form.getByRole('textbox', { name: 'Tiêu đề' })
+  assert.equal(await draft.evaluate((el) => el === document.activeElement), true)
+  assert.equal(await draft.inputValue(), 'Việc đang nhập dở')
+  // A backdrop click also asks. The same actions remain in view in a narrow drawer.
+  await page.mouse.click(24, 64)
+  await ask.waitFor()
+  await page.setViewportSize({ width: 320, height: 568 })
+  assert.equal(
+    await ask.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
+    }),
+    true,
+  )
   await ask.getByRole('button', { name: 'Tiếp tục sửa' }).click()
   await ask.waitFor({ state: 'hidden' })
-  assert.equal(await form.getByRole('textbox', { name: 'Tiêu đề' }).inputValue(), 'Việc đang nhập dở')
   await form.getByRole('button', { name: 'Hủy' }).click()
   await ask.waitFor()
   await ask.getByRole('button', { name: 'Tiếp tục sửa' }).click()
@@ -1402,4 +1433,29 @@ test('a form with unsaved input asks before closing; an untouched one closes at 
   await page.keyboard.press('Escape')
   await edit.waitFor({ state: 'hidden' })
   assert.equal(await ask.count(), 0)
+})
+
+test('a sparse task keeps the latest four events visible and older history reachable', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'PAST', name: 'Lịch sử' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/PAST' }))
+  await app.inject({ method: 'POST', url: '/api/projects/PAST/tasks', payload: { title: 'Rà lại bản nháp' } })
+  for (let i = 1; i <= 5; i++) {
+    await app.inject({ method: 'POST', url: '/api/tasks/PAST-1/comments', payload: { body: 'Ghi chú ' + i } })
+  }
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#PAST')
+  await page.locator('[data-task="PAST-1"] .task-title').click()
+  const detail = page.getByRole('dialog')
+  const more = detail.getByRole('button', { name: 'Xem 2 hoạt động trước' })
+  await more.waitFor()
+  assert.equal(await detail.locator('.activity-list li').count(), 4)
+  assert.equal(await detail.locator('dt').filter({ hasText: /^Mốc$/ }).count(), 0)
+  await detail.getByText('Ghi chú 5').waitFor()
+  await more.click()
+  await detail.getByText('Ghi chú 1').waitFor()
+  assert.equal(await detail.locator('.activity-list li').count(), 6)
+  await detail.getByRole('button', { name: 'Thu gọn lịch sử' }).click()
+  await more.waitFor()
+  assert.equal(await detail.locator('.activity-list li').count(), 4)
 })

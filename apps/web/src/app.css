@@ -153,6 +153,26 @@ textarea,
   .workspace-content {
     container: workspace / inline-size;
   }
+  .project-banner {
+    @apply relative isolate flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-zinc-800 px-4 py-5 text-white sm:px-6 sm:py-7;
+    background: linear-gradient(108deg, #1c2225 18%, #253033 75%, #243d3a);
+  }
+  .project-banner::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(rgb(222 247 240 / 18%) 1px, transparent 1px);
+    background-size: 9px 9px;
+    mask-image: linear-gradient(105deg, transparent 32%, black);
+  }
+  .project-banner .banner-secondary {
+    @apply bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/20 hover:text-white;
+  }
+  .project-banner button:focus-visible {
+    @apply ring-2 ring-white ring-offset-2 ring-offset-zinc-800;
+  }
   .task-toolbar {
     @apply mb-5 flex flex-wrap items-center gap-3;
   }
@@ -219,13 +239,13 @@ textarea,
     @apply grid gap-5;
   }
   .task-properties {
-    @apply grid gap-3 border-y py-4 text-sm;
+    @apply grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-4 rounded-xl border bg-muted/30 p-4 text-sm;
   }
   .task-properties > div {
-    @apply grid grid-cols-[7rem_1fr] items-center gap-3;
+    @apply grid min-w-0 content-start justify-items-start gap-1.5 wrap-anywhere;
   }
   .task-properties dt {
-    @apply text-muted-foreground;
+    @apply text-xs text-muted-foreground;
   }
   .detail-label {
     @apply mb-2 text-sm font-medium;

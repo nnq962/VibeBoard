@@ -25,6 +25,7 @@ import { TaskPanel } from '@/features/tasks/TaskPanel'
 import { TaskToolbar } from '@/features/tasks/TaskToolbar'
 import { useHashScope } from '@/hooks/use-hash-scope'
 import { useUrlFilters } from '@/hooks/use-url-filters'
+import { useDesktopAlerts, useWorkspaceNotifications } from '@/hooks/use-workspace-notifications'
 import { useWorkspace } from '@/hooks/use-workspace'
 import { BoardIcon, ErrorIcon, ListIcon } from '@/icons'
 import { messageOf } from '@/lib/api'
@@ -39,7 +40,9 @@ interface PanelSession {
 }
 
 export function App() {
-  const { workspace, refresh, connectionError, failures, syncedAt, moveTask, moves } = useWorkspace()
+  const desktop = useDesktopAlerts()
+  const { workspace, refresh, connectionError, failures, syncedAt, moveTask, moves } = useWorkspace(desktop.enabled)
+  useWorkspaceNotifications(workspace, desktop.enabled)
   const [view, setView] = useState('board')
   const [sort, setSort] = useState<TaskSort>(null)
   const { search, filters, setSearch, setFilters, reset: resetSearch } = useUrlFilters()
@@ -217,7 +220,28 @@ export function App() {
                 empty
               ) : review ? (
                 <section className="mt-6 max-w-4xl">
-                  {inScope.length > 0 && <div className="task-toolbar justify-end">{toolbar}</div>}
+                  {(desktop.supported || inScope.length > 0) && (
+                    <div className="task-toolbar justify-between">
+                      {desktop.supported && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-muted-foreground"
+                          aria-pressed={desktop.enabled}
+                          onClick={() => void desktop.toggle()}
+                        >
+                          <span
+                            aria-hidden
+                            className={
+                              'size-2 rounded-full ' + (desktop.enabled ? 'bg-emerald-500' : 'border border-current')
+                            }
+                          />
+                          Báo ngoài tab
+                        </Button>
+                      )}
+                      {inScope.length > 0 && toolbar}
+                    </div>
+                  )}
                   {empty ?? (
                     <ReviewInbox
                       tasks={tasks}

@@ -86,7 +86,7 @@ export function AgentGuide({ project, onClose }: { project?: Project; onClose: (
   return (
     <OverlayLayout
       title="Hướng dẫn Agent"
-      description="Kết nối Agent trên máy của bạn với bảng công việc."
+      description="Kết nối Agent với VibeBoard."
       onClose={onClose}
       footer={
         <div className="action-row">
@@ -108,8 +108,7 @@ export function AgentGuide({ project, onClose }: { project?: Project; onClose: (
           <section className="border-t pt-4">
             <h3 className="detail-label">Cài MCP cho Claude Code</h3>
             <p className="mb-3 text-sm leading-relaxed text-muted-foreground">
-              Chạy lệnh này một lần trong Terminal. Mọi phiên Claude Code sau đó dùng được các tool như next_task,
-              claim_task và hand_off. Với Codex hoặc Cursor, xem mục MCP trong tài liệu API.
+              Chạy một lần trong Terminal. Dùng Codex hoặc Cursor? Xem Tài liệu API.
             </p>
             <pre className="mb-3 overflow-x-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">
               {command}

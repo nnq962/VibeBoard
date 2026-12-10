@@ -14,7 +14,7 @@ import {
   Owner,
   PriorityTag,
   ReturnedTag,
-  StatusTag,
+  StatusMark,
   statusNames,
 } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
@@ -147,7 +147,7 @@ function TaskCard({
       data-flash={flash || undefined}
       data-working={working || undefined}
       aria-busy={pending || undefined}
-      className="task-card group/task cursor-pointer gap-3 hover:ring-foreground/25 focus-within:ring-foreground/35 data-[dragging=true]:shadow-lg"
+      className="task-card group/task cursor-pointer gap-3 shadow-xs hover:ring-foreground/25 focus-within:ring-foreground/35 data-[dragging=true]:shadow-lg"
       onClick={(event) => {
         if (!pending) onOpen(task, event.currentTarget.querySelector('.task-title'))
       }}
@@ -170,7 +170,7 @@ function TaskCard({
             type="button"
             disabled={pending}
             aria-haspopup="dialog"
-            className="task-title text-left leading-snug wrap-anywhere"
+            className="task-title text-left leading-snug font-semibold wrap-anywhere"
             onClick={(e) => {
               e.stopPropagation()
               onOpen(task, e.currentTarget)
@@ -249,19 +249,17 @@ function Lane({
       data-lane={status}
       data-over={dragging && isDropTarget}
       aria-label={statusNames[status]}
-      className="min-w-0 snap-start rounded-xl bg-muted/55 p-2.5 data-[over=true]:bg-accent data-[over=true]:ring-1 data-[over=true]:ring-ring"
+      className="min-w-0 snap-start rounded-xl border border-border/70 bg-muted/55 p-2.5 data-[over=true]:bg-accent data-[over=true]:ring-1 data-[over=true]:ring-ring"
     >
-      <div className="mb-2.5 flex h-7 items-center gap-2 px-1">
-        <h2 className="flex">
-          <StatusTag
-            status={status}
-            className="h-6 gap-1.5 rounded-md px-2 text-[13px] font-semibold [&>svg]:size-3.5!"
-          />
+      <div className="mb-3 flex min-h-8 items-center gap-2 border-b border-border/80 px-0.5 pb-2.5">
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <StatusMark status={status} />
+          {statusNames[status]}
         </h2>
         <SlidingNumber
           number={tasks.length}
           initiallyStable
-          className="text-xs font-medium text-muted-foreground tabular-nums"
+          className="rounded-md bg-background px-1.5 text-xs font-medium text-muted-foreground tabular-nums ring-1 ring-border"
         />
         {tasks.length > 0 && (
           <Button

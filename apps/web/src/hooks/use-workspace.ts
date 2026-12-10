@@ -13,7 +13,7 @@ function rankFor(tasks: Task[], id: string, status: Status, before: string | nul
 }
 
 /** All projects and tasks, refreshed in the background, plus optimistic status moves for the Kanban board. */
-export function useWorkspace() {
+export function useWorkspace(background: boolean) {
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [moves, setMoves] = useState<ReadonlyMap<string, { status: Status; rank: number; version: number }>>(new Map())
   const [connectionError, setConnectionError] = useState('')
@@ -39,7 +39,7 @@ export function useWorkspace() {
       }
     }
   }, [])
-  usePolling(refresh)
+  usePolling(refresh, { background })
 
   /**
    * Moves a card to `status`, right before `before` in that lane or last with null. The card shows there at once, with

@@ -23,6 +23,8 @@ export function TaskActivity({
 }) {
   const [events, setEvents] = useState<TaskEvent[] | null>(null)
   const [loadError, setLoadError] = useState('')
+  const [showHistory, setShowHistory] = useState(false)
+  const recentCount = 4
   const [draft, setDraft] = useState('')
   const [fieldError, setFieldError] = useState('')
   const [error, setError] = useState('')
@@ -93,9 +95,22 @@ export function TaskActivity({
       {loadError && !events && <p className="text-sm text-destructive">{loadError}</p>}
       {!events && !loadError && <p className="text-sm text-muted-foreground">Đang tải lịch sử…</p>}
       {events?.length === 0 && <p className="text-sm text-muted-foreground">Chưa có lịch sử cho công việc này.</p>}
+      {events && events.length > recentCount && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="mb-3"
+          aria-expanded={showHistory}
+          aria-controls={task.id + '-events'}
+          onClick={() => setShowHistory(!showHistory)}
+        >
+          {showHistory ? 'Thu gọn lịch sử' : `Xem ${events.length - recentCount} hoạt động trước`}
+        </Button>
+      )}
       {!!events?.length && (
-        <ol className="activity-list">
-          {events.map((event) => (
+        <ol className="activity-list" id={task.id + '-events'}>
+          {(showHistory ? events : events.slice(-recentCount)).map((event) => (
             <li key={event.id} data-kind={event.kind}>
               <div className="activity-meta">
                 <ActorName actor={event.actor} />

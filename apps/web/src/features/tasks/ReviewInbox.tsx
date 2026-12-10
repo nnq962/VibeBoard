@@ -9,7 +9,7 @@ import { Textarea } from '@/components/app/form-fields'
 import { PriorityTag, ProjectMark } from '@/components/app/presentation'
 import { CopyRichText, RichText } from '@/components/app/RichText'
 import { Button } from '@/components/ui/button'
-import { CheckIcon } from '@/icons'
+import { CheckIcon, LowIcon } from '@/icons'
 import { ApiError, messageOf } from '@/lib/api'
 import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -24,14 +24,19 @@ function InboxText({
   text,
   empty,
   onMore,
+  collapsible = false,
 }: {
   title: string
   text: string
   empty?: string
+  collapsible?: boolean
   onMore: (trigger: HTMLElement | null) => void
 }) {
   const rendered = useRef<HTMLDivElement>(null)
   const [clipped, setClipped] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const visible = !collapsible || expanded
+  const contentId = useId()
   useEffect(() => {
     const element = rendered.current
     if (!element) return
@@ -39,37 +44,54 @@ function InboxText({
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [text])
+  }, [text, visible])
   const filled = text.trim()
   return (
     <section className="grid gap-1">
       <div className="flex min-h-6 items-center justify-between gap-2">
-        <p className="text-xs font-medium text-muted-foreground">{title}</p>
-        {filled && <CopyRichText source={text} rendered={rendered} label={'Sao chép ' + title.toLowerCase()} />}
+        {collapsible ? (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={contentId}
+            onClick={() => setExpanded(!expanded)}
+            className="flex min-h-8 flex-1 items-center gap-2 rounded text-left text-xs font-medium hover:text-foreground"
+          >
+            <LowIcon className={cn('size-3.5 motion-safe:transition-transform', expanded && 'rotate-180')} />
+            {title}
+          </button>
+        ) : (
+          <p className="text-xs font-medium text-muted-foreground">{title}</p>
+        )}
+        {filled && visible && (
+          <CopyRichText source={text} rendered={rendered} label={'Sao chép ' + title.toLowerCase()} />
+        )}
       </div>
-      {filled ? (
-        <>
-          <RichText
-            ref={rendered}
-            text={text}
-            className={cn(
-              'max-h-48 overflow-hidden',
-              clipped && 'mask-[linear-gradient(to_bottom,black_75%,transparent)]',
+      <div id={contentId} hidden={!visible}>
+        {filled ? (
+          <>
+            <RichText
+              ref={rendered}
+              text={text}
+              className={cn(
+                'max-h-48 overflow-hidden',
+                clipped && 'mask-[linear-gradient(to_bottom,black_75%,transparent)]',
+              )}
+            />
+            {clipped && (
+              <button
+                type="button"
+                className="justify-self-start text-xs font-medium underline-offset-2 hover:underline"
+                onClick={(event) => onMore(event.currentTarget)}
+              >
+                Xem đầy đủ
+              </button>
             )}
-          />
-          {clipped && (
-            <button
-              type="button"
-              className="justify-self-start text-xs font-medium underline-offset-2 hover:underline"
-              onClick={(event) => onMore(event.currentTarget)}
-            >
-              Xem đầy đủ
-            </button>
-          )}
-        </>
-      ) : (
-        <p className="text-muted-foreground">{empty}</p>
-      )}
+          </>
+        ) : (
+          <p className="text-muted-foreground">{empty}</p>
+        )}
+      </div>
     </section>
   )
 }
@@ -175,7 +197,9 @@ function ReviewItem({
       </h2>
       <div className="grid gap-2.5 rounded-lg bg-muted/60 px-3 py-2.5 text-sm">
         <InboxText title="Kết quả" text={task.result} empty="Chưa có kết quả." onMore={(t) => onOpen(task, t)} />
-        {task.verify.trim() && <InboxText title="Cách kiểm tra" text={task.verify} onMore={(t) => onOpen(task, t)} />}
+        {task.verify.trim() && (
+          <InboxText collapsible title="Cách kiểm tra" text={task.verify} onMore={(t) => onOpen(task, t)} />
+        )}
       </div>
       {handoff?.note && (
         <blockquote className="line-clamp-3 border-l-2 pl-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground wrap-anywhere">

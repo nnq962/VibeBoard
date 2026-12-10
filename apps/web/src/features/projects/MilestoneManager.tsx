@@ -211,7 +211,6 @@ export function MilestoneManager({
         <h3 id="milestones-title" className="detail-label mb-1">
           Mốc
         </h3>
-        <p className="text-sm text-muted-foreground">Chia công việc theo từng giai đoạn.</p>
       </div>
       {error && <ActionError title="Chưa lưu được mốc" message={error} className="" />}
       {milestones.length > 0 && (

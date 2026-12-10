@@ -28,7 +28,7 @@ interface OverlayProps {
   label?: string
   description?: string
   drawer?: boolean
-  onClose: () => void
+  onClose: (reason: string) => void
   busy?: boolean
   children: ReactNode
   footer: ReactNode
@@ -46,7 +46,7 @@ export function OverlayLayout({ title, label, description, drawer, onClose, busy
       open={open}
       onOpenChange={(next, details) => {
         if (!next && busy) details.cancel()
-        else if (!next) onClose()
+        else if (!next) onClose(details.reason)
       }}
     >
       <Content
