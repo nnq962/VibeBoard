@@ -1541,12 +1541,13 @@ test('a form with unsaved input asks before closing; an untouched one closes at 
   await page.mouse.click(24, 64)
   await ask.waitFor()
   await page.setViewportSize({ width: 320, height: 568 })
-  assert.equal(
-    await ask.evaluate((el) => {
+  // Floating UI repositions on the next layout frame after the viewport changes.
+  await page.waitForFunction(
+    (el) => {
       const box = el.getBoundingClientRect()
       return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
-    }),
-    true,
+    },
+    await ask.elementHandle(),
   )
   await ask.getByRole('button', { name: 'Tiếp tục sửa' }).click()
   await ask.waitFor({ state: 'hidden' })

@@ -40,6 +40,15 @@ async function tipAt(page: Page, x: number, y: number, tolerance: number) {
   )
 }
 
+async function pressedAt(page: Page, x: number, y: number) {
+  await page.locator('[data-smooth-cursor="pressed"]').waitFor()
+  await tipAt(page, x, y, 0.1)
+  assert.equal(
+    await page.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y)!).cursor, { x, y }),
+    'none',
+  )
+}
+
 async function nativeAt(page: Page, x: number, y: number) {
   await page.waitForFunction(
     ({ x, y }) => {
@@ -56,7 +65,7 @@ async function nativeAt(page: Page, x: number, y: number) {
   )
 }
 
-test('the mouse arrow turns without missing a button and yields to text editing and Kanban dragging', async (t) => {
+test('the mouse arrow turns without missing a button and stays custom throughout a left press and a Kanban drag', async (t) => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   t.after(() => page.close())
   await page.goto(origin + '/#PTR')
@@ -97,14 +106,21 @@ test('the mouse arrow turns without missing a button and yields to text editing 
     'none',
   )
   await page.mouse.down()
-  await nativeAt(page, bx, by)
+  await pressedAt(page, bx, by)
   await page.mouse.up()
   const form = page.getByRole('dialog', { name: 'Thêm công việc' })
   const title = form.getByRole('textbox', { name: 'Tiêu đề' })
+  const close = form.getByRole('button', { name: 'Đóng', exact: true }).first()
+  await close.hover()
+  const closePoint = await center(close)
+  await tipAt(page, closePoint.x, closePoint.y, 0.1)
   await title.hover()
   const input = await center(title)
   await page.mouse.move(input.x, input.y)
   await nativeAt(page, input.x, input.y)
+  await page.mouse.down()
+  await nativeAt(page, input.x, input.y)
+  await page.mouse.up()
   await page.keyboard.press('Escape')
   await form.waitFor({ state: 'hidden' })
 
@@ -113,11 +129,27 @@ test('the mouse arrow turns without missing a button and yields to text editing 
   const grip = await center(handle)
   await page.mouse.move(grip.x, grip.y)
   await page.mouse.down()
+  await pressedAt(page, grip.x, grip.y)
   await page.mouse.move(grip.x + 18, grip.y, { steps: 5 })
   await page.locator('[data-dnd-dragging]').waitFor()
   await page.mouse.move(x, y, { steps: 16 })
   await page.locator('[data-lane="in_progress"][data-over="true"]').waitFor()
-  await nativeAt(page, x, y)
+  await pressedAt(page, x, y)
+  // Make both the lifted card and the arrow hit-testable for one read to check their paint order.
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const path = document.querySelector<SVGPathElement>('[data-smooth-cursor] path')!
+      const card = document.querySelector<HTMLElement>('[data-dnd-dragging]')!
+      const point = new DOMPoint(0, 9).matrixTransform(path.getScreenCTM()!)
+      path.style.pointerEvents = 'all'
+      card.style.setProperty('pointer-events', 'auto', 'important')
+      const stack = document.elementsFromPoint(point.x, point.y)
+      path.style.removeProperty('pointer-events')
+      card.style.removeProperty('pointer-events')
+      return [stack[0] === path, stack.includes(card)]
+    }),
+    [true, true],
+  )
   await page.mouse.up()
   await lane.locator('[data-task="PTR-1"]').waitFor()
   await page.waitForFunction(async () => (await (await fetch('/api/tasks/PTR-1')).json()).status === 'in_progress')
