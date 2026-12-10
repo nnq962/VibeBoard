@@ -1,7 +1,7 @@
 import { useTheme } from 'next-themes'
 import { ThemeTogglerButton, ThemeTogglerButtonIcon } from '@/components/animate-ui/buttons/theme-toggler'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { MoonIcon, SunIcon } from '../icons'
+import { MoonIcon, SunIcon } from '@/icons'
 
 export function ThemeToggle() {
   const { theme, resolvedTheme, setTheme } = useTheme()

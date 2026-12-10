@@ -1,0 +1,182 @@
+import { useId, useState, type FormEvent } from 'react'
+import {
+  createProject,
+  defaultProjectColor,
+  projectLimits,
+  type Project,
+  type ProjectColor,
+  type ProjectInput,
+} from '@vibeboard/contracts'
+import { ActionError } from '@/components/app/ActionError'
+import { EditorActions } from '@/components/app/EditorActions'
+import { Choice, Input, Textarea } from '@/components/app/form-fields'
+import { OverlayLayout } from '@/components/app/OverlayLayout'
+import { ProjectSwatch, colorNames } from '@/components/app/presentation'
+import { fieldMessages, useFormFeedback } from '@/hooks/use-form-feedback'
+import { api, ApiError, messageOf } from '@/lib/api'
+import { suggestProjectId } from '@/lib/text'
+
+/** Create a project, or edit and delete `project`. `onSaved` receives the project id, or nothing after a delete. */
+export function ProjectForm({
+  project,
+  projects,
+  onClose,
+  onSaved,
+}: {
+  project?: Project
+  projects: Project[]
+  onClose: () => void
+  onSaved: (id?: string) => Promise<void>
+}) {
+  const formId = useId()
+  const [values, setValues] = useState<ProjectInput>(
+    project ?? { id: '', name: '', description: '', repoPath: '', color: defaultProjectColor },
+  )
+  const [customId, setCustomId] = useState(Boolean(project))
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const { id, name, description, repoPath, color } = values
+  const draft = { id, name, description, repoPath, color }
+  const input = createProject.safeParse(draft)
+  const messages = fieldMessages(input.error?.issues ?? [])
+  if (!project && !messages.id && projects.some((p) => p.id === id.trim().toUpperCase())) {
+    messages.id = 'Mã dự án đã được sử dụng. Chọn một mã khác.'
+  }
+  const feedback = useFormFeedback(draft, messages)
+
+  function field<K extends keyof ProjectInput>(key: K, value: ProjectInput[K]) {
+    setValues((p) => ({ ...p, [key]: value }))
+  }
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (busy || confirmDelete) return
+    setError('')
+    if (!feedback.validate() || !input.success) return
+    setBusy(true)
+    try {
+      if (project) await api('/projects/' + id, 'PATCH', { name, description, repoPath, color })
+      else await api('/projects', 'POST', input.data)
+      await onSaved(input.data.id)
+    } catch (err) {
+      const issues =
+        !project && err instanceof ApiError && err.status === 409
+          ? [{ field: 'id', message: 'Mã dự án đã được sử dụng. Chọn một mã khác.' }]
+          : err instanceof ApiError
+            ? err.issues
+            : []
+      if (!feedback.report(issues)) setError(messageOf(err))
+      setBusy(false)
+    }
+  }
+  async function remove() {
+    if (!project || busy) return
+    setError('')
+    setBusy(true)
+    try {
+      await api('/projects/' + project.id, 'DELETE')
+      setConfirmDelete(false)
+      await onSaved()
+    } catch (err) {
+      setError(messageOf(err))
+      setBusy(false)
+    }
+  }
+  const close = () => {
+    if (!busy) onClose()
+  }
+  return (
+    <OverlayLayout
+      title={project ? 'Cài đặt dự án' : 'Tạo dự án'}
+      description={project?.isDemo ? 'Dự án mẫu' : undefined}
+      onClose={close}
+      busy={busy}
+      footer={
+        <EditorActions
+          formId={formId}
+          saveLabel={project ? 'Lưu thay đổi' : 'Tạo dự án'}
+          busy={busy}
+          error={error}
+          onClose={close}
+          confirming={confirmDelete}
+          setConfirming={(next) => {
+            setError('')
+            setConfirmDelete(next)
+          }}
+          deletion={
+            project
+              ? { label: 'Xóa dự án', question: 'Xóa dự án ' + project.id + ' và toàn bộ công việc?', onConfirm: remove }
+              : undefined
+          }
+        />
+      }
+    >
+      {!confirmDelete && error && <ActionError title="Chưa lưu được thay đổi" message={error} />}
+      <form
+        id={formId}
+        ref={feedback.formRef}
+        noValidate
+        onSubmit={save}
+        inert={confirmDelete || busy}
+        aria-busy={busy}
+        className="editor-fields"
+      >
+        <Input
+          {...feedback.field('name')}
+          label="Tên dự án"
+          value={values.name}
+          onChange={(name) => setValues((p) => ({ ...p, name, id: customId ? p.id : suggestProjectId(name) }))}
+          autoFocus
+          required
+          limit={projectLimits.name}
+          placeholder="Ví dụ: Website cá nhân"
+        />
+        <div className="field-pair">
+          <Input
+            {...feedback.field('id')}
+            label="Mã dự án"
+            dir="ltr"
+            value={values.id}
+            readOnly={Boolean(project)}
+            required={!project}
+            hint={project ? 'Mã cố định sau khi tạo dự án.' : '1–8 ký tự, bắt đầu bằng A–Z.'}
+            onChange={(id) => {
+              setCustomId(true)
+              field('id', id.toUpperCase())
+            }}
+            placeholder="WEB"
+            limit={projectLimits.id}
+          />
+          <Choice
+            {...feedback.field('color')}
+            label="Màu dự án"
+            value={values.color}
+            choices={colorNames}
+            icon={(color) => <ProjectSwatch color={color} />}
+            onChange={(color: ProjectColor) => field('color', color)}
+          />
+        </div>
+        <Textarea
+          {...feedback.field('description')}
+          label="Mô tả"
+          value={values.description}
+          onChange={(v) => field('description', v)}
+          rows={3}
+          limit={projectLimits.description}
+          trimCount
+          placeholder="Mục tiêu của dự án"
+        />
+        <Input
+          {...feedback.field('repoPath')}
+          label="Thư mục repo"
+          dir="ltr"
+          limit={projectLimits.repoPath}
+          value={values.repoPath}
+          onChange={(v) => field('repoPath', v)}
+          hint="Đường dẫn để Agent mở đúng thư mục trên máy."
+          placeholder="/duong-dan/den/repo"
+        />
+      </form>
+    </OverlayLayout>
+  )
+}

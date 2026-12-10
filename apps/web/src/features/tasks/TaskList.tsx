@@ -3,8 +3,8 @@ import { priorities, statuses, type Task } from '@vibeboard/contracts'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { HighIcon, LowIcon, SortIcon } from './icons'
-import { Owner, PriorityTag, StatusTag, assigneeNames } from './presentation'
+import { HighIcon, LowIcon, SortIcon } from '@/icons'
+import { Owner, PriorityTag, StatusTag, assigneeNames } from '@/components/app/presentation'
 
 const columns = [
   { value: 'id', label: 'Mã' },

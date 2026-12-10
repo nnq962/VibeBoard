@@ -1,7 +1,7 @@
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import type { Assignee, Priority, ProjectColor, Status } from '@vibeboard/contracts'
-import { AgentIcon, CheckIcon, ClockIcon, HighIcon, LowIcon, NormalIcon, ReviewIcon, TodoIcon, UnassignedIcon, UserIcon } from './icons'
+import { AgentIcon, CheckIcon, ClockIcon, HighIcon, LowIcon, NormalIcon, ReviewIcon, TodoIcon, UnassignedIcon, UserIcon } from '@/icons'
 
 export const statusNames = { todo: 'Cần làm', in_progress: 'Đang làm', review: 'Chờ duyệt', done: 'Hoàn tất' } satisfies Record<Status, string>
 export const assigneeNames = { unassigned: 'Chưa gán', me: 'Tôi', agent: 'Agent' } satisfies Record<Assignee, string>

@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useRef, useState, type FormEvent } from 'react'
 import { taskLimits, type Task, type TaskChange, type TaskEvent } from '@vibeboard/contracts'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ActionError } from '@/components/app/ActionError'
+import { Textarea } from '@/components/app/form-fields'
+import { assigneeNames, priorityNames, statusNames } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
-import { AgentIcon, ErrorIcon, UserIcon } from './icons'
-import { assigneeNames, priorityNames, statusNames } from './presentation'
-import { Textarea } from './ui/controls'
-import { api, messageOf } from './workspace'
+import { usePolling } from '@/hooks/use-polling'
+import { AgentIcon, UserIcon } from '@/icons'
+import { api, messageOf } from '@/lib/api'
 
 const time = new Intl.DateTimeFormat('vi', { dateStyle: 'short', timeStyle: 'short' })
 const actorNames: Record<string, string> = { me: 'Tôi', agent: 'Agent', vibeboard: 'VibeBoard' }
@@ -66,13 +67,8 @@ export function TaskActivity({ task, locked, onReturned }: {
     }
   }, [task.id])
 
-  // Comments do not change the task version, so poll the history while the drawer is open.
-  useEffect(() => {
-    void load()
-    const sync = () => { if (!document.hidden) void load() }
-    const timer = window.setInterval(sync, 4000)
-    return () => { latest.current++; window.clearInterval(timer) }
-  }, [load, task.version])
+  // Comments do not change the task version, so the history polls on its own while the drawer is open.
+  usePolling(load, { refreshKey: task.version })
 
   function check() {
     const body = draft.trim()
@@ -134,9 +130,7 @@ export function TaskActivity({ task, locked, onReturned }: {
       </li>)}
     </ol>}
     <form className="mt-4 grid gap-3" noValidate onSubmit={comment} aria-busy={!!busy}>
-      {error && <Alert variant="destructive">
-        <ErrorIcon /><AlertTitle>Chưa gửi được</AlertTitle><AlertDescription>{error}</AlertDescription>
-      </Alert>}
+      {error && <ActionError title="Chưa gửi được" message={error} className="" />}
       <Textarea
         label="Bình luận"
         name="comment"

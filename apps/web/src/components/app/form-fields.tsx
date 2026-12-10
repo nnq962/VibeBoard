@@ -1,7 +1,7 @@
 import { useId, type FocusEventHandler, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { Input as BaseInput } from '@/components/ui/input'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
-import { ErrorIcon } from '../icons'
+import { ErrorIcon } from '@/icons'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea as BaseTextarea } from '@/components/ui/textarea'
 

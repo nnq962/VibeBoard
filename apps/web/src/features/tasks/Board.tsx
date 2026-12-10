@@ -1,12 +1,12 @@
-// Drag behavior adapted from the Astryx Kanban template. See ../licenses/kanban-drag.txt.
+// Drag behavior adapted from the Astryx Kanban template. See apps/web/licenses/kanban-drag.txt.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { DragDropProvider, KeyboardSensor, PointerSensor, useDraggable, useDroppable } from '@dnd-kit/react'
 import { Feedback } from '@dnd-kit/dom'
 import { statuses, type Status, type Task } from '@vibeboard/contracts'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { AddIcon, DragIcon } from './icons'
-import { Owner, PriorityTag, StatusTag, statusNames } from './presentation'
+import { AddIcon, DragIcon } from '@/icons'
+import { Owner, PriorityTag, StatusTag, statusNames } from '@/components/app/presentation'
 
 interface BoardProps {
   tasks: Task[]
