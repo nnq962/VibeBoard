@@ -61,7 +61,7 @@ test('a project exports to JSON and imports into an empty project with the same 
     copy.map((task: { id: string }) => task.id),
     ['DST-1', 'DST-2'],
   )
-  const comparable = ({ id: _id, projectId: _p, version: _v, labels, ...task }: Record<string, unknown>) => ({
+  const comparable = ({ id: _id, projectId: _p, version: _v, rank: _r, labels, ...task }: Record<string, unknown>) => ({
     ...task,
     labels: (labels as string[]).map((name) => name.toLowerCase()),
   })

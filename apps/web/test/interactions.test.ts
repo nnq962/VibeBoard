@@ -733,7 +733,13 @@ test('a form says nothing while it is filled in, shows errors on save, and clear
   await name.fill('Mới')
   await dialog.getByText('Nhập tên dự án.').waitFor({ state: 'detached' })
   assert.equal(await dialog.getByRole('alert').count(), 1)
+  // The form holds unsaved input, so closing asks first.
   await page.keyboard.press('Escape')
+  await page
+    .getByRole('alertdialog', { name: 'Bỏ thay đổi chưa lưu?' })
+    .getByRole('button', { name: 'Bỏ thay đổi' })
+    .click()
+  await dialog.waitFor({ state: 'hidden' })
 
   await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
   const task = page.getByRole('dialog', { name: 'Thêm công việc' })
@@ -1208,7 +1214,10 @@ test('results and verify steps show as Markdown and copy with their formatting',
   assert.equal(copied.plain, result)
   assert.match(copied.html, /<h4>Đã làm<\/h4>/)
   assert.match(copied.html, /<table>/)
-  assert.match(copied.html, /<code[^>]*>pnpm build/)
+  // Code blocks keep their text, one span per line.
+  assert.match(copied.html, /<pre><code>pnpm build<\/code><\/pre>/)
+  // Nothing of the app's own markup goes along: no code block header, buttons, classes or data attributes.
+  assert.doesNotMatch(copied.html, /class=|data-|<button|Shell/)
 
   // The task detail shows the same, with its own copy buttons.
   await item.getByRole('button', { name: 'Trang giá' }).click()
@@ -1266,4 +1275,122 @@ test('a wide table or long code line scrolls inside its own box, never the whole
   const panel = await detail.boundingBox()
   const code = await detail.locator('pre').boundingBox()
   assert.ok(code!.x + code!.width <= panel!.x + panel!.width + 1, 'the code box stays inside the panel')
+})
+
+test('cards can be reordered in a lane and dropped between two cards of another, with a line showing where', async (t) => {
+  const me = { 'x-actor': 'me' }
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'SORT', name: 'Sắp xếp' }, headers: me })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/SORT' }))
+  for (const title of ['Một', 'Hai', 'Ba']) {
+    await app.inject({ method: 'POST', url: '/api/projects/SORT/tasks', payload: { title }, headers: me })
+  }
+  for (const id of ['SORT-1', 'SORT-2'])
+    await app.inject({ method: 'PATCH', url: '/api/tasks/' + id, payload: { status: 'in_progress' }, headers: me })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#SORT')
+  const order = (lane: string) =>
+    page
+      .locator(`[data-lane="${lane}"] [data-card-slot]`)
+      .evaluateAll((slots) => slots.map((slot) => slot.getAttribute('data-card-slot')))
+  await page.locator('[data-task="SORT-3"]').waitFor()
+  assert.deepEqual(await order('in_progress'), ['SORT-2', 'SORT-1'])
+
+  /** Picks up `id` by its handle and lets go just above or below the middle of card `over`. */
+  async function dragOnto(id: string, over: string, half: 'top' | 'bottom') {
+    const card = page.locator(`[data-task="${id}"]`)
+    await card.hover()
+    const handle = await card.getByRole('button', { name: 'Di chuyển ' + id }).boundingBox()
+    const target = await page.locator(`[data-card-slot="${over}"]`).boundingBox()
+    assert(handle && target)
+    const x = handle.x + handle.width / 2
+    const y = handle.y + handle.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 18, y, { steps: 4 })
+    await page.locator('[data-dnd-dragging]').waitFor()
+    const dy = half === 'top' ? target.height * 0.25 : target.height * 0.75
+    await page.mouse.move(target.x + target.width / 2, target.y + dy, { steps: 16 })
+    await page.locator('[data-drop-line]').waitFor()
+    await page.mouse.up()
+  }
+
+  // Within a lane: the top card goes below the other.
+  await dragOnto('SORT-2', 'SORT-1', 'bottom')
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('[data-lane="in_progress"] [data-card-slot]')]
+        .map((slot) => slot.getAttribute('data-card-slot'))
+        .join() === 'SORT-1,SORT-2',
+  )
+  assert.equal(await page.locator('[data-drop-line]').count(), 0)
+  await page.waitForFunction(async () => {
+    const tasks = await (await fetch('/api/projects/SORT/tasks?status=in_progress')).json()
+    return tasks.toSorted((a: { rank: number }, b: { rank: number }) => a.rank - b.rank)[0].id === 'SORT-1'
+  })
+  // A move inside the lane is no new version and no toast about a lane change.
+  assert.equal((await app.inject('/api/tasks/SORT-2')).json().version, 2)
+  assert.equal(await page.getByText('đã chuyển sang').count(), 0)
+
+  // Into the middle of another lane.
+  await dragOnto('SORT-3', 'SORT-2', 'top')
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('[data-lane="in_progress"] [data-card-slot]')]
+        .map((slot) => slot.getAttribute('data-card-slot'))
+        .join() === 'SORT-1,SORT-3,SORT-2',
+  )
+  await page.getByText('SORT-3 đã chuyển sang Đang làm.').waitFor()
+  // Reloading shows the saved order.
+  await page.reload()
+  await page.locator('[data-task="SORT-3"]').waitFor()
+  assert.deepEqual(await order('in_progress'), ['SORT-1', 'SORT-3', 'SORT-2'])
+})
+
+test('a form with unsaved input asks before closing; an untouched one closes at once', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#VB')
+  const form = page.getByRole('dialog', { name: 'Thêm công việc' })
+  const ask = page.getByRole('alertdialog', { name: 'Bỏ thay đổi chưa lưu?' })
+
+  // Untouched: Escape closes without asking.
+  await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
+  await form.waitFor()
+  await page.keyboard.press('Escape')
+  await form.waitFor({ state: 'hidden' })
+  assert.equal(await ask.count(), 0)
+
+  // Typed into: Escape, the close button and "Hủy" all ask; keeping edits leaves the text where it was.
+  await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
+  await form.getByRole('textbox', { name: 'Tiêu đề' }).fill('Việc đang nhập dở')
+  await page.keyboard.press('Escape')
+  await ask.waitFor()
+  await ask.getByRole('button', { name: 'Tiếp tục sửa' }).click()
+  await ask.waitFor({ state: 'hidden' })
+  assert.equal(await form.getByRole('textbox', { name: 'Tiêu đề' }).inputValue(), 'Việc đang nhập dở')
+  await form.getByRole('button', { name: 'Hủy' }).click()
+  await ask.waitFor()
+  await ask.getByRole('button', { name: 'Tiếp tục sửa' }).click()
+  await ask.waitFor({ state: 'hidden' })
+  await form
+    .getByRole('button', { name: 'Close' })
+    .or(form.getByRole('button', { name: 'Đóng' }))
+    .first()
+    .click()
+  await ask.waitFor()
+  await ask.getByRole('button', { name: 'Bỏ thay đổi' }).click()
+  await form.waitFor({ state: 'hidden' })
+
+  // Editing an existing task: putting the old value back counts as untouched.
+  await page.locator('[data-task="VB-1"] .task-title').click()
+  await page.getByRole('button', { name: 'Chỉnh sửa' }).click()
+  const edit = page.getByRole('dialog', { name: 'Chỉnh sửa công việc' })
+  const title = edit.getByRole('textbox', { name: 'Tiêu đề' })
+  const original = await title.inputValue()
+  await title.fill(original + '!')
+  await title.fill(original)
+  await page.keyboard.press('Escape')
+  await edit.waitFor({ state: 'hidden' })
+  assert.equal(await ask.count(), 0)
 })

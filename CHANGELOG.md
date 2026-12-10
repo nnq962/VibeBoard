@@ -2,6 +2,15 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.3.0 · 2026-12-10
+
+- Kanban: kéo thẻ để sắp lại thứ tự trong cột hoặc chèn vào giữa hai thẻ của cột khác; một vạch chỉ chỗ thẻ sẽ rơi vào. Thứ tự được lưu (migration 007) và giữ nguyên sau khi tải lại.
+- API: PATCH /tasks/:id nhận `placeBefore`; chỉ đổi chỗ thì không tăng phiên bản, không ghi lịch sử. Task mới và task vừa đổi cột lên đầu cột.
+- Form công việc và form dự án hỏi lại trước khi đóng khi còn nội dung chưa lưu; tải lại trang cũng được trình duyệt cảnh báo.
+- Khối code trong mô tả, kết quả dùng Code Block (shadcn + Animate UI): tên ngôn ngữ, nút sao chép riêng, tô màu cú pháp theo giao diện sáng, tối.
+- Sao chép kết quả cho HTML sạch, dán sang nơi khác không kèm khung giao diện.
+- Form công việc chia nhóm Phân loại (lưới hai cột) và Bàn giao.
+
 ## 1.2.4 · 2026-12-10
 
 - Panel bên phải (chi tiết công việc, form, cài đặt dự án) rộng hơn trên màn hình lớn: 576px, 672px từ 1024px, 768px từ 1280px; điện thoại vẫn toàn màn hình.

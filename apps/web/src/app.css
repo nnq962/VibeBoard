@@ -201,6 +201,20 @@ textarea,
     @apply grid min-w-0 gap-3;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   }
+  /* Short fields side by side, two to a row from the width of a small tablet. */
+  .field-grid {
+    @apply grid min-w-0 grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2;
+  }
+  /* A titled group of fields in a form: a rule above, a small heading, the fields. */
+  .form-section {
+    @apply grid min-w-0 gap-4 border-t pt-4;
+  }
+  .form-section > legend {
+    @apply float-left mb-0 w-full text-xs font-semibold tracking-wide text-muted-foreground uppercase;
+  }
+  .form-section-hint {
+    @apply -mt-2 text-xs text-muted-foreground;
+  }
   .task-detail {
     @apply grid gap-5;
   }
@@ -284,9 +298,11 @@ textarea,
   .rich-text :not(pre) > code {
     @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em] text-foreground;
   }
-  .rich-text pre {
-    @apply my-2 overflow-x-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-5 text-foreground;
-    white-space: pre;
+  .rich-text .rich-code {
+    @apply my-2 bg-muted/40;
+  }
+  .rich-text .rich-code pre {
+    @apply text-xs leading-5;
   }
   .rich-table {
     @apply my-2 overflow-x-auto rounded-lg border text-xs;
@@ -435,4 +451,9 @@ textarea,
   .docs-table td:first-child code {
     @apply whitespace-nowrap;
   }
+}
+
+/* Used by components/ui/code-block.tsx. */
+@utility scrollbar-thin {
+  scrollbar-width: thin;
 }

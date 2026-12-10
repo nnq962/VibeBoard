@@ -21,12 +21,14 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AddIcon, DragIcon } from '@/icons'
 import { isOverdue, timeAgo } from '@/lib/time'
+import { useLaneDrop, type LaneDrop } from './use-lane-drop'
 
 interface BoardProps {
   tasks: Task[]
   onOpen: (task: Task, trigger: HTMLElement | null) => void
   onAdd: (status: Status) => void
-  onMove: (task: Task, status: Status) => void
+  /** Move `task` to `status`, right before the task `before` in that lane, or last with null. */
+  onMove: (task: Task, status: Status, before: string | null) => void
   moves: ReadonlyMap<string, unknown>
   /** Tasks the owner sent back from review, with the reason. */
   returns: Handoff[]
@@ -202,7 +204,7 @@ function TaskCard({
           className="cursor-grab touch-none text-muted-foreground active:cursor-grabbing pointer-fine:opacity-0 pointer-fine:group-hover/task:opacity-100 pointer-fine:group-focus-within/task:opacity-100"
           aria-disabled={pending || undefined}
           aria-label={'Di chuyển ' + task.id}
-          title="Kéo để chuyển trạng thái"
+          title="Kéo để sắp xếp hoặc chuyển trạng thái"
           onClick={(e) => e.stopPropagation()}
         >
           <DragIcon />
@@ -221,11 +223,14 @@ function Lane({
   flashing,
   connected,
   labels,
+  drop,
   onAdd,
   onOpen,
 }: Pick<BoardProps, 'tasks' | 'moves' | 'onAdd' | 'onOpen'> & {
   status: Status
   dragging: boolean
+  /** Where in this lane the dragged card would land, or null when it is over another lane. */
+  drop: LaneDrop | null
   returns: ReadonlyMap<string, Handoff>
   flashing: ReadonlySet<string>
   connected: ReadonlySet<string>
@@ -264,7 +269,16 @@ function Lane({
           </Button>
         )}
       </div>
-      <div className="grid gap-2.5">
+      <div data-lane-cards className="relative grid gap-2.5">
+        {drop && (
+          // Where the card will land, between two cards or after the last.
+          <div
+            aria-hidden
+            data-drop-line
+            className="pointer-events-none absolute inset-x-1 z-10 h-0.5 -translate-y-1/2 rounded-full bg-primary shadow-[0_0_0_3px] shadow-primary/15"
+            style={{ top: drop.y }}
+          />
+        )}
         {tasks.map((task) => (
           // Board animates this slot when the card lands in a new lane or position (see useCardGlide).
           <div key={task.id} data-card-slot={task.id}>
@@ -295,8 +309,11 @@ function Lane({
   )
 }
 
-export function Board({ tasks, moves, returns, connected, labels, onOpen, onAdd, onMove }: BoardProps) {
+export function Board({ tasks: unordered, moves, returns, connected, labels, onOpen, onAdd, onMove }: BoardProps) {
+  // Each lane shows its cards by rank, lowest first.
+  const tasks = unordered.toSorted((a, b) => a.rank - b.rank)
   const [dragging, setDragging] = useState(false)
+  const laneDrop = useLaneDrop()
   const flashing = useAgentChanges(tasks)
   const move = useTempoTransition(spring.reflow)
   const returnedTasks = new Map(returns.map((note) => [note.taskId, note]))
@@ -394,20 +411,34 @@ export function Board({ tasks, moves, returns, connected, labels, onOpen, onAdd,
         setDragging(true)
         trackDrawn(String(operation.source?.id ?? ''))
       }}
+      onDragMove={({ operation, to }) => {
+        const lane = statuses.find((status) => status === operation.target?.id)
+        laneDrop.track(board.current, lane, String(operation.source?.id ?? ''), (to ?? operation.position.current).y)
+      }}
+      onDragOver={({ operation }) => {
+        const lane = statuses.find((status) => status === operation.target?.id)
+        laneDrop.track(board.current, lane, String(operation.source?.id ?? ''), operation.position.current.y)
+      }}
       onDragEnd={({ canceled, operation }) => {
         stopTracking()
         setDragging(false)
+        const place = laneDrop.take()
         suppressClick.current = performance.now() + 180
         const task = tasks.find((item) => item.id === operation.source?.id)
         const target = statuses.find((status) => status === operation.target?.id)
         keyboardTask.current = task && operation.activatorEvent instanceof KeyboardEvent ? task.id : null
-        if (!canceled && task && target && target !== task.status) {
+        const before = place && place.lane === target ? place.before : null
+        // Dropped where it already is: right before the card that follows it now, or last when nothing follows.
+        const lane = task ? tasks.filter((item) => item.status === task.status) : []
+        const next = task ? (lane[lane.findIndex((item) => item.id === task.id) + 1]?.id ?? null) : null
+        const stays = task && target === task.status && before === next
+        if (!canceled && task && target && !stays) {
           // Start the settle from where the card is drawn: live if dnd-kit still holds it at the drop point, otherwise
           // the last painted frame. On a busy main thread dnd-kit may already have put it back in its old slot, and
           // reading it there would slide the card in from the lane it left.
           const rect = draggedCard(task.id)?.getBoundingClientRect() ?? drawn.current
           if (rect) landing.current = { id: task.id, lane: target, rect }
-          onMove(task, target)
+          onMove(task, target, before)
         }
       }}
     >
@@ -420,6 +451,7 @@ export function Board({ tasks, moves, returns, connected, labels, onOpen, onAdd,
             tasks={tasks.filter((task) => task.status === status)}
             moves={moves}
             dragging={dragging}
+            drop={laneDrop.drop?.lane === status ? laneDrop.drop : null}
             returns={returnedTasks}
             connected={connected}
             labels={labels}

@@ -88,15 +88,17 @@ export function App() {
     if (task) openTask(task, trigger)
     else toast.add({ type: 'error', title: 'Công việc ' + id + ' đã bị xóa.' })
   }
-  async function move(task: Task, status: Status) {
+  async function move(task: Task, status: Status, before: string | null) {
+    const changesLane = status !== task.status
     try {
-      await moveTask(task, status)
-      toast.add({ type: 'success', title: task.id + ' đã chuyển sang ' + statusNames[status] + '.' })
+      await moveTask(task, status, before)
+      // A new place in the same lane shows for itself; a new lane is worth saying.
+      if (changesLane) toast.add({ type: 'success', title: task.id + ' đã chuyển sang ' + statusNames[status] + '.' })
     } catch (error) {
       toast.add({
         type: 'error',
         priority: 'high',
-        title: 'Chưa chuyển được ' + task.id,
+        title: (changesLane ? 'Chưa chuyển được ' : 'Chưa sắp xếp được ') + task.id,
         description: messageOf(error),
       })
       void refresh()

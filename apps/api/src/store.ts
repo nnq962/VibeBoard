@@ -252,6 +252,39 @@ export function openStore(filename: string, seedDemo = true) {
       .get(taskId, actor, kind, body, JSON.stringify(changes), createdAt)
     return asEvent(row!)
   }
+  /** A rank above every task now in `status`: new and newly moved tasks show at the top of their lane. */
+  function topRank(status: string) {
+    const row = db.prepare('SELECT min(rank) AS low FROM tasks WHERE status = ?').get(status)
+    return row?.low === null || row?.low === undefined ? 0 : Number(row.low) - 1
+  }
+  /** Ranks 0, 1, 2… for a lane, in its current order, when two neighbours got too close to fit another between. */
+  function respace(status: string) {
+    const ids = db.prepare('SELECT id FROM tasks WHERE status = ? ORDER BY rank, rowid DESC').all(status)
+    const update = db.prepare('UPDATE tasks SET rank = ? WHERE id = ?')
+    ids.forEach((row, index) => update.run(index, row.id as string))
+  }
+  /** The rank that puts task `moving` right before `before` in the `status` lane, or last with null. */
+  function rankBefore(status: string, before: string | null, moving: string): number {
+    if (before === null) {
+      const row = db.prepare('SELECT max(rank) AS high FROM tasks WHERE status = ? AND id != ?').get(status, moving)
+      return row?.high === null || row?.high === undefined ? 0 : Number(row.high) + 1
+    }
+    if (before === moving) throw new StoreError(400, 'placeBefore không thể là chính công việc đang di chuyển.')
+    const next = db.prepare('SELECT status, rank FROM tasks WHERE id = ?').get(before)
+    if (!next) throw new StoreError(400, `placeBefore: không tìm thấy công việc ${before}.`)
+    if (next.status !== status)
+      throw new StoreError(400, `placeBefore: ${before} ở cột khác, cần một công việc trong cột ${status}.`)
+    const target = Number(next.rank)
+    const prev = db
+      .prepare('SELECT max(rank) AS low FROM tasks WHERE status = ? AND rank < ? AND id != ?')
+      .get(status, target, moving)
+    const low = prev?.low === null || prev?.low === undefined ? null : Number(prev.low)
+    if (low === null) return target - 1
+    if (target - low > 1e-9) return (low + target) / 2
+    respace(status)
+    return rankBefore(status, before, moving)
+  }
+
   /** `imported` keeps a task's times and history from an export instead of starting them now. */
   function insertTask(projectId: string, t: TaskInput, actor: string, imported?: ImportedTask) {
     const counter = db
@@ -264,7 +297,7 @@ export function openStore(filename: string, seedDemo = true) {
     const updatedAt = imported ? new Date(imported.updatedAt).toISOString() : now
     db.prepare(
       `INSERT INTO tasks (id, projectId, title, description, result, verify, status, priority, assignee, milestoneId,
-      dueDate, createdAt, updatedAt, updatedBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      dueDate, createdAt, updatedAt, updatedBy, rank) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       projectId,
@@ -280,6 +313,7 @@ export function openStore(filename: string, seedDemo = true) {
       createdAt,
       updatedAt,
       imported?.updatedBy || actor,
+      topRank(t.status),
     )
     setLabels(id, labelIds(projectId, t.labels))
     if (!imported?.events.length) insertEvent(id, actor, 'created', '', [], createdAt)
@@ -457,7 +491,7 @@ export function openStore(filename: string, seedDemo = true) {
           .prepare(taskSelect + ' WHERE t.projectId = ? ORDER BY t.rowid')
           .all(id)
           .map(asTask)
-          .map(({ projectId: _project, version: _version, ...t }) => ({
+          .map(({ projectId: _project, version: _version, rank: _rank, ...t }) => ({
             ...t,
             events: history
               .all(t.id)
@@ -575,12 +609,23 @@ export function openStore(filename: string, seedDemo = true) {
         return project(id)
       })
     },
-    editTask(id: string, { expectedVersion, comment = '', ...changes }: TaskPatch, actor: string) {
+    editTask(id: string, { expectedVersion, comment = '', placeBefore, ...changes }: TaskPatch, actor: string) {
       return transaction(() => {
         const current = task(id)
         if (expectedVersion !== undefined && current.version !== expectedVersion) {
           throw new StoreError(409, 'Công việc đã được cập nhật. Hãy đọc lại phiên bản mới trước khi lưu.')
         }
+        // A task asked into a place goes there; one changing lane without a place goes to the top of the new lane.
+        const lane = changes.status ?? current.status
+        const rank =
+          placeBefore !== undefined
+            ? rankBefore(lane, placeBefore, id)
+            : lane !== current.status
+              ? topRank(lane)
+              : undefined
+        if (rank !== undefined) db.prepare('UPDATE tasks SET rank = ? WHERE id = ?').run(rank, id)
+        // Moving a task within the board changes nothing about the task itself.
+        if (!Object.keys(changes).length && !comment) return task(id)
         const nextMilestone =
           changes.milestone === undefined ? undefined : milestoneId(current.projectId, changes.milestone)
         const nextLabels = changes.labels === undefined ? undefined : labelIds(current.projectId, changes.labels)

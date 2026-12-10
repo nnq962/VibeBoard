@@ -37,6 +37,10 @@ Thanh điều hướng dùng [Sidebar Base UI](https://animate-ui.com/docs/primi
 
 Dùng `toast` từ `src/components/ui/toast.tsx` để báo kết quả thao tác, `AlertDialog` (qua `EditorActions`) để xác nhận xóa và `CopyButton` của Animate UI để sao chép. Trong biểu mẫu, dùng các trường trong `components/app/form-fields.tsx` cùng `useFormFeedback` để hiện `FieldError` ngay dưới ô cần sửa, và `ActionError` cho lỗi của cả thao tác. Panel và hộp thoại dựng trên `OverlayLayout`.
 
+Mô tả, kết quả và cách kiểm tra hiển thị qua `RichText` (`components/app/RichText.tsx`): Markdown GFM, khối code dùng `CodeBlock` của shadcn đã qua Animate UI (`components/ui/code-block.tsx`), tô màu bằng `shiki` tải khi cần (`lib/highlighter.tsx`). `CopyRichText` sao chép cả HTML sạch lẫn Markdown gốc. Form có dữ liệu chưa lưu dùng `useDiscardGuard` (`components/app/DiscardGuard.tsx`) để hỏi lại trước khi đóng.
+
+Trên Kanban, mỗi cột xếp task theo `rank`. `features/tasks/use-lane-drop.ts` tính chỗ thả từ vị trí con trỏ so với các thẻ trong cột và vẽ vạch chèn; `Board` gửi `placeBefore` khi thả.
+
 Gọi API qua `api()` trong `lib/api.ts`; hàm này gửi `X-Actor: me` để lịch sử task ghi đúng người thao tác. Dữ liệu cần làm mới định kỳ dùng `usePolling`.
 
 Khi cần thêm component, chạy hai lệnh sau từ thư mục web với tên component tương ứng.

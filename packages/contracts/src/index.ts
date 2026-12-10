@@ -196,6 +196,11 @@ export const updateTask = taskFields
   .extend({
     expectedVersion: z.number().int().positive().optional(),
     comment: commentBody.optional(),
+    /**
+     * Where the task goes in its Kanban lane (the new one when status changes): right before this task, or at the
+     * end with null. Only moving a task in its lane is no change to the task: no new version, nothing in its history.
+     */
+    placeBefore: z.string().trim().min(1).nullable().optional(),
   })
   .refine(
     (p) => Object.entries(p).some(([k, v]) => k !== 'expectedVersion' && (k !== 'comment' || v)),
@@ -328,6 +333,8 @@ export interface Task extends TaskInput {
   updatedAt: string
   /** Actor of the latest change, from the X-Actor header. Empty for tasks saved before history existed. */
   updatedBy: string
+  /** Place in its Kanban lane, lower first; shared by all projects. */
+  rank: number
 }
 
 export type EventKind = (typeof eventKinds)[number]

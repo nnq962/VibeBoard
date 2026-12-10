@@ -11,6 +11,7 @@ import {
   type ProjectInput,
 } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
+import { useDiscardGuard } from '@/components/app/DiscardGuard'
 import { EditorActions } from '@/components/app/EditorActions'
 import { Choice, Input, Textarea } from '@/components/app/form-fields'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
@@ -58,6 +59,8 @@ export function ProjectForm({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const { id, name, description, repoPath, color } = values
   const draft = { id, name, description, repoPath, color }
+  // Milestones and labels save on their own; only the fields above can be left unsaved.
+  const [opened] = useState(() => JSON.stringify(draft))
   const input = createProject.safeParse(draft)
   const messages = fieldMessages(input.error?.issues ?? [])
   if (!project && !messages.id && projects.some((p) => p.id === id.trim().toUpperCase())) {
@@ -102,8 +105,9 @@ export function ProjectForm({
       setBusy(false)
     }
   }
+  const guard = useDiscardGuard(JSON.stringify(draft) !== opened, onClose)
   const close = () => {
-    if (!busy) onClose()
+    if (!busy) guard.requestClose()
   }
   return (
     <OverlayLayout
@@ -136,6 +140,7 @@ export function ProjectForm({
         />
       }
     >
+      {guard.dialog}
       {!confirmDelete && error && <ActionError title="Chưa lưu được thay đổi" message={error} />}
       <form
         id={formId}
