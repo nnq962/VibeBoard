@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Workspace } from '@vibeboard/contracts'
+import type { Status, Task, Workspace } from '@vibeboard/contracts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -34,6 +34,7 @@ export function messageOf(error: unknown) {
 
 export function useWorkspace() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
+  const [moves, setMoves] = useState<ReadonlyMap<string, { status: Status; version: number }>>(new Map())
   const [connectionError, setConnectionError] = useState('')
   const latest = useRef(0)
   const refresh = useCallback(async () => {
@@ -65,5 +66,22 @@ export function useWorkspace() {
     }
   }, [refresh])
 
-  return { workspace, refresh, connectionError }
+  async function moveTask(task: Task, status: Status) {
+    setMoves(current => new Map(current).set(task.id, { status, version: task.version }))
+    try {
+      const saved = await api<Task>('/tasks/' + task.id, 'PATCH', { status, expectedVersion: task.version })
+      // A workspace read started before this write may still return the old version.
+      latest.current++
+      setWorkspace(current => current && ({ ...current, tasks: current.tasks.map(item =>
+        item.id === saved.id && item.version <= saved.version ? saved : item) }))
+    } finally {
+      setMoves(current => { const next = new Map(current); next.delete(task.id); return next })
+    }
+  }
+
+  const visible = workspace && moves.size ? { ...workspace, tasks: workspace.tasks.map(task => {
+    const move = moves.get(task.id)
+    return move?.version === task.version ? { ...task, status: move.status } : task
+  }) } : workspace
+  return { workspace: visible, refresh, connectionError, moveTask, moves }
 }

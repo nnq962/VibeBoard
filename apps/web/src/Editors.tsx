@@ -1,7 +1,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Button, Choice, Input, Textarea } from './ui/controls'
+import { Choice, Input, Textarea } from './ui/controls'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
 import { fieldMessages, useFormFeedback } from './ui/use-form-feedback'
-import { CheckIcon, TrashIcon } from './icons'
+import { CheckIcon, ErrorIcon, TrashIcon } from './icons'
 import {
   createProject,
   createTask,
@@ -37,87 +43,51 @@ interface DeleteAction {
   onConfirm: () => void
 }
 
-function EditorActions({
-  formId,
-  saveLabel,
-  onClose,
-  busy,
-  error,
-  disabled,
-  deletion,
-  confirming,
-  setConfirming,
-}: {
+function ActionError({ title, message, className = 'mb-4' }: { title: string; message: string; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => { ref.current?.focus() }, [message])
+  return <Alert ref={ref} tabIndex={-1} variant="destructive" className={className}>
+    <ErrorIcon /><AlertTitle>{title}</AlertTitle><AlertDescription>{message}</AlertDescription>
+  </Alert>
+}
+
+function EditorActions({ formId, saveLabel, onClose, busy, disabled, deletion, error, confirming, setConfirming }: {
   formId: string
   saveLabel: string
   onClose: () => void
   busy: boolean
-  error: string
   disabled?: boolean
   deletion?: DeleteAction
+  error: string
   confirming: boolean
   setConfirming: (value: boolean) => void
 }) {
-  const deleteButton = useRef<HTMLButtonElement>(null)
-  const keepButton = useRef<HTMLButtonElement>(null)
-  const wasConfirming = useRef(false)
-  useEffect(() => {
-    if (confirming) keepButton.current?.focus()
-    else if (wasConfirming.current) deleteButton.current?.focus()
-    wasConfirming.current = confirming
-  }, [confirming])
-
-  return (
-    <div className="action-stack">
-      {error && (
-        <p role="alert" className="error-message">
-          {error}
-        </p>
-      )}
-      {confirming && deletion ? (
-        <>
-          <p role="alert" className="confirm-message">
-            {deletion.question}
-          </p>
-          <div className="action-row">
-            <Button
-              ref={keepButton}
-              variant="secondary"
-              disabled={busy}
-              onClick={() => setConfirming(false)}
-            >
-              Giữ lại
-            </Button>
-            <Button variant="danger" disabled={busy} onClick={deletion.onConfirm}>
-              Xác nhận xóa
-            </Button>
-          </div>
-        </>
-      ) : (
-        <div className="action-row">
-          {deletion && (
-            <Button
-              className="push-start"
-              variant="ghost"
-              ref={deleteButton}
-              aria-label={deletion.label}
-              title={deletion.label}
-              iconOnly
-              leadingIcon={TrashIcon}
-              disabled={busy}
-              onClick={() => setConfirming(true)}
-            />
-          )}
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
-            Hủy
-          </Button>
-          <Button type="submit" form={formId} disabled={busy || disabled}>
-            {busy ? 'Đang lưu…' : saveLabel}
-          </Button>
-        </div>
-      )}
-    </div>
-  )
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  return <div className="action-row">
+    {deletion && <AlertDialog open={confirming} onOpenChange={(open, details) => {
+      if (busy) details.cancel()
+      else setConfirming(open)
+    }}>
+      <AlertDialogTrigger render={<Button variant="ghost" size="icon" className="mr-auto" />}
+        aria-label={deletion.label} title={deletion.label} disabled={busy}><TrashIcon /></AlertDialogTrigger>
+      <AlertDialogContent initialFocus={cancelRef} inert={!confirming} aria-hidden={!confirming || undefined}
+        className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] flex-col overflow-y-auto overscroll-contain">
+        <AlertDialogHeader className="shrink-0">
+          <AlertDialogTitle>{deletion.label}</AlertDialogTitle>
+          <AlertDialogDescription className="wrap-anywhere">{deletion.question}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {error && <ActionError title="Chưa xóa được" message={error} className="min-h-0 overflow-y-auto overscroll-contain" />}
+        <AlertDialogFooter className="shrink-0">
+          <AlertDialogCancel ref={cancelRef} disabled={busy}>Giữ lại</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" disabled={busy} onClick={deletion.onConfirm}>
+            {busy ? 'Đang xóa…' : 'Xác nhận xóa'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>}
+    <Button variant="outline" disabled={busy} onClick={onClose}>Hủy</Button>
+    <Button type="submit" form={formId} disabled={busy || disabled}>{busy ? 'Đang lưu…' : saveLabel}</Button>
+  </div>
 }
 
 function taskValues(status: Status, task?: Task): TaskInput {
@@ -193,9 +163,11 @@ export function TaskEditor({
   }
   async function remove() {
     if (!task || busy) return
+    setError('')
     setBusy(true)
     try {
       await api('/tasks/' + task.id, 'DELETE')
+      setConfirmDelete(false)
       await onSaved('Đã xóa công việc ' + task.id + '.')
     } catch (err) {
       setError(messageOf(err))
@@ -226,18 +198,14 @@ export function TaskEditor({
       setBusy(false)
     }
   }
-  const conflict = unavailable ? (
-    <p role="status" className="form-conflict">
-      Công việc này đã được xóa.
-    </p>
-  ) : changedOutside ? (
-    <div role="status" className="form-conflict">
-      <p>Công việc vừa được cập nhật. Nạp lại để xem phiên bản mới nhất.</p>
-      <Button size="small" variant="secondary" onClick={reloadTask}>
-        Nạp bản mới nhất
-      </Button>
-    </div>
-  ) : null
+  const conflict = (unavailable || changedOutside) && <Alert role="status">
+    <ErrorIcon />
+    <AlertTitle>{unavailable ? 'Công việc này đã được xóa.' : 'Công việc vừa được cập nhật.'}</AlertTitle>
+    {changedOutside && !unavailable && <AlertDescription className="grid justify-items-start gap-2">
+      <p>Nạp lại để xem phiên bản mới nhất.</p>
+      <Button size="sm" variant="outline" onClick={reloadTask}>Nạp bản mới nhất</Button>
+    </AlertDescription>}
+  </Alert>
   if (!editing && baseline)
     return (
       <OverlayLayout
@@ -248,33 +216,26 @@ export function TaskEditor({
         busy={busy}
         onClose={close}
         footer={
-          <div className="action-stack">
-            {error && (
-              <p role="alert" className="error-message">
-                {error}
-              </p>
-            )}
-            <div className="action-row">
+          <div className="action-row">
+            <Button
+              variant={baseline.status === 'review' ? 'outline' : 'default'}
+              disabled={busy || unavailable || changedOutside}
+              onClick={() => { setError(''); setEditing(true) }}
+            >
+              Chỉnh sửa
+            </Button>
+            {baseline.status === 'review' && (
               <Button
-                variant={baseline.status === 'review' ? 'secondary' : 'primary'}
                 disabled={busy || unavailable || changedOutside}
-                onClick={() => setEditing(true)}
+                onClick={() => void approve()}
               >
-                Chỉnh sửa
+                <CheckIcon />Duyệt hoàn tất
               </Button>
-              {baseline.status === 'review' && (
-                <Button
-                  leadingIcon={CheckIcon}
-                  disabled={busy || unavailable || changedOutside}
-                  onClick={() => void approve()}
-                >
-                  Duyệt hoàn tất
-                </Button>
-              )}
-            </div>
+            )}
           </div>
         }
       >
+        {error && <ActionError title="Chưa duyệt được công việc" message={error} />}
         <div className="task-detail">
           {conflict}
           <dl className="task-properties">
@@ -324,7 +285,7 @@ export function TaskEditor({
           error={error}
           disabled={changedOutside || unavailable}
           confirming={confirmDelete}
-          setConfirming={setConfirmDelete}
+          setConfirming={next => { setError(''); setConfirmDelete(next) }}
           deletion={
             task
               ? {
@@ -337,6 +298,7 @@ export function TaskEditor({
         />
       }
     >
+      {!confirmDelete && error && <ActionError title="Chưa lưu được thay đổi" message={error} />}
       <form id={formId} ref={feedback.formRef} noValidate onSubmit={save} inert={confirmDelete || busy} aria-busy={busy} className="editor-fields">
         {conflict}
         {!task && (
@@ -471,9 +433,11 @@ export function ProjectEditor({
   }
   async function remove() {
     if (!project || busy) return
+    setError('')
     setBusy(true)
     try {
       await api('/projects/' + project.id, 'DELETE')
+      setConfirmDelete(false)
       await onSaved()
     } catch (err) {
       setError(messageOf(err))
@@ -497,7 +461,7 @@ export function ProjectEditor({
           error={error}
           onClose={close}
           confirming={confirmDelete}
-          setConfirming={setConfirmDelete}
+          setConfirming={next => { setError(''); setConfirmDelete(next) }}
           deletion={
             project
               ? {
@@ -510,6 +474,7 @@ export function ProjectEditor({
         />
       }
     >
+      {!confirmDelete && error && <ActionError title="Chưa lưu được thay đổi" message={error} />}
       <form id={formId} ref={feedback.formRef} noValidate onSubmit={save} inert={confirmDelete || busy} aria-busy={busy} className="editor-fields">
         <Input
           {...feedback.field('name')}

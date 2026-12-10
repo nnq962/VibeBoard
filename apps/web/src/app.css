@@ -166,13 +166,9 @@ html, body, textarea, .overflow-y-auto {
     }
   }
   .empty-work { @apply mt-4 min-h-64 rounded-xl border border-dashed; }
-  .action-stack { @apply grid w-full gap-2; }
   .action-row { @apply flex w-full flex-wrap items-center justify-end gap-2; }
-  .push-start { @apply mr-auto; }
-  .error-message, .confirm-message { @apply text-sm leading-relaxed text-destructive; }
-  .editor-fields { @apply grid gap-4; }
-  .field-pair { @apply grid grid-cols-2 gap-3; }
-  .form-conflict { @apply grid justify-items-start gap-2 rounded-lg border bg-muted/40 p-3 text-sm; }
+  .editor-fields { @apply grid min-w-0 gap-4; }
+  .field-pair { @apply grid min-w-0 gap-3; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
   .task-detail { @apply grid gap-5; }
   .task-properties { @apply grid gap-3 border-y py-4 text-sm; }
   .task-properties > div { @apply grid grid-cols-[7rem_1fr] items-center gap-3; }

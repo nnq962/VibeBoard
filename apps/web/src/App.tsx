@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Assignee, Priority, Project, Status, Task } from '@vibeboard/contracts'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -9,6 +9,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { toast } from '@/components/ui/toast'
 import { Board } from './Board'
 import { TaskList, type TaskSort } from './TaskList'
 import { ProjectEditor, TaskEditor } from './Editors'
@@ -16,8 +17,8 @@ import { AgentGuide, Navigation, ProjectHeader, WorkspaceBar } from './Navigatio
 import { OverlayHost } from './OverlayLayout'
 import { OwnerMark, PriorityMark, assigneeNames, priorityNames, statusNames } from './presentation'
 import { Choice } from './ui/controls'
-import { api, messageOf, useWorkspace } from './workspace'
-import { AddIcon, BoardIcon, CheckIcon, CloseIcon, FilterIcon, FolderIcon, ListIcon, ReviewIcon, SearchIcon } from './icons'
+import { messageOf, useWorkspace } from './workspace'
+import { AddIcon, BoardIcon, CloseIcon, ErrorIcon, FilterIcon, FolderIcon, ListIcon, ReviewIcon, SearchIcon } from './icons'
 
 type Panel = { kind: 'task'; task?: Task; status: Status } | { kind: 'project'; project?: Project } | { kind: 'guide' }
 interface PanelSession { panel: Panel; open: boolean; serial: number; returnTo: HTMLElement | null }
@@ -52,14 +53,13 @@ function FilterMenu({ filters, onChange }: { filters: Filters; onChange: (next: 
 }
 
 export function App() {
-  const { workspace, refresh, connectionError } = useWorkspace()
+  const { workspace, refresh, connectionError, moveTask, moves } = useWorkspace()
   const [locationScope, setLocationScope] = useState(() => location.hash.slice(1))
   const [view, setView] = useState('board')
   const [sort, setSort] = useState<TaskSort>(null)
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState<Filters>(emptyFilters)
   const [session, setSession] = useState<PanelSession | null>(null)
-  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const projects = workspace?.projects ?? []
   const allTasks = workspace?.tasks ?? []
@@ -102,11 +102,6 @@ export function App() {
     document.title = pageTitle === 'VibeBoard' ? pageTitle : pageTitle + ' · VibeBoard'
   }, [pageTitle])
   useEffect(() => {
-    if (!notice) return
-    const timer = window.setTimeout(() => setNotice(null), 4200)
-    return () => window.clearTimeout(timer)
-  }, [notice])
-  useEffect(() => {
     function focusSearch(event: KeyboardEvent) {
       if (event.key !== '/' || event.altKey || event.metaKey || event.ctrlKey || session?.open) return
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, [contenteditable="true"], [role="dialog"], [role="listbox"], [role="menu"]')) return
@@ -118,10 +113,12 @@ export function App() {
 
   async function move(task: Task, status: Status) {
     try {
-      await api('/tasks/' + task.id, 'PATCH', { status, expectedVersion: task.version })
-      setNotice({ text: task.id + ' đã chuyển sang ' + statusNames[status] + '.' })
-    } catch (error) { setNotice({ text: messageOf(error), error: true }) }
-    await refresh()
+      await moveTask(task, status)
+      toast.add({ type: 'success', title: task.id + ' đã chuyển sang ' + statusNames[status] + '.' })
+    } catch (error) {
+      toast.add({ type: 'error', priority: 'high', title: 'Chưa chuyển được ' + task.id, description: messageOf(error) })
+      void refresh()
+    }
   }
 
   const controls = (
@@ -167,10 +164,14 @@ export function App() {
       <SidebarInset className="min-w-0">
         <WorkspaceBar project={project} />
         <div id="workspace-content" tabIndex={-1} className="workspace-content w-full min-w-0 p-4 pt-6 outline-none sm:p-6 sm:pt-8 xl:p-8 xl:pt-9">
-          {connectionError && <Alert variant="destructive" className="mb-4"><AlertDescription>
-            {connectionError}<Button size="sm" variant="outline" onClick={() => void refresh()}>Thử lại</Button>
-          </AlertDescription></Alert>}
-          {!workspace ? <p role="status" className="text-sm text-muted-foreground">{connectionError ? 'Chưa tải được dữ liệu.' : 'Đang tải công việc…'}</p> : <>
+          {connectionError && <Alert variant="destructive" className="mb-4">
+            <ErrorIcon /><AlertTitle>{workspace ? 'Chưa cập nhật được bảng công việc' : 'Chưa tải được bảng công việc'}</AlertTitle>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <p>{connectionError}</p>
+              <Button size="sm" variant="outline" onClick={() => void refresh()}>Thử lại</Button>
+            </AlertDescription>
+          </Alert>}
+          {!workspace ? !connectionError && <p role="status" className="text-sm text-muted-foreground">Đang tải công việc…</p> : <>
             <ProjectHeader title={pageTitle} project={project} review={review} done={inScope.filter(task => task.status === 'done').length}
               total={inScope.length} filteredCount={filtering ? tasks.length : undefined} canAdd={projects.length > 0}
               onSettings={() => show({ kind: 'project', project })} onAdd={() => addTask(review ? 'review' : 'todo')} />
@@ -185,7 +186,7 @@ export function App() {
                 </TabsList>
                 {inScope.length > 0 && controls}
               </div>
-              <TabsContent value="board" className="min-w-0">{inScope.length > 0 && empty ? empty : <Board tasks={tasks} onOpen={openTask} onMove={move} onAdd={addTask} />}</TabsContent>
+              <TabsContent value="board" className="min-w-0">{inScope.length > 0 && empty ? empty : <Board tasks={tasks} moves={moves} onOpen={openTask} onMove={move} onAdd={addTask} />}</TabsContent>
               <TabsContent value="list" className="min-w-0">{empty ?? <TaskList tasks={tasks} sort={sort} onSort={setSort} onOpen={openTask} />}</TabsContent>
             </Tabs>}
           </>}
@@ -194,17 +195,12 @@ export function App() {
       {session && <OverlayHost key={session.serial} open={session.open} returnTo={session.returnTo}>
         {panel?.kind === 'task' && <TaskEditor task={panel.task} latestTask={allTasks.find(task => task.id === panel.task?.id)}
           projects={projects} initialProject={project?.id ?? projects[0]?.id ?? ''} status={panel.status} onClose={closePanel}
-          onSaved={async text => { await refresh(); closePanel(); setNotice({ text }) }} />}
+          onSaved={async text => { await refresh(); closePanel(); toast.add({ type: 'success', title: text }) }} />}
         {panel?.kind === 'project' && <ProjectEditor project={panel.project} projects={projects} onClose={closePanel} onSaved={async id => {
-          await refresh(); navigate(id ?? 'all'); setNotice({ text: id ? 'Đã lưu dự án.' : 'Đã xóa dự án.' })
+          await refresh(); navigate(id ?? 'all'); toast.add({ type: 'success', title: id ? 'Đã lưu dự án.' : 'Đã xóa dự án.' })
         }} />}
         {panel?.kind === 'guide' && <AgentGuide project={project} onClose={closePanel} />}
       </OverlayHost>}
-      <div role="status" aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 z-40 max-w-[calc(100%-2rem)]">
-        {notice && <Alert role="presentation" variant={notice.error ? 'destructive' : 'default'} className="pointer-events-auto flex w-fit items-center gap-2 bg-popover py-2 shadow-sm">
-          {!notice.error && <CheckIcon className="size-4 shrink-0" />}<span className="text-sm">{notice.text}</span>
-          <Button variant="ghost" size="icon-xs" aria-label="Đóng thông báo" onClick={() => setNotice(null)}><CloseIcon /></Button></Alert>}
-      </div>
     </SidebarProvider>
   )
 }

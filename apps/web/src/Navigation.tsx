@@ -1,4 +1,5 @@
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useState, type MouseEvent } from 'react'
+import { CopyButton, CopyButtonIcon } from '@animate-ui/react/primitives/buttons/copy'
 import type { Project } from '@vibeboard/contracts'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -152,28 +153,25 @@ export function ProjectHeader({ title, project, review, done, total, filteredCou
 }
 
 export function AgentGuide({ project, onClose }: { project?: Project; onClose: () => void }) {
-  const [copied, setCopied] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [manualCopy, setManualCopy] = useState(false)
   const base = window.location.origin + '/api'
   const scope = project ? 'Làm việc trong dự án ' + project.id + ' (' + project.name + ').' : 'Liệt kê các dự án tại ' + base + '/projects để chọn dự án.'
   const prompt = 'Đọc hướng dẫn tại ' + base + '/guide. ' + scope + ' Khi nhận việc, chuyển task sang in_progress. Khi làm xong, ghi kết quả và chuyển sang review để tôi duyệt.'
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 2200)
-    return () => clearTimeout(timer)
-  }, [copied])
-  async function copy() {
-    try { await navigator.clipboard.writeText(prompt); setCopied(true); setFailed(false) }
-    catch { setFailed(true) }
-  }
   return (
     <OverlayLayout title="Hướng dẫn Agent" description="Dán yêu cầu này vào Agent đang chạy trên máy của bạn." onClose={onClose}
       footer={<div className="action-row">
         <a href="/api/guide" target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'link' }), 'mr-auto px-0')}>Tài liệu API</a>
-        <Button onClick={copy}>{copied ? <CheckIcon /> : <CopyIcon />}{copied ? 'Đã sao chép' : 'Sao chép yêu cầu'}</Button>
+        <CopyButton asChild content={prompt} onClick={event => { if (!event.currentTarget.hasAttribute('data-copied')) setManualCopy(true) }}
+          onCopiedChange={copied => { if (copied) setManualCopy(false) }}>
+          <Button className="group/copy">
+            <CopyButtonIcon icon={<CopyIcon />} copiedIcon={<CheckIcon />} />
+            <span className="group-data-copied/copy:hidden">Sao chép yêu cầu</span>
+            <span className="hidden group-data-copied/copy:inline">Đã sao chép</span>
+          </Button>
+        </CopyButton>
       </div>}>
       <blockquote className="rounded-lg border bg-muted/40 p-4 text-sm leading-relaxed wrap-anywhere">{prompt}</blockquote>
-      {failed && <p role="status" className="mt-2 text-xs text-muted-foreground">Chọn đoạn văn bản và sao chép bằng bàn phím.</p>}
+      {manualCopy && <p role="status" className="mt-2 text-sm leading-relaxed text-muted-foreground">Bạn cũng có thể chọn đoạn văn bản trên để sao chép thủ công.</p>}
     </OverlayLayout>
   )
 }

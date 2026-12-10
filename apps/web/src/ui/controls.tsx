@@ -1,29 +1,9 @@
-import { useId, type ComponentProps, type ComponentType, type FocusEventHandler, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
-import { Button as BaseButton } from '@/components/ui/button'
+import { useId, type FocusEventHandler, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { Input as BaseInput } from '@/components/ui/input'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { ErrorIcon } from '../icons'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea as BaseTextarea } from '@/components/ui/textarea'
-
-export type Glyph = ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
-type ButtonProps = Omit<ComponentProps<typeof BaseButton>, 'variant' | 'size'> & {
-  leadingIcon?: Glyph
-  iconOnly?: boolean
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger'
-  size?: 'small' | 'regular'
-}
-
-const variants = { primary: 'default', secondary: 'outline', ghost: 'ghost', danger: 'destructive' } as const
-
-export function Button({ leadingIcon: Icon, iconOnly, variant = 'primary', size = 'regular', children, ...props }: ButtonProps) {
-  const baseSize = iconOnly ? (size === 'small' ? 'icon-sm' : 'icon') : (size === 'small' ? 'sm' : 'default')
-  return (
-    <BaseButton type="button" variant={variants[variant]} size={baseSize} {...props}>
-      {Icon && <Icon aria-hidden />}{children}
-    </BaseButton>
-  )
-}
 
 interface FieldProps {
   label: string
@@ -47,7 +27,7 @@ function LabeledField({ label, error, hint, required, length, limit, children }:
   const showCount = limit !== undefined && length !== undefined && length >= Math.ceil(limit * 0.85)
   return (
     <Field data-invalid={!!error} className="min-w-0 gap-1.5 [&>[aria-invalid=true]:not(:focus-visible)]:ring-0">
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
         <FieldLabel htmlFor={id} className="gap-1">{label}{required && <span aria-hidden className="text-destructive">*</span>}</FieldLabel>
         {showCount && <span className={'shrink-0 text-xs tabular-nums ' + (length > limit ? 'text-destructive' : 'text-muted-foreground')} aria-hidden>
           {quantity.format(length)} / {quantity.format(limit)}
@@ -55,7 +35,7 @@ function LabeledField({ label, error, hint, required, length, limit, children }:
       </div>
       {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': error || hint ? id + '-message' : undefined })}
       {error ? <FieldError id={id + '-message'} className="flex items-start gap-1.5 text-xs leading-5">
-        <ErrorIcon className="mt-0.5 size-4 shrink-0" /><span>{error}</span>
+        <ErrorIcon className="mt-0.5 size-4 shrink-0" /><span className="min-w-0 wrap-anywhere">{error}</span>
       </FieldError> : hint && <FieldDescription id={id + '-message'} className="text-xs leading-relaxed">{hint}</FieldDescription>}
     </Field>
   )
