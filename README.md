@@ -2,23 +2,57 @@
 
 Bảng công việc cá nhân để bạn và Agent làm việc trên nhiều dự án. Bạn thêm yêu cầu, Agent cập nhật tiến độ qua HTTP API, rồi bạn kiểm tra và kéo thẻ từ **Chờ duyệt** sang **Hoàn tất**. Dữ liệu nằm trong SQLite trên máy chạy ứng dụng.
 
-## Chạy trên máy
+## Cài đặt và chạy
 
-Dùng Node.js 24.14 trở lên và pnpm 10.33.2. Chạy các lệnh sau từ thư mục gốc của bản clone.
+### 1. Chuẩn bị
+
+Cần Node.js 24.14 trở lên và pnpm 10.33.2. Corepack đi kèm Node sẽ tự lấy đúng phiên bản pnpm mà dự án khai báo.
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm dev
+node -v
+corepack enable
 ```
 
-Mở [bảng công việc](http://127.0.0.1:5173). Lệnh này chạy cả web lẫn API. Để dùng bản build với một tiến trình duy nhất, chạy hai lệnh sau.
+### 2. Lấy mã nguồn và cài thư viện
+
+```sh
+git clone git@github.com:nnq962/VibeBoard.git
+cd VibeBoard
+pnpm install --frozen-lockfile
+```
+
+### 3. Chạy bảng công việc
+
+Để dùng hằng ngày, build một lần rồi chạy một tiến trình duy nhất phục vụ cả web lẫn API:
 
 ```sh
 pnpm build
 pnpm start
 ```
 
-Mở [VibeBoard bản build](http://127.0.0.1:4317). Dừng chế độ dev trước khi chạy bản build trên cùng cổng.
+Mở [VibeBoard](http://127.0.0.1:4317). Dừng bằng `Ctrl+C`; dữ liệu vẫn giữ nguyên. Sau mỗi lần cập nhật mã nguồn (`git pull`), chạy lại `pnpm install --frozen-lockfile` và `pnpm build`.
+
+Khi sửa mã nguồn, dùng chế độ phát triển: web tự tải lại khi file thay đổi.
+
+```sh
+pnpm dev
+```
+
+Mở [bảng công việc](http://127.0.0.1:5173). Chế độ này cũng chạy API ở cổng 4317, nên không chạy cùng lúc với `pnpm start`.
+
+### 4. Kết nối Agent qua MCP
+
+Bảng phải đang chạy. Mở **Hướng dẫn Agent** ở cuối thanh bên, chọn **Sao chép lệnh** và chạy lệnh đó một lần trong Terminal. Lệnh có dạng sau, với đường dẫn thật của bản clone:
+
+```sh
+claude mcp add --scope user vibeboard -e VIBEBOARD_ACTOR=claude -- node /đường/dẫn/VibeBoard/packages/mcp/src/index.ts
+```
+
+Mở một phiên Claude Code mới trong repo cần làm, rồi gõ `/mcp__vibeboard__work_next` hoặc nói "lấy việc tiếp theo trên VibeBoard". Header của bảng hiện Agent đang kết nối. Cấu hình cho Codex và Cursor nằm trong **Tài liệu API** (thanh bên, hoặc `#docs`). Trong chính repo VibeBoard, `.mcp.json` đã khai báo sẵn server này.
+
+### 5. Sao lưu
+
+Toàn bộ dự án và task nằm trong thư mục `data/` (Git bỏ qua). Để sao lưu, dừng bảng rồi chép cả thư mục `data/` sang nơi khác.
 
 ## Bắt đầu dự án thật
 
