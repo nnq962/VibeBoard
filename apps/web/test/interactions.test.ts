@@ -209,6 +209,13 @@ test('priority header cycles through both ranked directions and restores the ori
   const initial = await rows.allTextContents()
   const levels = () => rows.locator('[data-priority]').evaluateAll((badges) => badges.map((badge) => badge.textContent))
   assert.equal(await rows.locator('[data-priority] svg').count(), 0)
+  const marks = rows.locator('[data-priority] [data-priority-dot]')
+  assert.equal(await marks.count(), await rows.locator('[data-priority]').count())
+  assert(
+    await marks.evaluateAll((elements) =>
+      elements.every((el) => el.getAttribute('data-priority-dot') === el.parentElement?.getAttribute('data-priority')),
+    ),
+  )
   const initialLevels = await levels()
   const highFirst = ['Cao', 'Thường', 'Thấp']
   const expected = (order: string[]) => order.flatMap((level) => initialLevels.filter((value) => value === level))
@@ -869,12 +876,16 @@ test('milestones are managed in project settings and picked in the task form', a
   await page.goto(origin + '/#MILE')
   await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
   const settings = page.getByRole('dialog', { name: 'Cài đặt dự án' })
+  const section = settings.getByRole('region', { name: 'Mốc', exact: true })
+  assert.equal(await section.getByRole('textbox').count(), 0)
   for (const name of ['1.0', '1.1']) {
+    await section.getByRole('button', { name: 'Thêm mốc' }).click()
     await settings.getByRole('textbox', { name: 'Tên mốc mới' }).fill(name)
-    await settings.getByRole('button', { name: 'Thêm mốc' }).click()
+    await section.getByRole('button', { name: 'Lưu mốc' }).click()
     await settings.locator(`[data-milestone="${name}"]`).waitFor()
   }
-  await settings.getByRole('button', { name: 'Chuyển mốc 1.1 lên' }).click()
+  await section.getByRole('button', { name: 'Sửa mốc 1.1' }).click()
+  await section.getByRole('button', { name: 'Chuyển mốc 1.1 lên' }).click()
   await page.waitForFunction(
     () =>
       [...document.querySelectorAll('[data-milestone]')].map((el) => el.getAttribute('data-milestone')).join() ===
@@ -886,10 +897,12 @@ test('milestones are managed in project settings and picked in the task form', a
     ['1.1', '1.0'],
   )
 
-  await settings.getByRole('combobox', { name: 'Mốc đang làm' }).click()
-  await page.getByRole('option', { name: '1.0' }).click()
-  await settings.locator('[data-milestone="1.0"]').getByText('Đang làm').waitFor()
-  await settings.locator('[data-milestone="1.1"]').getByRole('checkbox', { name: 'Đã đóng' }).check()
+  await section.getByRole('checkbox', { name: 'Đã đóng' }).check()
+  await section.getByRole('button', { name: 'Lưu mốc' }).click()
+  await section.getByRole('button', { name: 'Sửa mốc 1.0' }).click()
+  await section.getByRole('button', { name: 'Đặt làm mốc đang làm' }).click()
+  await section.locator('[data-milestone="1.0"]').getByText('Đang làm', { exact: true }).waitFor()
+  await section.getByRole('button', { name: 'Hủy', exact: true }).click()
   await page.waitForFunction(async () => {
     const res = await fetch('/api/projects/MILE/milestones')
     return (await res.json()).some((m: { name: string; closed: boolean }) => m.name === '1.1' && m.closed)
@@ -910,6 +923,35 @@ test('milestones are managed in project settings and picked in the task form', a
   await form.getByRole('button', { name: 'Tạo công việc' }).click()
   await page.locator('[data-task="MILE-1"]').getByText('· 1.0').waitFor()
   assert.equal((await app.inject('/api/tasks/MILE-1')).json().milestone, '1.0')
+
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
+  await section.getByRole('button', { name: 'Sửa mốc 1.0' }).click()
+  const name = section.getByRole('textbox', { name: 'Tên mốc 1.0' })
+  await name.fill('1.1')
+  await page.keyboard.press('Escape')
+  const guard = page.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' })
+  await guard.getByRole('button', { name: 'Tiếp tục sửa' }).click()
+  await page.waitForFunction((el) => document.activeElement === el, await name.elementHandle())
+  assert.equal(await name.inputValue(), '1.1')
+  await section.getByRole('button', { name: 'Lưu mốc' }).click()
+  await section.getByRole('alert').waitFor()
+  assert.equal(await section.getByRole('button', { name: 'Bỏ chọn mốc đang làm' }).isDisabled(), true)
+  await name.fill('Bản chính thức')
+  await section.getByLabel('Ngày của mốc 1.0').fill('2099-12-15')
+  await section.getByRole('button', { name: 'Lưu mốc' }).click()
+  const renamed = section.locator('[data-milestone="Bản chính thức"]')
+  await renamed.getByText('Đang làm', { exact: true }).waitFor()
+  assert.equal(await renamed.locator('time').getAttribute('datetime'), '2099-12-15')
+  assert.equal((await app.inject('/api/tasks/MILE-1')).json().milestone, 'Bản chính thức')
+  await renamed.getByRole('button', { name: 'Sửa mốc Bản chính thức' }).click()
+  await section.getByRole('button', { name: 'Xóa mốc Bản chính thức' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Xác nhận xóa' }).click()
+  await renamed.waitFor({ state: 'detached' })
+  assert.equal((await app.inject('/api/tasks/MILE-1')).json().milestone, null)
+  const workspace = (await app.inject('/api/workspace')).json()
+  assert.equal(workspace.projects.find((project: { id: string }) => project.id === 'MILE').activeMilestone, null)
+  assert.equal(await section.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
 })
 
 test('labels are managed in project settings, picked in the task form, and shown three at a time', async (t) => {
@@ -920,12 +962,43 @@ test('labels are managed in project settings, picked in the task form, and shown
   await page.goto(origin + '/#LAB')
   await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
   const settings = page.getByRole('dialog', { name: 'Cài đặt dự án' })
+  const add = settings.getByRole('button', { name: 'Thêm nhãn', exact: true })
+  const save = settings.getByRole('button', { name: 'Lưu nhãn', exact: true })
+  const saveProject = settings.getByRole('button', { name: 'Lưu thay đổi', exact: true })
+  assert.equal(await settings.getByRole('radiogroup').count(), 0)
   for (const name of ['ui', 'bug', 'docs', 'api']) {
-    await settings.getByRole('textbox', { name: 'Tên nhãn mới' }).fill(name)
-    await settings.getByRole('button', { name: 'Thêm nhãn' }).click()
+    await add.click()
+    const input = settings.getByRole('textbox', { name: 'Tên nhãn mới' })
+    await input.fill(name)
+    assert.equal(await saveProject.isDisabled(), true)
+    if (name === 'ui') {
+      assert.equal(await settings.getByRole('link', { name: 'Xuất JSON' }).isVisible(), true)
+      assert.equal(await settings.getByRole('button', { name: 'Nhập JSON', exact: true }).isDisabled(), true)
+      await page.keyboard.press('Escape')
+      const discard = page.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' })
+      await discard.getByRole('button', { name: 'Tiếp tục sửa' }).click()
+      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Tên nhãn mới')
+      assert.equal(await input.inputValue(), name)
+    }
+    await save.click()
     await settings.locator(`[data-label="${name}"]`).waitFor()
   }
-  await settings.getByRole('radiogroup', { name: 'Màu nhãn bug' }).getByRole('radio', { name: 'Hồng' }).click()
+  assert.equal(await settings.getByRole('radiogroup').count(), 0)
+  assert.equal(await settings.getByRole('button', { name: /^Xóa nhãn/ }).count(), 0)
+  await page.setViewportSize({ width: 320, height: 640 })
+  const editBug = settings.getByRole('button', { name: 'Sửa nhãn bug' })
+  await editBug.focus()
+  await editBug.press('Enter')
+  const palette = settings.getByRole('radiogroup', { name: 'Màu nhãn bug' })
+  const blue = palette.getByRole('radio', { name: 'Xanh dương' })
+  await blue.focus()
+  await page.keyboard.press('ArrowRight')
+  assert.equal(await blue.isChecked(), false)
+  await palette.getByRole('radio', { name: 'Hồng' }).click()
+  assert.equal(await settings.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+  await save.click()
+  await editBug.waitFor()
+  await settings.getByRole('button', { name: 'Sửa nhãn docs' }).click()
   const rename = settings.getByRole('textbox', { name: 'Tên nhãn docs' })
   await rename.fill('tài liệu')
   await rename.press('Enter')
@@ -935,6 +1008,25 @@ test('labels are managed in project settings, picked in the task form, and shown
     saved.map((l: { name: string; color: string }) => `${l.name}:${l.color}`),
     ['api:blue', 'bug:rose', 'tài liệu:blue', 'ui:blue'],
   )
+  // Another session removes an edited label: the editor releases the project guard and other edit buttons.
+  await add.click()
+  await settings.getByRole('textbox', { name: 'Tên nhãn mới' }).fill('Tạm')
+  await save.click()
+  const ephemeral = (await app.inject('/api/projects/LAB/labels'))
+    .json()
+    .find((item: { name: string }) => item.name === 'Tạm')
+  await settings.getByRole('button', { name: 'Sửa nhãn Tạm' }).click()
+  await settings.getByRole('textbox', { name: 'Tên nhãn Tạm' }).fill('Đang sửa')
+  await app.inject({ method: 'DELETE', url: '/api/labels/' + ephemeral.id })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await settings.locator('[data-label="Tạm"]').waitFor({ state: 'detached' })
+  assert.equal(await saveProject.isEnabled(), true)
+  await editBug.click()
+  const edit = settings.getByRole('form', { name: 'Sửa nhãn bug' })
+  await edit.getByRole('button', { name: 'Xóa nhãn bug' }).click()
+  await page.getByRole('alertdialog', { name: 'Xóa nhãn bug' }).getByRole('button', { name: 'Giữ lại' }).click()
+  await edit.getByRole('button', { name: 'Hủy', exact: true }).click()
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
@@ -1014,13 +1106,20 @@ test('filters by milestone, label and due date live in the URL and come back whe
   for (const name of ['ui', 'bug', 'docs']) await send('/api/projects/FLT/labels', { name })
   await send('/api/projects/FLT/tasks', { title: 'Nút lưu', milestone: '1.0', labels: ['ui'], dueDate: '2020-01-01' })
   await send('/api/projects/FLT/tasks', { title: 'Lỗi tải', milestone: '1.1', labels: ['bug'] })
-  await send('/api/projects/FLT/tasks', { title: 'Viết hướng dẫn', labels: ['docs'], dueDate: '2099-01-01' })
+  await send('/api/projects/FLT/tasks', {
+    title: 'Viết hướng dẫn',
+    labels: ['docs'],
+    dueDate: '2099-01-01',
+    status: 'done',
+  })
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   t.after(() => page.close())
   const shown = async () =>
     (await page.locator('[data-task]').evaluateAll((cards) => cards.map((c) => c.getAttribute('data-task')))).toSorted()
   await page.goto(origin + '/#FLT')
   await page.locator('[data-task="FLT-3"]').waitFor()
+  const heading = page.locator('header').filter({ has: page.getByRole('heading', { name: 'Bộ lọc', exact: true }) })
+  await heading.getByText('1/3', { exact: true }).waitFor()
 
   await page.getByRole('button', { name: /Bộ lọc/ }).click()
   const menu = page.getByRole('dialog', { name: 'Bộ lọc công việc' })
@@ -1032,6 +1131,7 @@ test('filters by milestone, label and due date live in the URL and come back whe
   await page.getByRole('option', { name: '1.1', exact: true }).click()
   await page.locator('[data-task="FLT-1"]').waitFor({ state: 'detached' })
   assert.deepEqual(await shown(), ['FLT-2'])
+  await heading.getByText('Hiển thị 1/3', { exact: true }).waitFor()
   await menu.getByRole('button', { name: 'Xong' }).click()
   assert.equal(new URL(page.url()).search, '?m=1.1&l=ui%2Cbug')
   await page.getByRole('button', { name: 'Bộ lọc 2', exact: true }).waitFor()

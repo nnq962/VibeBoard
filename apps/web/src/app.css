@@ -346,6 +346,12 @@ textarea,
   .task-card[data-flash]:not([data-working]) {
     animation: task-flash 2.4s cubic-bezier(0.22, 1, 0.36, 1);
   }
+  .project-collection-list {
+    @apply min-w-0 divide-y rounded-xl border bg-card;
+  }
+  .project-collection-row {
+    @apply flex min-h-11 min-w-0 items-center gap-2 px-2.5 py-1.5 sm:px-3;
+  }
   .activity-section {
     @apply border-t pt-4;
   }

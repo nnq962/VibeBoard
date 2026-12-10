@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import {
   createProject,
   defaultProjectColor,
@@ -19,6 +19,7 @@ import { ProjectSwatch, colorNames } from '@/components/app/presentation'
 import { fieldMessages, useFormFeedback } from '@/hooks/use-form-feedback'
 import { api, ApiError, messageOf } from '@/lib/api'
 import { suggestProjectId } from '@/lib/text'
+import type { CollectionEditorState } from './CollectionSection'
 import { LabelManager } from './LabelManager'
 import { MilestoneManager } from './MilestoneManager'
 import { ProjectTransfer } from './ProjectTransfer'
@@ -50,6 +51,11 @@ export function ProjectForm({
   onChanged: () => Promise<void>
 }) {
   const formId = useId()
+  const collectionFocus = useRef<HTMLElement>(null)
+  const [milestoneState, setMilestoneState] = useState<CollectionEditorState>({ dirty: false, busy: false })
+  const [labelState, setLabelState] = useState<CollectionEditorState>({ dirty: false, busy: false })
+  const collectionDirty = milestoneState.dirty || labelState.dirty
+  const collectionBusy = milestoneState.busy || labelState.busy
   const [values, setValues] = useState<ProjectInput>(
     project ?? { id: '', name: '', description: '', repoPath: '', color: defaultProjectColor },
   )
@@ -59,7 +65,7 @@ export function ProjectForm({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const { id, name, description, repoPath, color } = values
   const draft = { id, name, description, repoPath, color }
-  // Milestones and labels save on their own; only the fields above can be left unsaved.
+  // Project fields and each collection editor save independently.
   const [opened] = useState(() => JSON.stringify(draft))
   const input = createProject.safeParse(draft)
   const messages = fieldMessages(input.error?.issues ?? [])
@@ -73,7 +79,7 @@ export function ProjectForm({
   }
   async function save(e: FormEvent) {
     e.preventDefault()
-    if (busy || guard.deciding || confirmDelete) return
+    if (busy || collectionDirty || collectionBusy || guard.deciding || confirmDelete) return
     setError('')
     if (!feedback.validate() || !input.success) return
     setBusy(true)
@@ -105,9 +111,15 @@ export function ProjectForm({
       setBusy(false)
     }
   }
-  const guard = useDiscardGuard(JSON.stringify(draft) !== opened, onClose, feedback.formRef, busy)
+  const guard = useDiscardGuard(
+    JSON.stringify(draft) !== opened || collectionDirty,
+    onClose,
+    feedback.formRef,
+    busy || collectionBusy,
+    collectionFocus,
+  )
   const close = (reason?: string) => {
-    if (!busy) guard.requestClose(reason)
+    if (!busy && !collectionBusy) guard.requestClose(reason)
   }
   return (
     <OverlayLayout
@@ -115,12 +127,13 @@ export function ProjectForm({
       title={project ? 'Cài đặt dự án' : 'Tạo dự án'}
       description={project?.isDemo ? 'Dự án mẫu' : undefined}
       onClose={close}
-      busy={busy}
+      busy={busy || collectionBusy}
       footer={
         <EditorActions
           formId={formId}
           saveLabel={project ? 'Lưu thay đổi' : 'Tạo dự án'}
-          busy={busy}
+          busy={busy || collectionBusy}
+          disabled={collectionDirty || collectionBusy}
           error={error}
           cancelButton={guard.cancelButton}
           deciding={guard.deciding}
@@ -208,18 +221,31 @@ export function ProjectForm({
         />
       </form>
       {project && (
-        <div className="mt-6 grid gap-6" inert={guard.deciding}>
+        <div
+          className="mt-6 grid gap-6"
+          inert={guard.deciding || confirmDelete || busy}
+          onFocusCapture={(event) => {
+            if (event.target.closest('[data-collection-editor]')) collectionFocus.current = event.target
+          }}
+        >
           <MilestoneManager
+            onEditorState={setMilestoneState}
             project={project}
             milestones={milestones.filter((m) => m.projectId === project.id)}
             onChanged={onChanged}
           />
           <LabelManager
+            onEditorState={setLabelState}
             project={project}
             labels={labels.filter((l) => l.projectId === project.id)}
             onChanged={onChanged}
           />
-          <ProjectTransfer project={project} hasTasks={hasTasks} onImported={onImported} />
+          <ProjectTransfer
+            project={project}
+            hasTasks={hasTasks}
+            editing={collectionDirty || collectionBusy}
+            onImported={onImported}
+          />
         </div>
       )}
     </OverlayLayout>

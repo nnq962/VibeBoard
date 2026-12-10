@@ -32,10 +32,12 @@ async function readExport(file: File): Promise<Picked> {
 export function ProjectTransfer({
   project,
   hasTasks,
+  editing = false,
   onImported,
 }: {
   project: Project
   hasTasks: boolean
+  editing?: boolean
   onImported: (summary: ImportSummary) => Promise<void>
 }) {
   const inputId = useId()
@@ -57,7 +59,7 @@ export function ProjectTransfer({
     }
   }
   async function importPicked() {
-    if (!picked) return
+    if (!picked || busy || hasTasks || editing) return
     setBusy(true)
     setError('')
     try {
@@ -105,6 +107,7 @@ export function ProjectTransfer({
           id={inputId}
           type="file"
           accept="application/json,.json"
+          disabled={hasTasks || editing || busy}
           className="sr-only"
           tabIndex={-1}
           aria-label="Tệp JSON để nhập"
@@ -113,8 +116,8 @@ export function ProjectTransfer({
         <Button
           variant="outline"
           size="sm"
-          disabled={hasTasks}
-          title={hasTasks ? 'Dự án đã có công việc' : undefined}
+          disabled={hasTasks || editing || busy}
+          title={hasTasks ? 'Dự án đã có công việc' : editing ? 'Lưu hoặc hủy chỉnh sửa trước khi nhập' : undefined}
           onClick={() => input.current?.click()}
         >
           <UploadIcon />
@@ -151,7 +154,7 @@ export function ProjectTransfer({
             <Button variant="ghost" size="sm" onClick={() => setPicked(null)}>
               Hủy
             </Button>
-            <Button size="sm" disabled={busy} onClick={() => void importPicked()}>
+            <Button size="sm" disabled={busy || editing || hasTasks} onClick={() => void importPicked()}>
               Nhập {counts.tasks} công việc
             </Button>
           </div>

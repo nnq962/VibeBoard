@@ -54,7 +54,7 @@ export function ConfirmDelete({
       }}
     >
       <AlertDialogTrigger
-        render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" />}
+        render={<Button variant="destructive" size="icon-sm" className="bg-transparent dark:bg-transparent" />}
         aria-label={label}
         title={label}
       >

@@ -1,60 +1,35 @@
-import { useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Reorder, useDragControls } from 'motion/react'
 import { ReducedMotionConfig, spring, useTempoTransition } from '@animate-ui/react/utils/motion'
-import { createMilestone, milestoneLimits, type Milestone, type Project } from '@vibeboard/contracts'
+import type { Milestone, Project } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
 import { ConfirmDelete } from '@/components/app/ConfirmDelete'
-import { Choice } from '@/components/app/form-fields'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { AddIcon, DragIcon, HighIcon, LowIcon } from '@/icons'
+import { ClockIcon, DragIcon, HighIcon, LowIcon } from '@/icons'
 import { api, messageOf } from '@/lib/api'
-import { cn } from '@/lib/utils'
-
-const noMilestone = '__none__'
+import { shortDate } from '@/lib/time'
+import { CollectionSection, type CollectionEditorState } from './CollectionSection'
+import { MilestoneEditor } from './MilestoneEditor'
 
 function MilestoneRow({
   milestone,
-  index,
-  count,
   active,
-  onRename,
-  onChange,
-  onMove,
+  locked,
+  editing,
+  onEdit,
   onDropped,
-  onDelete,
+  children,
 }: {
   milestone: Milestone
-  index: number
-  count: number
   active: boolean
-  onRename: (name: string) => Promise<boolean>
-  onChange: (changes: Partial<Pick<Milestone, 'dueDate' | 'closed'>>) => void
-  onMove: (to: number, button: HTMLButtonElement) => void
+  locked: boolean
+  editing: boolean
+  onEdit: (button: HTMLButtonElement) => void
   onDropped: () => void
-  onDelete: () => Promise<void>
+  children?: ReactNode
 }) {
   const controls = useDragControls()
-  const move = useTempoTransition(spring.reflow)
-  // What the row shows: the user's edits at once, then the saved values whenever they change (or are refused).
-  const [name, setName] = useState(milestone.name)
-  const [dueDate, setDueDate] = useState(milestone.dueDate ?? '')
-  const [closed, setClosed] = useState(milestone.closed)
-  const saved = `${milestone.name}|${milestone.dueDate}|${milestone.closed}`
-  const [shownSaved, setShownSaved] = useState(saved)
-  if (shownSaved !== saved) {
-    setShownSaved(saved)
-    setName(milestone.name)
-    setDueDate(milestone.dueDate ?? '')
-    setClosed(milestone.closed)
-  }
-
-  async function rename() {
-    const next = name.trim()
-    if (next === milestone.name) return
-    if (!(await onRename(next))) setName(milestone.name)
-  }
-
+  const transition = useTempoTransition(spring.reflow)
   return (
     <Reorder.Item
       as="li"
@@ -62,123 +37,110 @@ function MilestoneRow({
       dragListener={false}
       dragControls={controls}
       onDragEnd={onDropped}
-      transition={move}
+      transition={transition}
       whileDrag={{ boxShadow: '0 8px 24px rgb(0 0 0 / 0.12)', zIndex: 1 }}
       data-milestone={milestone.name}
-      className={cn('grid gap-2 rounded-lg border bg-card p-2.5', closed && 'bg-muted/40')}
+      className="@container relative bg-card first:rounded-t-[inherit] last:rounded-b-[inherit]"
     >
-      <div className="flex items-center gap-2">
+      <div className="project-collection-row">
+        <span
+          title="Kéo để sắp xếp"
+          aria-hidden
+          className="flex shrink-0 cursor-grab touch-none items-center py-2 text-muted-foreground active:cursor-grabbing"
+          onPointerDown={(e) => {
+            if (!locked) controls.start(e)
+          }}
+        >
+          <DragIcon className="size-4" />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5 @min-[24rem]:flex-row @min-[24rem]:items-center @min-[24rem]:justify-between @min-[24rem]:gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="min-w-0 text-sm font-medium wrap-anywhere">{milestone.name}</span>
+            {active && (
+              <span className="rounded-full bg-sky-500/10 px-1.5 py-0.5 text-[11px] font-medium text-sky-800 dark:text-sky-200">
+                Đang làm
+              </span>
+            )}
+            {milestone.closed && (
+              <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">Đã đóng</span>
+            )}
+          </div>
+          {milestone.dueDate && (
+            <time
+              dateTime={milestone.dueDate}
+              aria-label={'Hạn ' + shortDate(milestone.dueDate)}
+              className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums @min-[24rem]:w-22"
+            >
+              <ClockIcon className="size-3.5" />
+              {shortDate(milestone.dueDate)}
+            </time>
+          )}
+        </div>
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
-          className="cursor-grab touch-none text-muted-foreground active:cursor-grabbing"
-          aria-label={'Kéo để sắp xếp mốc ' + milestone.name}
-          onPointerDown={(event) => controls.start(event)}
+          size="sm"
+          className="text-muted-foreground"
+          aria-label={'Sửa mốc ' + milestone.name}
+          aria-expanded={editing}
+          disabled={locked}
+          onClick={(e) => onEdit(e.currentTarget)}
         >
-          <DragIcon />
+          Sửa
         </Button>
-        <Input
-          aria-label={'Tên mốc ' + milestone.name}
-          value={name}
-          maxLength={milestoneLimits.name}
-          className={cn('h-8 min-w-0 flex-1', closed && 'text-muted-foreground')}
-          onChange={(event) => setName(event.target.value)}
-          onBlur={() => void rename()}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur()
-            if (event.key === 'Escape') setName(milestone.name)
-          }}
-        />
-        {active && (
-          <span className="shrink-0 rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-950 dark:text-sky-200">
-            Đang làm
-          </span>
-        )}
-        <ConfirmDelete
-          label={'Xóa mốc ' + milestone.name}
-          question={`Xóa mốc ${milestone.name}? Các việc của mốc này sẽ thành không có mốc.`}
-          onConfirm={onDelete}
-        />
       </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pl-10">
-        <Input
-          type="date"
-          aria-label={'Ngày của mốc ' + milestone.name}
-          value={dueDate}
-          className="h-8 w-auto"
-          onChange={(event) => {
-            setDueDate(event.target.value)
-            onChange({ dueDate: event.target.value || null })
-          }}
-        />
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          <input
-            type="checkbox"
-            className="size-4 accent-foreground"
-            checked={closed}
-            onChange={(event) => {
-              setClosed(event.target.checked)
-              onChange({ closed: event.target.checked })
-            }}
-          />
-          Đã đóng
-        </label>
-        <span className="ml-auto flex gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            disabled={index === 0}
-            aria-label={'Chuyển mốc ' + milestone.name + ' lên'}
-            onClick={(event) => onMove(index - 1, event.currentTarget)}
-          >
-            <HighIcon />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            disabled={index === count - 1}
-            aria-label={'Chuyển mốc ' + milestone.name + ' xuống'}
-            onClick={(event) => onMove(index + 1, event.currentTarget)}
-          >
-            <LowIcon />
-          </Button>
-        </span>
-      </div>
+      {children}
     </Reorder.Item>
   )
 }
 
-/**
- * The project's milestones in order: add, rename, reorder by dragging the handle (or the arrow buttons), set a date,
- * close, delete, and pick the one the project is working on. Every change is saved at once.
- */
 export function MilestoneManager({
   project,
   milestones,
   onChanged,
+  onEditorState,
 }: {
   project: Project
   milestones: Milestone[]
   onChanged: () => Promise<void>
+  onEditorState: (state: CollectionEditorState) => void
 }) {
-  // Ids in the order shown: the server's, or the one being dragged until it is dropped and saved.
   const serverOrder = milestones.map((m) => m.id)
   const [order, setOrder] = useState(serverOrder)
-  const [syncedOrder, setSyncedOrder] = useState(serverOrder.join())
-  if (syncedOrder !== serverOrder.join()) {
-    setSyncedOrder(serverOrder.join())
+  const [synced, setSynced] = useState(serverOrder.join())
+  if (synced !== serverOrder.join()) {
+    setSynced(serverOrder.join())
     setOrder(serverOrder)
   }
   const byId = new Map(milestones.map((m) => [m.id, m]))
+  const [editor, setEditor] = useState<'new' | number | null>(null)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [editState, setEditState] = useState<CollectionEditorState>({ dirty: false, busy: false })
   const [said, setSaid] = useState('')
-  const [draft, setDraft] = useState({ name: '', dueDate: '' })
-
-  async function run(action: () => Promise<unknown>) {
+  const trigger = useRef<HTMLButtonElement | null>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+  const adding = editor === 'new'
+  // A milestone can be removed by another session while this panel is open.
+  const editing = adding || (typeof editor === 'number' && byId.has(editor))
+  const dirty = editing && editState.dirty
+  const writing = busy || (editing && editState.busy)
+  useLayoutEffect(() => onEditorState({ dirty, busy: writing }), [dirty, writing, onEditorState])
+  function begin(target: 'new' | number, button: HTMLButtonElement | null) {
+    setEditState({ dirty: false, busy: false })
+    setEditor(target)
     setError('')
+    trigger.current = button
+  }
+  function finish() {
+    setEditor(null)
+    setError('')
+    requestAnimationFrame(() => (trigger.current?.isConnected ? trigger.current : addButton.current)?.focus())
+  }
+  async function run(action: () => Promise<unknown>) {
+    if (busy) return false
+    setError('')
+    setBusy(true)
     try {
       await action()
       await onChanged()
@@ -187,104 +149,124 @@ export function MilestoneManager({
       setError(messageOf(err))
       setOrder(serverOrder)
       return false
+    } finally {
+      setBusy(false)
     }
   }
-  function savePosition(id: number, position: number) {
-    if (serverOrder.indexOf(id) === position) return
-    void run(() => api('/milestones/' + id, 'PATCH', { position }))
+  async function savePosition(milestone: Milestone, to: number) {
+    if (serverOrder.indexOf(milestone.id) === to) return
+    const next = order.filter((id) => id !== milestone.id)
+    next.splice(to, 0, milestone.id)
+    setOrder(next)
+    if (await run(() => api('/milestones/' + milestone.id, 'PATCH', { position: to })))
+      setSaid(`Đã chuyển mốc ${milestone.name} tới vị trí ${to + 1}.`)
   }
-  async function add(event: FormEvent) {
-    event.preventDefault()
-    const input = createMilestone.safeParse({ name: draft.name, dueDate: draft.dueDate || null })
-    if (!input.success) {
-      setError(input.error.issues[0]!.message)
-      return
-    }
-    if (await run(() => api('/projects/' + project.id + '/milestones', 'POST', input.data)))
-      setDraft({ name: '', dueDate: '' })
-  }
-
-  const open = milestones.filter((m) => !m.closed || m.name === project.activeMilestone)
   return (
-    <section aria-labelledby="milestones-title" className="grid gap-3 border-t pt-4">
-      <div>
-        <h3 id="milestones-title" className="detail-label mb-1">
-          Mốc
-        </h3>
-      </div>
-      {error && <ActionError title="Chưa lưu được mốc" message={error} className="" />}
-      {milestones.length > 0 && (
-        <Choice
-          label="Mốc đang làm"
-          value={project.activeMilestone ?? noMilestone}
-          choices={{
-            [noMilestone]: 'Không chọn',
-            ...Object.fromEntries(open.map((m) => [m.name, m.name])),
-          }}
-          onChange={(name) =>
-            void run(() =>
-              api('/projects/' + project.id, 'PATCH', { activeMilestone: name === noMilestone ? null : name }),
-            )
-          }
-        />
+    <CollectionSection
+      id="milestones"
+      title="Mốc"
+      count={milestones.length}
+      addLabel="Thêm mốc"
+      adding={editing || busy}
+      onAdd={() => begin('new', addButton.current)}
+      addRef={addButton}
+    >
+      {adding && (
+        <MilestoneEditor onEditorState={setEditState} projectId={project.id} onChanged={onChanged} onFinish={finish} />
       )}
-      <ReducedMotionConfig>
-        <Reorder.Group as="ol" axis="y" values={order} onReorder={setOrder} className="flex flex-col gap-2">
-          {order.map((id, index) => {
-            const milestone = byId.get(id)
-            if (!milestone) return null
-            return (
-              <MilestoneRow
-                key={milestone.id}
-                milestone={milestone}
-                index={index}
-                count={order.length}
-                active={milestone.name === project.activeMilestone}
-                onRename={(name) => run(() => api('/milestones/' + milestone.id, 'PATCH', { name }))}
-                onChange={(changes) => void run(() => api('/milestones/' + milestone.id, 'PATCH', changes))}
-                onDropped={() => savePosition(id, order.indexOf(id))}
-                onMove={(to, button) => {
-                  const next = [...order]
-                  next.splice(index, 1)
-                  next.splice(to, 0, id)
-                  setOrder(next)
-                  setSaid(`Đã chuyển mốc ${milestone.name} tới vị trí ${to + 1}.`)
-                  savePosition(id, to)
-                  requestAnimationFrame(() => button.focus())
-                }}
-                onDelete={async () => {
-                  await api('/milestones/' + milestone.id, 'DELETE')
-                  await onChanged()
-                }}
-              />
-            )
-          })}
-        </Reorder.Group>
-      </ReducedMotionConfig>
+      {error && <ActionError title="Chưa lưu được mốc" message={error} />}
+      {order.length > 0 && (
+        <ReducedMotionConfig>
+          <Reorder.Group as="ol" axis="y" values={order} onReorder={setOrder} className="project-collection-list">
+            {order.map((id, index) => {
+              const milestone = byId.get(id)
+              if (!milestone) return null
+              const active = project.activeMilestone === milestone.name
+              return (
+                <MilestoneRow
+                  key={id}
+                  milestone={milestone}
+                  active={active}
+                  editing={editor === id}
+                  locked={editing || busy}
+                  onEdit={(button) => begin(id, button)}
+                  onDropped={() => void savePosition(milestone, order.indexOf(id))}
+                >
+                  {editor === id && (
+                    <MilestoneEditor
+                      milestone={milestone}
+                      onEditorState={setEditState}
+                      pending={busy}
+                      projectId={project.id}
+                      onChanged={onChanged}
+                      onFinish={finish}
+                    >
+                      <fieldset disabled={dirty || writing} className="flex min-w-0 grow flex-wrap items-center gap-1">
+                        {(!milestone.closed || active) && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() =>
+                              void run(() =>
+                                api('/projects/' + project.id, 'PATCH', {
+                                  activeMilestone: active ? null : milestone.name,
+                                }),
+                              )
+                            }
+                          >
+                            {active ? 'Bỏ chọn mốc đang làm' : 'Đặt làm mốc đang làm'}
+                          </Button>
+                        )}
+                        <div className="ml-auto flex items-center gap-0.5">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={busy || index === 0}
+                            aria-label={'Chuyển mốc ' + milestone.name + ' lên'}
+                            onClick={() => void savePosition(milestone, index - 1)}
+                          >
+                            <HighIcon />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={busy || index === order.length - 1}
+                            aria-label={'Chuyển mốc ' + milestone.name + ' xuống'}
+                            onClick={() => void savePosition(milestone, index + 1)}
+                          >
+                            <LowIcon />
+                          </Button>
+                          <ConfirmDelete
+                            label={'Xóa mốc ' + milestone.name}
+                            question={`Xóa mốc ${milestone.name}? Các việc của mốc này sẽ thành không có mốc.`}
+                            onConfirm={async () => {
+                              setBusy(true)
+                              try {
+                                await api('/milestones/' + id, 'DELETE')
+                                await onChanged()
+                                finish()
+                              } finally {
+                                setBusy(false)
+                              }
+                            }}
+                          />
+                        </div>
+                      </fieldset>
+                    </MilestoneEditor>
+                  )}
+                </MilestoneRow>
+              )
+            })}
+          </Reorder.Group>
+        </ReducedMotionConfig>
+      )}
       <p aria-live="polite" className="sr-only">
         {said}
       </p>
-      <form onSubmit={add} noValidate className="flex flex-wrap items-center gap-2">
-        <Input
-          aria-label="Tên mốc mới"
-          placeholder="Tên mốc"
-          value={draft.name}
-          maxLength={milestoneLimits.name}
-          className="h-8 min-w-0 flex-1 basis-40"
-          onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-        />
-        <Input
-          type="date"
-          aria-label="Ngày của mốc mới"
-          value={draft.dueDate}
-          className="h-8 w-auto"
-          onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })}
-        />
-        <Button type="submit" variant="outline" size="sm">
-          <AddIcon />
-          Thêm mốc
-        </Button>
-      </form>
-    </section>
+    </CollectionSection>
   )
 }

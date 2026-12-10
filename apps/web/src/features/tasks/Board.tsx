@@ -307,7 +307,7 @@ function Lane({
         {!tasks.length && (
           <Button
             variant="ghost"
-            className="h-12 border border-dashed border-input text-muted-foreground"
+            className="h-12 border-2 border-dashed border-input text-muted-foreground"
             aria-label={'Tạo công việc trong cột ' + statusNames[status]}
             onClick={() => onAdd(status)}
           >

@@ -15,7 +15,14 @@ import { EditorActions } from '@/components/app/EditorActions'
 import { LabelPicker } from '@/components/app/LabelPicker'
 import { Choice, Input, Textarea } from '@/components/app/form-fields'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
-import { OwnerMark, StatusMark, assigneeNames, priorityNames, statusNames } from '@/components/app/presentation'
+import {
+  OwnerMark,
+  PriorityDot,
+  StatusMark,
+  assigneeNames,
+  priorityNames,
+  statusNames,
+} from '@/components/app/presentation'
 import { fieldMessages, useFormFeedback } from '@/hooks/use-form-feedback'
 import { api, ApiError, messageOf } from '@/lib/api'
 import { TaskConflict } from './TaskConflict'
@@ -240,6 +247,7 @@ export function TaskForm({
               label="Ưu tiên"
               value={values.priority}
               choices={priorityNames}
+              icon={(priority) => <PriorityDot priority={priority} />}
               onChange={(v) => field('priority', v)}
             />
             <Choice

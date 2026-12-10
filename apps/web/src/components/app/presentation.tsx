@@ -132,6 +132,22 @@ export function ReturnedTag({ reason }: { reason: string }) {
   )
 }
 
+const priorityDots = {
+  low: 'bg-sky-600 dark:bg-sky-400',
+  normal: 'bg-amber-600 dark:bg-amber-400',
+  high: 'bg-rose-600 dark:bg-rose-400',
+} satisfies Record<Priority, string>
+
+export function PriorityDot({ priority }: { priority: Priority }) {
+  return (
+    <span
+      aria-hidden
+      data-priority-dot={priority}
+      className={cn('inline-block size-2 shrink-0 rounded-full', priorityDots[priority])}
+    />
+  )
+}
+
 export function PriorityTag({ priority }: { priority: Priority }) {
   return (
     <Badge
@@ -140,6 +156,7 @@ export function PriorityTag({ priority }: { priority: Priority }) {
       className={priority === 'high' ? tones.rose : undefined}
       aria-label={'Ưu tiên ' + priorityNames[priority]}
     >
+      <PriorityDot priority={priority} />
       {priorityNames[priority]}
     </Badge>
   )

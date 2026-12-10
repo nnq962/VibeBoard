@@ -2,6 +2,11 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.4.3 · 2026-12-10
+
+- Tiến độ dự án gộp thành số việc đã hoàn tất trên tổng số, ví dụ **5/6 công việc**. Mỗi mức ưu tiên có một chấm màu, biểu tượng xóa dùng màu đỏ và viền nét đứt ở cột trống dày 2 px.
+- Trong cài đặt dự án, mốc và nhãn hiển thị thành những dòng gọn. Chọn thêm hoặc sửa để mở các trường ngay trong danh sách.
+
 ## 1.4.2 · 2026-12-10
 
 - Logo Agent dùng nền trong suốt, mức ưu tiên hiển thị bằng chữ. Thẻ đang làm có một nét xanh dương chạy dọc mép ngoài; bật giảm chuyển động để dùng viền tĩnh.

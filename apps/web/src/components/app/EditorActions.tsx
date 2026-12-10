@@ -56,7 +56,7 @@ export function EditorActions({
           }}
         >
           <AlertDialogTrigger
-            render={<Button variant="ghost" size="icon" className="mr-auto" />}
+            render={<Button variant="destructive" size="icon" className="mr-auto bg-transparent dark:bg-transparent" />}
             aria-label={deletion.label}
             title={deletion.label}
             disabled={busy || deciding}

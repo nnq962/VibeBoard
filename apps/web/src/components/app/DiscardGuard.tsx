@@ -8,6 +8,7 @@ export function useDiscardGuard(
   onClose: () => void,
   formRef: RefObject<HTMLFormElement | null>,
   busy: boolean,
+  additionalFocus?: RefObject<HTMLElement | null>,
 ) {
   const [asking, setAsking] = useState(false)
   const discard = useRef(false)
@@ -42,10 +43,13 @@ export function useDiscardGuard(
     }
     if (!dirty) return onClose()
     const active = document.activeElement
+    const extra = additionalFocus?.current
     returnTo.current =
       active instanceof HTMLElement && formRef.current?.contains(active)
         ? active
-        : (formRef.current?.querySelector<HTMLElement>('[data-initial-focus]') ?? null)
+        : extra?.isConnected
+          ? extra
+          : (formRef.current?.querySelector<HTMLElement>('[data-initial-focus]') ?? null)
     setAsking(true)
   }
 
