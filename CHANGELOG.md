@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.6.4 · 2026-12-10
+
+- Icon động trong toast chạy liên tục suốt lúc toast hiện, thay vì chạy một lần rồi dừng.
+
 ## 1.6.3 · 2026-12-10
 
 - Thanh cuộn ngang của Kanban mảnh, bo tròn, nền trong suốt thay cho thanh có nền vuông.

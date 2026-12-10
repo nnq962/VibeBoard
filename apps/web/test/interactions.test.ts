@@ -1865,6 +1865,16 @@ test('the inbox shows its buttons with the rest of each item, and a toast names 
   await toast.locator('[data-kind="success"]').waitFor()
   await toast.getByRole('img', { name: 'Thành công' }).waitFor()
   await toast.locator('[data-motion-icon="toastSuccess"] svg').waitFor()
+  // The icon keeps moving for as long as the toast shows, well past one play of 1.5 s.
+  await toast.hover()
+  await page.waitForTimeout(2000)
+  const icon = toast.locator('[data-motion-icon="toastSuccess"]')
+  const frames = new Set<string>()
+  for (let i = 0; i < 6; i++) {
+    frames.add(await icon.innerHTML())
+    await page.waitForTimeout(120)
+  }
+  assert.ok(frames.size > 1, 'the toast icon still animates')
 })
 
 test('a Kanban card keeps one cursor, the arrow, everywhere but its drag handle', async (t) => {

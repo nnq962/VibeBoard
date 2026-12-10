@@ -163,7 +163,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
       >
         <MotionIcon
           name={kind.icon}
-          mode={type === "loading" ? "loop" : "once"}
+          mode="loop"
           className="size-[18px]"
         />
       </span>
