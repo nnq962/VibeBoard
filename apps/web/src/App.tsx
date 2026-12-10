@@ -219,7 +219,7 @@ export function App() {
               {!projects.length ? (
                 empty
               ) : review ? (
-                <section className="mt-6 max-w-4xl">
+                <section className="mt-6">
                   {(desktop.supported || inScope.length > 0) && (
                     <div className="task-toolbar justify-between">
                       {desktop.supported && (

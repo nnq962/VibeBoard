@@ -410,7 +410,7 @@ textarea,
     @apply mx-auto w-full max-w-6xl;
   }
   .docs-header {
-    @apply flex flex-wrap items-start justify-between gap-4 border-b pb-6;
+    @apply flex flex-wrap items-center justify-between gap-4;
   }
   .docs-layout {
     @apply mt-8 grid gap-10;
@@ -430,8 +430,9 @@ textarea,
   .docs-prose :not(pre) > code {
     @apply rounded-md bg-muted px-1.5 py-0.5 font-mono text-[0.85em] text-foreground;
   }
+  /* Fills its column up to the outline, so the page's right edge lines up like the others. */
   .docs-prose {
-    @apply max-w-[46rem] text-[15px] leading-7 text-foreground/90;
+    @apply min-w-0 text-[15px] leading-7 text-foreground/90;
   }
   .docs-prose h2 {
     @apply mt-12 mb-3 scroll-mt-6 text-xl font-semibold tracking-tight text-foreground outline-none;

@@ -6,7 +6,7 @@ import { Highlight, HighlightItem } from '@animate-ui/react/primitives/effects/h
 import { Fade } from '@animate-ui/react/primitives/effects/fade'
 import { MotionIcon } from '@/components/app/MotionIcon'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { CheckIcon, CopyIcon, ErrorIcon } from '@/icons'
+import { CheckIcon, CopyIcon, DocsIcon, ErrorIcon } from '@/icons'
 import { api, messageOf } from '@/lib/api'
 import { slugify } from '@/lib/text'
 import { cn } from '@/lib/utils'
@@ -172,13 +172,19 @@ export function DocsPage() {
 
   return (
     <div className="docs-page">
+      {/* Same shape as the other pages' headers (ProjectHeader): emblem, title and line under it, action at the edge. */}
       <header className="docs-header">
-        <div className="min-w-0">
-          <h1 className="text-[1.85rem] leading-tight font-semibold tracking-tight sm:text-[2rem]">Tài liệu API</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            Cách Agent đọc và cập nhật công việc qua MCP hoặc HTTP. Agent đọc cùng nội dung này dạng văn bản tại{' '}
-            <code className="docs-inline-code">/api/guide</code>.
-          </p>
+        <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
+          <span className="hidden size-12 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground sm:inline-grid [&_svg]:size-6!">
+            <DocsIcon />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl">Tài liệu API</h1>
+            <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
+              Cách Agent đọc và cập nhật công việc qua MCP hoặc HTTP. Agent đọc cùng nội dung này dạng văn bản tại{' '}
+              <code className="docs-inline-code">/api/guide</code>.
+            </p>
+          </div>
         </div>
         <a href="/api/guide" target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: 'outline' }))}>
           Bản văn bản cho Agent
