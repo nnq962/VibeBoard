@@ -62,6 +62,8 @@ test('a Kanban drop lands immediately, survives a poll, and rolls back on a reje
   const poll = page.waitForResponse((response) => response.url().endsWith('/api/workspace'))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await poll
+  // The card slides from the drop point into its slot; measure once it has settled.
+  await landed.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)))
   const bounds = await landed.boundingBox()
   const column = await page.locator('[data-lane="in_progress"]').boundingBox()
   assert(bounds && column && bounds.x >= column.x && bounds.y >= column.y && bounds.width > column.width * 0.8)
@@ -438,5 +440,78 @@ test('the four lanes stay in one row and scroll sideways when the board is narro
     assert.equal(new Set(tops).size, 1, width + 'px: lanes share a row')
     const overflow = await page.locator('.board-grid').evaluate((board) => board.scrollWidth > board.clientWidth + 1)
     assert.equal(overflow, scrolls, width + 'px: board scrolls sideways = ' + scrolls)
+  }
+})
+
+test('a dropped card settles from where it was let go and never flashes back to its old lane', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'LAND', name: 'Hạ cánh' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/LAND' }))
+  const task = (
+    await app.inject({ method: 'POST', url: '/api/projects/LAND/tasks', payload: { title: 'Thả tôi' } })
+  ).json()
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#LAND')
+  const card = page.locator('[data-task="' + task.id + '"]')
+  await card.waitFor()
+  const start = (await card.boundingBox())!
+  // Record the card's left edge on every frame from just before the drop.
+  const record = () =>
+    page.evaluate((id) => {
+      const frames: number[] = []
+      const projected: string[] = []
+      Object.assign(window, { frames_: frames, projected_: projected })
+      // A layout projection writes a transform on the card's wrapper even if it lasts less than a painted frame.
+      new MutationObserver((records) => {
+        for (const record of records) {
+          const wrapper = record.target as HTMLElement
+          if (wrapper.querySelector('[data-task="' + id + '"]') && /translate/.test(wrapper.style.transform))
+            projected.push(wrapper.style.transform)
+        }
+      }).observe(document.querySelector('.board-grid')!, {
+        attributes: true,
+        attributeFilter: ['style'],
+        subtree: true,
+      })
+      const t0 = performance.now()
+      const tick = () => {
+        const el = document.querySelector('[data-task="' + id + '"]')
+        if (el) frames.push(Math.round(el.getBoundingClientRect().left))
+        if (performance.now() - t0 < 900) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    }, task.id)
+  const handle = await card.getByRole('button', { name: 'Di chuyển ' + task.id }).boundingBox()
+  const lane = await page.locator('[data-lane="in_progress"]').boundingBox()
+  assert(handle && lane)
+  const x = handle.x + handle.width / 2,
+    y = handle.y + handle.height / 2
+  await card.hover()
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 18, y, { steps: 4 })
+  await page.locator('[data-dnd-dragging]').waitFor()
+  await page.mouse.move(lane.x + lane.width / 2, lane.y + 80, { steps: 16 })
+  await page.locator('[data-lane="in_progress"][data-over="true"]').waitFor()
+  // dnd-kit keeps a placeholder with the same id while dragging; the first match is the card being dragged.
+  const dropX = await page.evaluate(
+    (id) => Math.round(document.querySelector('[data-task="' + id + '"]')!.getBoundingClientRect().left),
+    task.id,
+  )
+  await record()
+  await page.mouse.up()
+  await page.locator('[data-lane="in_progress"] [data-task="' + task.id + '"]').waitFor()
+  await page.waitForTimeout(1000)
+  const { frames, projected } = await page.evaluate(() => {
+    const recorded = window as unknown as { frames_: number[]; projected_: string[] }
+    return { frames: recorded.frames_, projected: recorded.projected_ }
+  })
+  assert.deepEqual(projected, [], 'no layout projection pulls the dropped card back')
+  const slot = Math.round((await card.boundingBox())!.x)
+  assert(slot > start.x + 100, 'the card ends in the next lane')
+  // From the drop point it only moves toward its slot: no frame back at (or behind) the lane it left.
+  assert(Math.min(...frames) >= Math.min(dropX, slot) - 2, 'frames: ' + frames.join(' '))
+  for (let i = 1; i < frames.length; i++) {
+    assert(Math.abs(frames[i]! - slot) <= Math.abs(frames[i - 1]! - slot) + 2, 'frames: ' + frames.join(' '))
   }
 })
