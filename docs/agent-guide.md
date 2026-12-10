@@ -8,13 +8,14 @@ Nếu công cụ Agent hỗ trợ MCP, dùng server `vibeboard` thay cho các l�
 
 | Tool | Tác dụng |
 | --- | --- |
-| `list_projects` | Liệt kê dự án; truyền `path` là thư mục đang làm để tìm dự án khớp `repoPath` |
-| `next_task` | Gợi ý task todo nên làm tiếp, kèm lịch sử |
+| `list_projects` | Liệt kê dự án kèm mốc đang làm, các mốc đang mở và nhãn; truyền `path` là thư mục đang làm để tìm dự án khớp `repoPath` |
+| `list_milestones`, `list_labels` | Các mốc (thứ tự, ngày, đã đóng, đang làm) và các nhãn của một dự án; chỉ đọc |
+| `next_task` | Gợi ý task todo nên làm tiếp, kèm lịch sử: việc thuộc mốc đang làm trước, rồi ưu tiên cao, rồi hạn chót sớm |
 | `get_task` | Đọc task kèm lịch sử và góp ý |
-| `list_tasks` | Danh sách rút gọn theo dự án, trạng thái, người phụ trách, `updatedSince` |
+| `list_tasks` | Danh sách rút gọn theo dự án, trạng thái, người phụ trách, `updatedSince`, `milestone`, `label`, `dueBefore`, `q` |
 | `claim_task` | Nhận việc: giao cho agent và chuyển sang in_progress |
-| `update_task` | Sửa trường của task, kèm `comment` nếu cần |
-| `hand_off` | Ghi `result` và chuyển sang review |
+| `update_task` | Sửa trường của task, kể cả `milestone`, `labels`, `dueDate`, `verify`, kèm `comment` nếu cần |
+| `hand_off` | Ghi `result` và `verify`, rồi chuyển sang review |
 | `add_comment` | Hỏi hoặc ghi chú mà không đổi task |
 | `create_task`, `create_project` | Tạo task hoặc dự án mới |
 
@@ -85,12 +86,12 @@ curl -fsS -X PATCH "$base/tasks/VB-1" \
 
 ## Bàn giao
 
-Gửi các trường cần thay đổi. `result` là ghi chú tùy chọn để chủ dự án tự kiểm tra. `comment` là lời nhắn tùy chọn, được lưu vào lịch sử cùng thay đổi. PATCH thành công sẽ trả về phiên bản mới. Ví dụ dưới đây tiếp nối thao tác nhận việc ở trên.
+Gửi các trường cần thay đổi. `result` ghi Agent đã làm gì: thay đổi chính, lệnh đã chạy, commit hoặc PR. `verify` ghi các bước chủ dự án làm để tự thấy kết quả, ví dụ `Cài đặt › Xem gói Pro, thử chữ lớn`; hộp **Chờ tôi duyệt** hiện nó ngay dưới kết quả. `comment` là lời nhắn tùy chọn, được lưu vào lịch sử cùng thay đổi. PATCH thành công sẽ trả về phiên bản mới. Ví dụ dưới đây tiếp nối thao tác nhận việc ở trên.
 
 ```sh
 curl -fsS -X PATCH "$base/tasks/VB-1" \
   -H 'Content-Type: application/json' -H "$actor" \
-  -d '{"status":"review","result":"Đã kiểm tra trường email trống. Có thể kiểm tra lại tại màn hình đăng nhập.","comment":"Cần bạn xác nhận nội dung thông báo lỗi.","expectedVersion":2}'
+  -d '{"status":"review","result":"Đã thêm kiểm tra trường email trống.","verify":"Mở màn hình đăng nhập › bỏ trống email › bấm Đăng nhập › thấy thông báo lỗi.","comment":"Cần bạn xác nhận nội dung thông báo lỗi.","expectedVersion":2}'
 ```
 
 Để hỏi hoặc ghi chú mà không đổi task, gửi bình luận. Bình luận không tăng phiên bản của task.
@@ -111,6 +112,10 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 | GET | /projects | Danh sách dự án, mã và repoPath |
 | POST | /projects | Tạo dự án với id và name |
 | GET, PATCH, DELETE | /projects/:id | Đọc, sửa hoặc xóa dự án cùng toàn bộ task |
+| GET, POST | /projects/:id/milestones | Liệt kê mốc theo thứ tự, hoặc tạo mốc với `name`, `dueDate`, `closed` |
+| PATCH, DELETE | /milestones/:id | Đổi tên, thứ tự (`position`), ngày, đóng/mở, hoặc xóa mốc; task của mốc đã xóa về không có mốc |
+| GET, POST | /projects/:id/labels | Liệt kê nhãn, hoặc tạo nhãn với `name` và `color` |
+| PATCH, DELETE | /labels/:id | Đổi tên, màu, hoặc xóa nhãn khỏi mọi task |
 | GET, POST | /projects/:id/tasks | Liệt kê hoặc tạo task trong dự án |
 | GET | /tasks | Liệt kê task trên nhiều dự án |
 | GET, PATCH, DELETE | /tasks/:id | Đọc, cập nhật hoặc xóa một task |
@@ -125,10 +130,11 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 | GET | /events | Hoạt động mới nhất trên mọi task, kèm `taskTitle` và `projectId`; `limit` 1–100, mặc định 20 |
 
 - Mã dự án dài 1–8 ký tự, bắt đầu bằng chữ cái, phần còn lại là chữ cái hoặc chữ số. VibeBoard chuẩn hóa thành chữ hoa. Có thể thêm `description`, `repoPath` và `color` (`neutral` mặc định, `violet`, `blue`, `teal`, `orange`, `rose`).
-- Task cần `title`. Các trường tùy chọn gồm `description`, `result`, `status` (`todo`, `in_progress`, `review`, `done`), `assignee` (`unassigned`, `me`, `agent`) và `priority` (`low`, `normal`, `high`).
+- Task cần `title`. Các trường tùy chọn gồm `description`, `result`, `verify` (tối đa 8.000 ký tự), `status` (`todo`, `in_progress`, `review`, `done`), `assignee` (`unassigned`, `me`, `agent`), `priority` (`low`, `normal`, `high`), `milestone` (tên mốc hoặc `null`), `labels` (mảng tên nhãn, tối đa 20) và `dueDate` (`YYYY-MM-DD` hoặc `null`).
+- Mốc và nhãn thuộc từng dự án, gửi và nhận bằng tên, không phân biệt hoa thường. Tên chưa có trong dự án của task bị từ chối với mã 400 kèm danh sách tên hợp lệ; API không tự tạo mốc hay nhãn. Tên mốc tối đa 40 ký tự, tên nhãn tối đa 24 ký tự, không trùng trong một dự án. PATCH /projects/:id nhận `activeMilestone` (tên mốc hoặc `null`) để đặt mốc đang làm.
 - PATCH /tasks/:id nhận thêm `comment` (tối đa 8.000 ký tự). Bình luận gửi riêng cần `body` không rỗng.
-- Mỗi mục lịch sử có `actor`, `kind` (`created`, `updated`, `comment`), `body` và `changes`. Mỗi phần tử của `changes` có `field`, và có thêm `from`, `to` trừ khi trường là `description` hoặc `result`.
+- Mỗi mục lịch sử có `actor`, `kind` (`created`, `updated`, `comment`), `body` và `changes`. Mỗi phần tử của `changes` có `field`, và có thêm `from`, `to` trừ khi trường là `description`, `result` hoặc `verify`. Với `milestone` và `labels`, `from`/`to` là tên (nhiều nhãn nối bằng `, `); chuỗi rỗng nghĩa là không có.
 - Giá trị `me` chỉ người dùng VibeBoard, `agent` chỉ Agent và `unassigned` là chưa giao cho ai.
-- GET /tasks nhận bộ lọc `projectId`, `status`, `assignee` và `updatedSince` (ISO 8601, chỉ lấy task đổi sau thời điểm đó). GET /projects/:id/tasks nhận `status` và `assignee`.
+- GET /tasks nhận bộ lọc `projectId`, `status`, `assignee`, `updatedSince` (ISO 8601, chỉ lấy task đổi sau thời điểm đó), `milestone` (tên, hoặc `none` cho task chưa có mốc), `label` (lặp lại được, lấy task có ít nhất một nhãn), `dueBefore` (`YYYY-MM-DD`, lấy task có hạn từ ngày đó trở về trước) và `q` (từ khóa tìm trong mã, tiêu đề, mô tả, tên mốc và nhãn, không phân biệt dấu). GET /projects/:id/tasks nhận các bộ lọc đó trừ `projectId`.
 - POST trả 201, GET và PATCH trả 200, DELETE trả 204. Lỗi có dạng `{"error":"..."}`. Mã 400 báo dữ liệu không hợp lệ, 403 báo Agent thử duyệt `done`, 404 báo thiếu bản ghi, 409 báo trùng mã dự án hoặc xung đột phiên bản.
 - Khi PATCH trả 409, đọc lại task và đối chiếu với thay đổi của người khác trước khi gửi lại. Nếu mất phản hồi của POST, kiểm tra danh sách trong dự án trước khi thử tạo lại.

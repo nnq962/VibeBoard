@@ -47,6 +47,8 @@ test('an Agent finds its project, takes the next task, reads feedback and hands 
     'create_task',
     'get_task',
     'hand_off',
+    'list_labels',
+    'list_milestones',
     'list_projects',
     'list_tasks',
     'next_task',
@@ -142,4 +144,97 @@ test('an open Agent session shows up on the board and leaves when it stops', asy
   })
   assert.equal(await offline.beat(), false)
   await offline.stop()
+})
+
+test('milestones, labels, due dates and verify through MCP', async (t) => {
+  const { client, call } = await connect('codex')
+  t.after(() => client.close())
+  await owner('POST', '/api/projects', { id: 'PLN', name: 'Kế hoạch', repoPath: '/work/plan' })
+  for (const name of ['1.0', '1.1', 'Cũ']) await owner('POST', '/api/projects/PLN/milestones', { name })
+  const old = (await app.inject('/api/projects/PLN/milestones')).json()[2]
+  await owner('PATCH', `/api/milestones/${old.id}`, { closed: true })
+  await owner('PATCH', '/api/projects/PLN', { activeMilestone: '1.1' })
+  for (const name of ['ui', 'bug']) await owner('POST', '/api/projects/PLN/labels', { name, color: 'rose' })
+
+  const [project] = (await call('list_projects', { path: '/work/plan' })).json()
+  assert.equal(project.activeMilestone, '1.1')
+  assert.deepEqual(project.openMilestones, [
+    { name: '1.0', dueDate: null },
+    { name: '1.1', dueDate: null },
+  ])
+  assert.deepEqual(project.labels, ['bug', 'ui'])
+  assert.deepEqual(
+    (await call('list_milestones', { projectId: 'PLN' }))
+      .json()
+      .map((m: { name: string; active: boolean; closed: boolean }) => [m.name, m.active, m.closed]),
+    [
+      ['1.0', false, false],
+      ['1.1', true, false],
+      ['Cũ', false, true],
+    ],
+  )
+  assert.deepEqual((await call('list_labels', { projectId: 'PLN' })).json(), [
+    { name: 'bug', color: 'rose' },
+    { name: 'ui', color: 'rose' },
+  ])
+
+  // An unknown label is refused with the valid ones listed; nothing is created.
+  const unknown = await call('create_task', { projectId: 'PLN', title: 'Sai nhãn', labels: ['gấp'] })
+  assert.ok(unknown.error)
+  assert.match(unknown.text, /không có nhãn "gấp"\. Nhãn hợp lệ: bug, ui\./)
+
+  const urgent = { projectId: 'PLN', priority: 'high' }
+  await call('create_task', { ...urgent, title: 'Cao, không mốc', dueDate: '2026-12-11' })
+  await call('create_task', {
+    projectId: 'PLN',
+    title: 'Mốc đang làm, hạn muộn',
+    milestone: '1.1',
+    dueDate: '2027-01-30',
+  })
+  await call('create_task', {
+    projectId: 'PLN',
+    title: 'Mốc đang làm, hạn sớm',
+    milestone: '1.1',
+    dueDate: '2026-12-20',
+  })
+  const created = (
+    await call('create_task', {
+      ...urgent,
+      title: 'Có đủ',
+      milestone: '1.0',
+      labels: ['UI', 'bug'],
+      dueDate: '2026-12-24',
+      verify: 'Mở bảng › thấy nhãn',
+    })
+  ).json()
+  assert.deepEqual(
+    [created.milestone, created.labels, created.dueDate, created.verify],
+    ['1.0', ['bug', 'ui'], '2026-12-24', 'Mở bảng › thấy nhãn'],
+  )
+
+  // The active milestone first, then priority, then the earliest due date.
+  const next = (await call('next_task', { projectId: 'PLN' })).json()
+  assert.equal(next.next.task.title, 'Mốc đang làm, hạn sớm')
+  assert.deepEqual(
+    next.alsoWaiting.map((task: { title: string }) => task.title),
+    ['Mốc đang làm, hạn muộn', 'Cao, không mốc', 'Có đủ'],
+  )
+
+  const updated = (
+    await call('update_task', { id: created.id, milestone: null, labels: [], dueDate: null, verify: '' })
+  ).json()
+  assert.deepEqual([updated.milestone, updated.labels, updated.dueDate], [null, [], null])
+  await call('update_task', { id: 'PLN-1', labels: ['ui'] })
+
+  const titles = async (args: object) =>
+    (await call('list_tasks', { projectId: 'PLN', ...args }))
+      .json()
+      .map((task: { id: string }) => task.id)
+      .toSorted()
+  assert.deepEqual(await titles({ milestone: '1.1' }), ['PLN-2', 'PLN-3'])
+  assert.deepEqual(await titles({ milestone: 'none' }), ['PLN-1', 'PLN-4'])
+  assert.deepEqual(await titles({ label: ['ui', 'bug'] }), ['PLN-1'])
+  assert.deepEqual(await titles({ dueBefore: '2026-12-20' }), ['PLN-1', 'PLN-3'])
+  assert.deepEqual(await titles({ q: 'moc dang lam' }), ['PLN-2', 'PLN-3'])
+  assert.ok((await call('list_tasks', { dueBefore: '20/12/2026' })).error)
 })

@@ -4,10 +4,15 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import {
   assignees,
+  labelLimits,
+  milestoneLimits,
+  nameKey,
   priorities,
   projectColors,
   statuses,
   taskLimits,
+  type Label,
+  type Milestone,
   type Priority,
   type Project,
   type Task,
@@ -19,11 +24,11 @@ import { createClient, VibeBoardError, type ClientOptions } from './client.ts'
 export type Options = ClientOptions
 
 const instructions = `VibeBoard là bảng công việc chung giữa chủ dự án và Agent. Quy trình:
-1. Tìm dự án: list_projects với path là thư mục đang làm việc. Nếu chưa có dự án nào khớp, hỏi chủ dự án trước khi tạo.
-2. Lấy việc: next_task, hoặc get_task khi được giao một mã cụ thể như WEB-3. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
-3. claim_task trước khi bắt tay vào làm. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task.
+1. Tìm dự án: list_projects với path là thư mục đang làm việc. Kết quả có mốc đang làm (activeMilestone), các mốc đang mở và các nhãn của dự án. Nếu chưa có dự án nào khớp, hỏi chủ dự án trước khi tạo.
+2. Lấy việc: next_task (ưu tiên việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
+3. claim_task trước khi bắt tay vào làm. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới.
 4. Trong lúc làm, add_comment khi cần hỏi chủ dự án hoặc ghi lại quyết định quan trọng.
-5. Làm xong thì hand_off với result mô tả đã làm gì và cách kiểm tra (lệnh, đường dẫn, commit, PR). Task chuyển sang review.
+5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review.
 Chỉ chủ dự án được duyệt sang done. Khi một thao tác báo xung đột phiên bản, đọc lại task bằng get_task rồi quyết định có gửi lại hay không.`
 
 const priorityRank: Record<Priority, number> = { high: 0, normal: 1, low: 2 }
@@ -31,8 +36,39 @@ const taskId = z.string().trim().min(1).describe('Mã công việc, ví dụ WEB
 const projectId = z.string().trim().min(1).describe('Mã dự án, ví dụ WEB')
 const agentStatuses = statuses.filter((s) => s !== 'done') as ['todo', 'in_progress', 'review']
 
-function brief({ id, projectId, title, status, priority, assignee, version, updatedAt, updatedBy }: Task) {
-  return { id, projectId, title, status, priority, assignee, version, updatedAt, updatedBy }
+function brief(task: Task) {
+  const {
+    id,
+    projectId,
+    title,
+    status,
+    priority,
+    assignee,
+    milestone,
+    labels,
+    dueDate,
+    version,
+    updatedAt,
+    updatedBy,
+  } = task
+  return { id, projectId, title, status, priority, assignee, milestone, labels, dueDate, version, updatedAt, updatedBy }
+}
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày dạng YYYY-MM-DD')
+/** Fields for create_task and update_task beyond the basics; names must already exist in the project. */
+const planningFields = {
+  milestone: z
+    .string()
+    .max(milestoneLimits.name)
+    .nullable()
+    .optional()
+    .describe('Tên mốc có sẵn trong dự án (xem list_milestones); null để bỏ mốc'),
+  labels: z
+    .array(z.string().max(labelLimits.name))
+    .optional()
+    .describe('Tên các nhãn có sẵn trong dự án (xem list_labels); thay toàn bộ nhãn hiện có, [] để gỡ hết'),
+  dueDate: day.nullable().optional().describe('Hạn chót YYYY-MM-DD; null để bỏ hạn'),
+  verify: z.string().max(taskLimits.verify).optional().describe('Các bước chủ dự án làm để tự kiểm tra kết quả'),
 }
 
 function text(value: unknown, note?: string): CallToolResult {
@@ -77,12 +113,24 @@ export function createServer({ baseUrl, actor }: Options) {
     {
       title: 'Liệt kê dự án',
       description:
-        'Danh sách dự án với mã, tên, mô tả và repoPath. Truyền path (thư mục đang làm việc) để chỉ lấy dự án có repoPath chứa thư mục đó.',
+        'Danh sách dự án với mã, tên, mô tả, repoPath, mốc đang làm (activeMilestone), các mốc đang mở và tên các nhãn. Truyền path (thư mục đang làm việc) để chỉ lấy dự án có repoPath chứa thư mục đó.',
       inputSchema: { path: z.string().optional().describe('Đường dẫn tuyệt đối của thư mục đang làm việc') },
       readOnly: true,
     },
     async ({ path }) => {
-      const projects = await call<Project[]>('/projects')
+      const projects = await Promise.all(
+        (await call<Project[]>('/projects')).map(async (project) => {
+          const [milestones, labels] = await Promise.all([
+            call<Milestone[]>(`/projects/${project.id}/milestones`),
+            call<Label[]>(`/projects/${project.id}/labels`),
+          ])
+          return {
+            ...project,
+            openMilestones: milestones.filter((m) => !m.closed).map(({ name, dueDate }) => ({ name, dueDate })),
+            labels: labels.map((l) => l.name),
+          }
+        }),
+      )
       if (!path) return text(projects)
       const target = resolve(path)
       const matches = projects
@@ -124,11 +172,16 @@ export function createServer({ baseUrl, actor }: Options) {
         status: z.enum(statuses).optional(),
         assignee: z.enum(assignees).optional(),
         updatedSince: z.string().optional().describe('Thời điểm ISO 8601, ví dụ 2026-12-10T08:00:00.000Z'),
+        milestone: z.string().optional().describe('Tên mốc, hoặc "none" cho task chưa có mốc'),
+        label: z.array(z.string()).optional().describe('Tên nhãn; lấy task có ít nhất một nhãn trong danh sách'),
+        dueBefore: day.optional().describe('Lấy task có hạn chót từ ngày này trở về trước, YYYY-MM-DD'),
+        q: z.string().optional().describe('Từ khoá tìm trong mã, tiêu đề, mô tả, tên mốc và nhãn; không phân biệt dấu'),
       },
       readOnly: true,
     },
-    async (filters) => {
+    async ({ label, ...filters }) => {
       const query = new URLSearchParams(Object.entries(filters).filter((e): e is [string, string] => !!e[1]))
+      for (const name of label ?? []) query.append('label', name)
       const tasks = await call<Task[]>('/tasks' + (query.size ? '?' + query : ''))
       return text(tasks.map(brief))
     },
@@ -146,20 +199,65 @@ export function createServer({ baseUrl, actor }: Options) {
   )
 
   tool(
+    'list_milestones',
+    {
+      title: 'Liệt kê mốc',
+      description:
+        'Các mốc của một dự án theo thứ tự, kèm ngày và trạng thái đóng; active cho biết mốc đang làm. Chỉ chủ dự án tạo và sửa mốc.',
+      inputSchema: { projectId },
+      readOnly: true,
+    },
+    async ({ projectId }) => {
+      const [project, milestones] = await Promise.all([
+        call<Project>('/projects/' + projectId),
+        call<Milestone[]>(`/projects/${projectId}/milestones`),
+      ])
+      return text(
+        milestones.map(({ name, position, dueDate, closed }) => ({
+          name,
+          position,
+          dueDate,
+          closed,
+          active: name === project.activeMilestone,
+        })),
+      )
+    },
+  )
+
+  tool(
+    'list_labels',
+    {
+      title: 'Liệt kê nhãn',
+      description: 'Các nhãn của một dự án với tên và màu. Chỉ chủ dự án tạo và sửa nhãn.',
+      inputSchema: { projectId },
+      readOnly: true,
+    },
+    async ({ projectId }) =>
+      text((await call<Label[]>(`/projects/${projectId}/labels`)).map(({ name, color }) => ({ name, color }))),
+  )
+
+  tool(
     'next_task',
     {
       title: 'Việc tiếp theo',
       description:
-        'Gợi ý task todo nên làm tiếp: giao cho agent hoặc chưa giao, ưu tiên cao trước rồi cũ trước. Chỉ đọc, chưa nhận việc.',
+        'Gợi ý task todo nên làm tiếp, giao cho agent hoặc chưa giao: trước hết việc thuộc mốc đang làm của dự án, rồi ưu tiên cao, rồi hạn chót sớm (việc không có hạn xếp sau), rồi cũ trước. Chỉ đọc, chưa nhận việc.',
       inputSchema: { projectId: projectId.optional() },
       readOnly: true,
     },
     async ({ projectId }) => {
       const query = new URLSearchParams({ status: 'todo', ...(projectId ? { projectId } : {}) })
-      const candidates = (await call<Task[]>('/tasks?' + query))
+      const [tasks, projects] = await Promise.all([call<Task[]>('/tasks?' + query), call<Project[]>('/projects')])
+      const active = new Map(projects.map((p) => [p.id, p.activeMilestone && nameKey(p.activeMilestone)]))
+      const inActive = (t: Task) => (t.milestone !== null && nameKey(t.milestone) === active.get(t.projectId) ? 0 : 1)
+      const candidates = tasks
         .filter((t) => t.assignee !== 'me')
         .toSorted(
-          (a, b) => priorityRank[a.priority] - priorityRank[b.priority] || a.createdAt.localeCompare(b.createdAt),
+          (a, b) =>
+            inActive(a) - inActive(b) ||
+            priorityRank[a.priority] - priorityRank[b.priority] ||
+            (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') ||
+            a.createdAt.localeCompare(b.createdAt),
         )
       if (!candidates[0])
         return text('Không còn task todo nào cho Agent' + (projectId ? ' trong ' + projectId : '') + '.')
@@ -181,6 +279,7 @@ export function createServer({ baseUrl, actor }: Options) {
         priority: z.enum(priorities).optional(),
         assignee: z.enum(assignees).optional().describe('Mặc định unassigned; dùng agent nếu bạn sẽ tự làm'),
         status: z.enum(agentStatuses).optional(),
+        ...planningFields,
       },
     },
     async ({ projectId, ...input }) => text(await call<Task>('/projects/' + projectId + '/tasks', 'POST', input)),
@@ -220,6 +319,7 @@ export function createServer({ baseUrl, actor }: Options) {
         status: z.enum(agentStatuses).optional(),
         priority: z.enum(priorities).optional(),
         assignee: z.enum(assignees).optional(),
+        ...planningFields,
         comment: z.string().max(taskLimits.comment).optional().describe('Lời nhắn lưu vào lịch sử cùng thay đổi'),
       },
     },
