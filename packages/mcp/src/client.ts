@@ -1,0 +1,76 @@
+import { actorHeader, type Task, type TaskEvent } from '@vibeboard/contracts'
+
+export interface ClientOptions {
+  /** Where VibeBoard runs, without /api. */
+  baseUrl: string
+  /** Name recorded in task history for every change this client makes. */
+  actor: string
+}
+
+/** A failed VibeBoard request. `status` is the HTTP status, or 0 when the board could not be reached. */
+export class VibeBoardError extends Error {
+  readonly status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
+/** HTTP client for the VibeBoard API with messages written for an Agent to act on. */
+export function createClient({ baseUrl, actor }: ClientOptions) {
+  const root = baseUrl.replace(/\/+$/, '') + '/api'
+
+  async function call<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
+    let response: Response
+    try {
+      response = await fetch(root + path, {
+        method,
+        headers: { [actorHeader]: actor, ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        body: data === undefined ? undefined : JSON.stringify(data),
+      })
+    } catch {
+      throw new VibeBoardError(
+        `Không kết nối được VibeBoard tại ${baseUrl}. Nhờ chủ dự án chạy \`pnpm dev\` hoặc \`pnpm start\` trong thư mục VibeBoard, hoặc kiểm tra biến VIBEBOARD_URL.`,
+        0,
+      )
+    }
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: string
+        issues?: { field: string; message: string }[]
+      }
+      const issues = body.issues?.length ? ' ' + body.issues.map((i) => `${i.field}: ${i.message}`).join('; ') : ''
+      throw new VibeBoardError((body.error ?? `VibeBoard trả về lỗi ${response.status}.`) + issues, response.status)
+    }
+    return (response.status === 204 ? undefined : await response.json()) as T
+  }
+
+  /** A task together with its history, so feedback from the owner is never missed. */
+  async function withHistory(id: string) {
+    const [task, events] = await Promise.all([
+      call<Task>('/tasks/' + id),
+      call<TaskEvent[]>('/tasks/' + id + '/events'),
+    ])
+    return { task, events }
+  }
+
+  /** PATCH with the version just read, so a change made meanwhile is reported instead of overwritten. */
+  async function change(id: string, changes: Record<string, unknown>, expectedVersion?: number) {
+    const version = expectedVersion ?? (await call<Task>('/tasks/' + id)).version
+    try {
+      return await call<Task>('/tasks/' + id, 'PATCH', { ...changes, expectedVersion: version })
+    } catch (error) {
+      if (error instanceof VibeBoardError && error.status === 409) {
+        const latest = await withHistory(id)
+        throw new VibeBoardError(
+          `${id} vừa được người khác cập nhật (phiên bản ${latest.task.version}). Đọc bản mới dưới đây rồi quyết định có gửi lại không.\n\n` +
+            JSON.stringify(latest, null, 2),
+          409,
+        )
+      }
+      throw error
+    }
+  }
+
+  return { call, withHistory, change }
+}

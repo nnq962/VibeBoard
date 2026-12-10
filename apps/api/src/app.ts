@@ -16,6 +16,7 @@ import {
   updateProject,
   updateTask,
 } from '@vibeboard/contracts'
+import packageJson from '../package.json' with { type: 'json' }
 import { openStore, StoreError } from './store.ts'
 
 interface Options {
@@ -71,7 +72,7 @@ export function buildApp({ database = defaultDb, seedDemo = true, serveWeb = tru
     return reply.code(status).send({ error: status >= 500 ? 'Không thể xử lý yêu cầu.' : error.message })
   })
 
-  app.get('/api/health', async () => ({ status: 'ok', version: '1.0.0' }))
+  app.get('/api/health', async () => ({ status: 'ok', version: packageJson.version }))
   app.get('/api/guide', async (_request, reply) =>
     reply.type('text/plain; charset=utf-8').send(readFileSync(guide, 'utf8')),
   )

@@ -70,6 +70,7 @@ test('Agent creates and claims a task, sends it to review, and the owner approve
   assert.equal((await app.inject('/api/tasks?updatedSince=' + since)).json().length, 0)
   assert.equal((await app.inject('/api/tasks?updatedSince=2000-01-01T00:00:00Z')).json().length, 2)
   assert.equal((await app.inject('/api/tasks?updatedSince=yesterday')).statusCode, 400)
+  assert.equal((await app.inject('/api/health')).json().version, '1.0.0')
   const setup = (await app.inject('/api/agent-setup')).json()
   assert.equal(setup.mcpCommand[0], 'node')
   assert.match(setup.mcpCommand[1], /packages\/mcp\/src\/index\.ts$/)

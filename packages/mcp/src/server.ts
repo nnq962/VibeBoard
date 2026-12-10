@@ -3,7 +3,6 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import {
-  actorHeader,
   assignees,
   priorities,
   projectColors,
@@ -14,21 +13,10 @@ import {
   type Task,
   type TaskEvent,
 } from '@vibeboard/contracts'
+import packageJson from '../package.json' with { type: 'json' }
+import { createClient, VibeBoardError, type ClientOptions } from './client.ts'
 
-export interface Options {
-  /** Where VibeBoard runs, without /api. */
-  baseUrl: string
-  /** Name recorded in task history for every change this server makes. */
-  actor: string
-}
-
-export class VibeBoardError extends Error {
-  readonly status: number
-  constructor(message: string, status: number) {
-    super(message)
-    this.status = status
-  }
-}
+export type Options = ClientOptions
 
 const instructions = `VibeBoard là bảng công việc chung giữa chủ dự án và Agent. Quy trình:
 1. Tìm dự án: list_projects với path là thư mục đang làm việc. Nếu chưa có dự án nào khớp, hỏi chủ dự án trước khi tạo.
@@ -53,60 +41,9 @@ function text(value: unknown, note?: string): CallToolResult {
 }
 
 export function createServer({ baseUrl, actor }: Options) {
-  const root = baseUrl.replace(/\/+$/, '') + '/api'
+  const { call, withHistory, change } = createClient({ baseUrl, actor })
 
-  async function call<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
-    let response: Response
-    try {
-      response = await fetch(root + path, {
-        method,
-        headers: { [actorHeader]: actor, ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) },
-        body: data === undefined ? undefined : JSON.stringify(data),
-      })
-    } catch {
-      throw new VibeBoardError(
-        `Không kết nối được VibeBoard tại ${baseUrl}. Nhờ chủ dự án chạy \`pnpm dev\` hoặc \`pnpm start\` trong thư mục VibeBoard, hoặc kiểm tra biến VIBEBOARD_URL.`,
-        0,
-      )
-    }
-    if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as {
-        error?: string
-        issues?: { field: string; message: string }[]
-      }
-      const issues = body.issues?.length ? ' ' + body.issues.map((i) => `${i.field}: ${i.message}`).join('; ') : ''
-      throw new VibeBoardError((body.error ?? `VibeBoard trả về lỗi ${response.status}.`) + issues, response.status)
-    }
-    return (response.status === 204 ? undefined : await response.json()) as T
-  }
-
-  async function withHistory(id: string) {
-    const [task, events] = await Promise.all([
-      call<Task>('/tasks/' + id),
-      call<TaskEvent[]>('/tasks/' + id + '/events'),
-    ])
-    return { task, events }
-  }
-
-  /** PATCH with the version just read, so a change made meanwhile is reported instead of overwritten. */
-  async function change(id: string, changes: Record<string, unknown>, expectedVersion?: number) {
-    const version = expectedVersion ?? (await call<Task>('/tasks/' + id)).version
-    try {
-      return await call<Task>('/tasks/' + id, 'PATCH', { ...changes, expectedVersion: version })
-    } catch (error) {
-      if (error instanceof VibeBoardError && error.status === 409) {
-        const latest = await withHistory(id)
-        throw new VibeBoardError(
-          `${id} vừa được người khác cập nhật (phiên bản ${latest.task.version}). Đọc bản mới dưới đây rồi quyết định có gửi lại không.\n\n` +
-            JSON.stringify(latest, null, 2),
-          409,
-        )
-      }
-      throw error
-    }
-  }
-
-  const server = new McpServer({ name: 'vibeboard', version: '1.0.0' }, { instructions })
+  const server = new McpServer({ name: 'vibeboard', version: packageJson.version }, { instructions })
 
   function tool<Shape extends z.ZodRawShape>(
     name: string,
