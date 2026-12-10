@@ -16,7 +16,7 @@ Nếu công cụ Agent hỗ trợ MCP, dùng server `vibeboard` thay cho các l�
 | `claim_task` | Nhận việc: giao cho agent và chuyển sang in_progress; bị từ chối khi phiên Agent khác đang làm task đó |
 | `update_task` | Sửa trường của task, kể cả `milestone`, `labels`, `dueDate`, `verify`, kèm `comment` nếu cần |
 | `hand_off` | Ghi `result` và `verify`, rồi chuyển sang review; bị từ chối khi chủ dự án có góp ý mà phiên này chưa đọc (gọi `get_task` rồi bàn giao lại) |
-| `add_comment` | Hỏi hoặc ghi chú mà không đổi task |
+| `add_comment` | Ghi chú mà không đổi task; kèm `question: true` khi cần chủ dự án trả lời mới làm tiếp được |
 | `create_task`, `create_project` | Tạo task hoặc dự án mới |
 
 Khi công cụ Agent mở phiên, MCP server báo về bảng mỗi 30 giây kèm tên Agent, tên công cụ và thư mục đang làm. Header của bảng hiện Agent nào đang kết nối và đang làm task nào; phiên biến mất khi công cụ đóng hoặc sau 75 giây không báo.
@@ -96,12 +96,12 @@ curl -fsS -X PATCH "$base/tasks/VB-1" \
   -d '{"status":"review","result":"Đã thêm kiểm tra trường email trống.","verify":"Mở màn hình đăng nhập › bỏ trống email › bấm Đăng nhập › thấy thông báo lỗi.","comment":"Cần bạn xác nhận nội dung thông báo lỗi.","expectedVersion":2}'
 ```
 
-Để hỏi hoặc ghi chú mà không đổi task, gửi bình luận. Bình luận không tăng phiên bản của task.
+Để hỏi hoặc ghi chú mà không đổi task, gửi bình luận. Bình luận không tăng phiên bản của task. Thêm `"question": true` khi cần chủ dự án trả lời mới làm tiếp được: câu hỏi hiện trong mục **Chờ tôi duyệt** và trên thẻ Kanban cho tới khi chủ dự án viết vào task hoặc task được bàn giao.
 
 ```sh
 curl -fsS -X POST "$base/tasks/VB-1/comments" \
   -H 'Content-Type: application/json' -H "$actor" \
-  -d '{"body":"Nên giữ thông báo lỗi bằng tiếng Việt hay song ngữ?"}'
+  -d '{"body":"Nên giữ thông báo lỗi bằng tiếng Việt hay song ngữ?","question":true}'
 ```
 
 Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và kéo sang `done`, hoặc trả lại `in_progress` kèm bình luận nêu điều cần sửa. Chỉ yêu cầu có `X-Actor: me` mới được chuyển task sang `done`; Agent nhận lỗi 403 nếu thử.
@@ -124,8 +124,8 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 | GET | /tasks | Liệt kê task trên nhiều dự án |
 | GET, PATCH, DELETE | /tasks/:id | Đọc, cập nhật hoặc xóa một task |
 | GET | /tasks/:id/events | Lịch sử task: tạo, thay đổi và bình luận, cũ nhất trước |
-| POST | /tasks/:id/comments | Thêm bình luận với `body` |
-| GET | /workspace | Ảnh chụp hiện tại: dự án, task, Agent đang kết nối, 20 hoạt động mới nhất, lần bàn giao của mỗi task đang chờ duyệt và lý do của mỗi task vừa bị trả lại |
+| POST | /tasks/:id/comments | Thêm bình luận với `body`, và `question: true` nếu cần chủ dự án trả lời |
+| GET | /workspace | Ảnh chụp hiện tại: dự án, task, Agent đang kết nối, 20 hoạt động mới nhất, lần bàn giao của mỗi task đang chờ duyệt, câu hỏi chưa được trả lời (`questions`) và lý do của mỗi task vừa bị trả lại |
 | GET | /guide | Đọc hướng dẫn này |
 | GET | /agent-setup | Địa chỉ API và lệnh chạy MCP server trên máy này |
 | GET | /agents | Các phiên Agent đang kết nối qua MCP |

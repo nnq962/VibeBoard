@@ -389,3 +389,42 @@ test('next_task puts returned work and fresh feedback before the queue', async (
   t.after(() => other.client.close())
   assert.equal((await other.call('next_task', { projectId: 'NXT' })).json().next.task.id, 'NXT-1')
 })
+
+test('an Agent asks the owner a question that stays open until it is answered', async (t) => {
+  const { client, call } = await connect()
+  t.after(() => client.close())
+  await owner('POST', '/api/projects', { id: 'ASK', name: 'Hỏi' })
+  for (const title of ['Một', 'Hai']) await owner('POST', '/api/projects/ASK/tasks', { title })
+  const open = async () =>
+    (await app.inject('/api/workspace'))
+      .json()
+      .questions.filter((q: { taskId: string }) => q.taskId.startsWith('ASK'))
+      .map((q: { taskId: string; actor: string; body: string }) => [q.taskId, q.actor, q.body])
+  for (const id of ['ASK-1', 'ASK-2']) await call('claim_task', { id })
+  await call('add_comment', { id: 'ASK-1', body: 'Ghi chú thôi' })
+  assert.deepEqual(await open(), [])
+
+  const asked = await call('add_comment', { id: 'ASK-1', body: 'Màu gì?', question: true })
+  assert.match(asked.text, /Chờ tôi duyệt/)
+  assert.equal(asked.json().question, true)
+  await call('add_comment', { id: 'ASK-1', body: 'Cỡ nào?', question: true })
+  await call('add_comment', { id: 'ASK-2', body: 'Hạn khi nào?', question: true })
+  assert.deepEqual(await open(), [
+    ['ASK-1', 'claude', 'Màu gì?\n\nCỡ nào?'],
+    ['ASK-2', 'claude', 'Hạn khi nào?'],
+  ])
+  // Other edits by the owner are no answer; a comment is, and the owner never asks.
+  await owner('PATCH', '/api/tasks/ASK-1', { priority: 'high' })
+  assert.equal((await open()).length, 2)
+  await owner('POST', '/api/tasks/ASK-1/comments', { body: 'Xanh, cỡ vừa', question: true })
+  assert.deepEqual(
+    (await open()).map((q: string[]) => q[0]),
+    ['ASK-2'],
+  )
+  assert.equal((await call('get_task', { id: 'ASK-1' })).json().events.at(-1).body, 'Xanh, cỡ vừa')
+
+  // A hand-off settles it for good, also when the task comes back.
+  await call('hand_off', { id: 'ASK-2', result: 'Xong' })
+  await owner('PATCH', '/api/tasks/ASK-2', { status: 'in_progress' })
+  assert.deepEqual(await open(), [])
+})

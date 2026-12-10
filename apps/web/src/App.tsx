@@ -69,12 +69,15 @@ export function App() {
   const project =
     projects.find((p) => p.id === locationScope) ??
     (!locationScope ? (projects.find((p) => !p.isDemo) ?? projects[0]) : undefined)
+  // An API older than questions sends none.
+  const questions = workspace?.questions ?? []
+  const asking = new Set(questions.map((question) => question.taskId))
   const review = locationScope === 'review'
   const docs = locationScope === 'docs'
   const scope = project?.id ?? (review ? 'review' : docs ? 'docs' : 'all')
   const pageTitle = project?.name ?? (review ? 'Chờ tôi duyệt' : docs ? 'Tài liệu API' : 'Tất cả công việc')
   const inScope = allTasks.filter((task) =>
-    project ? task.projectId === project.id : !review || task.status === 'review',
+    project ? task.projectId === project.id : !review || task.status === 'review' || asking.has(task.id),
   )
   const filtering = Boolean(search.trim()) || activeFilterCount(filters) > 0
   const tasks = filterTasks(inScope, search, filters)
@@ -154,6 +157,7 @@ export function App() {
         projects={projects}
         scope={scope}
         reviewCount={allTasks.filter((task) => task.status === 'review').length}
+        questionCount={questions.length}
         onSelect={navigate}
         onCreate={(from) => show({ kind: 'project' }, from)}
         onGuide={(from) => show({ kind: 'guide' }, from)}
@@ -249,6 +253,7 @@ export function App() {
                       tasks={tasks}
                       projects={projects}
                       handoffs={workspace.handoffs}
+                      questions={questions}
                       showProject={projects.length > 1}
                       onOpen={openTask}
                       onStale={() => void refresh()}
@@ -288,6 +293,7 @@ export function App() {
                         tasks={tasks}
                         moves={moves}
                         returns={workspace.returns}
+                        questions={questions}
                         connected={new Set(workspace.agents.map((agent) => agent.actor))}
                         labels={workspace.labels}
                         onOpen={openTask}

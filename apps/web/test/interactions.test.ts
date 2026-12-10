@@ -2074,3 +2074,33 @@ test('the drag handle stays hidden from the mouse, and the keyboard reaches it t
   await page.locator('[data-lane="in_progress"] [data-task="KEYS-1"]').waitFor()
   await page.waitForFunction(async () => (await (await fetch('/api/tasks/KEYS-1')).json()).status === 'in_progress')
 })
+
+test('a question from an Agent shows on its card and is answered in the review inbox', async (t) => {
+  const agent = { 'x-actor': 'codex' }
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'QST', name: 'Hỏi đáp' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/QST' }))
+  const task = { title: 'Đổi màu nút', status: 'in_progress', assignee: 'agent' }
+  await app.inject({ method: 'POST', url: '/api/projects/QST/tasks', payload: task, headers: agent })
+  const ask = { body: 'Nút nên màu **xanh** hay đỏ?', question: true }
+  await app.inject({ method: 'POST', url: '/api/tasks/QST-1/comments', payload: ask, headers: agent })
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#QST')
+  const tag = page.locator('[data-task="QST-1"]').getByText('Cần bạn trả lời')
+  await tag.waitFor()
+
+  await page.goto(origin + '/#review')
+  const item = page.getByRole('article', { name: 'Đổi màu nút' })
+  await item.getByText('xanh', { exact: true }).waitFor()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await item.getByRole('button', { name: 'Gửi trả lời' }).click()
+  await item.getByText('Nhập câu trả lời.').waitFor()
+  await item.getByLabel('Trả lời').fill('Màu xanh')
+  await item.getByRole('button', { name: 'Gửi trả lời' }).click()
+  await item.waitFor({ state: 'detached' })
+  const events = (await app.inject('/api/tasks/QST-1/events')).json()
+  assert.deepEqual([events.at(-1).actor, events.at(-1).body], ['me', 'Màu xanh'])
+  await page.goto(origin + '/#QST')
+  await page.locator('[data-task="QST-1"]').waitFor()
+  await tag.waitFor({ state: 'detached' })
+})

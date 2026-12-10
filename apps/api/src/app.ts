@@ -140,6 +140,7 @@ export function buildApp({
     agents: presence.list(),
     activity: store.recentEvents(20),
     handoffs: store.handoffs(),
+    questions: store.questions(),
     returns: store.returns(),
   }))
   app.get('/api/agents', async () => presence.list())
@@ -223,9 +224,10 @@ export function buildApp({
     return store.editTask(request.params.id, changes, actor, sessionOf(request))
   })
   app.get<ById>('/api/tasks/:id/events', async (request) => store.events(request.params.id))
-  app.post<ById>('/api/tasks/:id/comments', async (request, reply) =>
-    reply.code(201).send(store.addComment(request.params.id, createComment.parse(request.body).body, actorOf(request))),
-  )
+  app.post<ById>('/api/tasks/:id/comments', async (request, reply) => {
+    const { body, question } = createComment.parse(request.body)
+    return reply.code(201).send(store.addComment(request.params.id, body, actorOf(request), question))
+  })
   app.delete<ById>('/api/tasks/:id', async (request, reply) => {
     store.deleteTask(request.params.id)
     return reply.code(204).send()

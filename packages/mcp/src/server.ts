@@ -28,7 +28,7 @@ const instructions = `VibeBoard là bảng công việc chung giữa chủ dự 
 1. Tìm dự án: list_projects với path là thư mục đang làm việc. Kết quả có mốc đang làm (activeMilestone), các mốc đang mở và các nhãn của dự án. Nếu chưa có dự án nào khớp, hỏi chủ dự án trước khi tạo.
 2. Lấy việc: next_task (ưu tiên việc bị trả lại hoặc có góp ý mới, rồi việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
 3. claim_task trước khi bắt tay vào làm; task mà phiên Agent khác đang làm thì không nhận được, hãy chọn việc khác. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới.
-4. Trong lúc làm, add_comment khi cần hỏi chủ dự án hoặc ghi lại quyết định quan trọng.
+4. Trong lúc làm, add_comment để ghi lại quyết định quan trọng. Khi cần chủ dự án trả lời mới làm tiếp được, add_comment với question: true rồi dừng lại chờ.
 5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
 Chỉ chủ dự án được duyệt sang done. Khi một thao tác báo xung đột phiên bản, đọc lại task bằng get_task rồi quyết định có gửi lại hay không.`
 
@@ -409,12 +409,22 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
     'add_comment',
     {
       title: 'Bình luận',
-      description: 'Gửi câu hỏi hoặc ghi chú vào lịch sử task mà không đổi task.',
-      inputSchema: { id: taskId, body: z.string().min(1).max(taskLimits.comment) },
+      description:
+        'Gửi câu hỏi hoặc ghi chú vào lịch sử task mà không đổi task. Khi cần chủ dự án trả lời mới làm tiếp được, truyền question: true để câu hỏi hiện ở mục Chờ tôi duyệt.',
+      inputSchema: {
+        id: taskId,
+        body: z.string().min(1).max(taskLimits.comment),
+        question: z.boolean().optional().describe('true khi cần chủ dự án trả lời mới làm tiếp được'),
+      },
     },
-    async ({ id, body }) => {
-      const event = await call<TaskEvent>('/tasks/' + id + '/comments', 'POST', { body })
-      return text(event, await feedbackNote(id))
+    async ({ id, body, question }) => {
+      const event = await call<TaskEvent>('/tasks/' + id + '/comments', 'POST', {
+        body,
+        // Left out otherwise, so a board still running an older version takes an ordinary comment.
+        ...(question ? { question } : {}),
+      })
+      const asked = question && 'Câu hỏi đã hiện cho chủ dự án ở mục Chờ tôi duyệt. Đọc câu trả lời bằng get_task.'
+      return text(event, [asked, await feedbackNote(id)].filter(Boolean).join('\n\n') || undefined)
     },
   )
 
@@ -435,7 +445,7 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
               (projectId
                 ? `Dùng VibeBoard, dự án ${projectId}.`
                 : 'Dùng VibeBoard. Tìm dự án bằng list_projects với path là thư mục đang làm việc.') +
-              ' Gọi next_task, đọc mô tả và lịch sử, rồi claim_task. Làm việc trong repo của dự án, chạy kiểm tra mà dự án yêu cầu, rồi hand_off với result nêu rõ đã làm gì và verify ghi cách kiểm tra, cả hai viết bằng Markdown. Nếu thiếu thông tin, add_comment để hỏi và dừng lại chờ trả lời.',
+              ' Gọi next_task, đọc mô tả và lịch sử, rồi claim_task. Làm việc trong repo của dự án, chạy kiểm tra mà dự án yêu cầu, rồi hand_off với result nêu rõ đã làm gì và verify ghi cách kiểm tra, cả hai viết bằng Markdown. Nếu thiếu thông tin, add_comment với question: true để hỏi và dừng lại chờ trả lời.',
           },
         },
       ],

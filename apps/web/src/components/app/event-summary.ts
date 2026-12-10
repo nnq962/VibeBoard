@@ -35,7 +35,7 @@ function describe(change: TaskChange): string {
 /** One line for a history entry, e.g. "đã chuyển từ Đang làm sang Chờ duyệt". */
 export function eventSummary(event: TaskEvent) {
   if (event.kind === 'created') return 'đã tạo công việc'
-  if (event.kind === 'comment') return 'đã bình luận'
+  if (event.kind === 'comment') return event.question ? 'cần bạn trả lời' : 'đã bình luận'
   // Entries brought in from an export may carry no detail of what changed.
   if (!event.changes.length) return 'đã cập nhật công việc'
   return 'đã ' + event.changes.map(describe).join(', ')

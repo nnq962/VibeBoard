@@ -64,6 +64,7 @@ function agentNotice(event: ActivityEvent): Notice | undefined {
   let title: string
   if (status === 'review') title = 'đã gửi duyệt'
   else if (status && Object.hasOwn(statusNames, status)) title = '→ ' + statusNames[status as keyof typeof statusNames]
+  else if (event.question) title = 'cần bạn trả lời'
   else if (event.kind === 'comment') title = 'có bình luận mới'
   else return
   return { taskId: event.taskId, title: event.taskId + ' ' + title, detail: event.actor + ' · ' + event.taskTitle }

@@ -27,12 +27,13 @@ interface NavProps {
   projects: Project[]
   scope: string
   reviewCount: number
+  questionCount: number
   onSelect: (scope: string) => void
   onCreate: (from: HTMLElement | null) => void
   onGuide: (from: HTMLElement | null) => void
 }
 
-export function Sidebar({ projects, scope, reviewCount, onSelect, onCreate, onGuide }: NavProps) {
+export function Sidebar({ projects, scope, reviewCount, questionCount, onSelect, onCreate, onGuide }: NavProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   function follow(event: MouseEvent<HTMLAnchorElement>, id: string) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -104,12 +105,17 @@ export function Sidebar({ projects, scope, reviewCount, onSelect, onCreate, onGu
                       <Icon />
                       <span>{label}</span>
                     </SidebarMenuButton>
-                    {id === 'review' && reviewCount > 0 && (
+                    {id === 'review' && reviewCount + questionCount > 0 && (
                       <SidebarMenuBadge
                         className="text-muted-foreground"
-                        aria-label={reviewCount + ' công việc chờ duyệt'}
+                        aria-label={[
+                          reviewCount && reviewCount + ' công việc chờ duyệt',
+                          questionCount && questionCount + ' câu hỏi chờ trả lời',
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
                       >
-                        <SlidingNumber number={reviewCount} initiallyStable />
+                        <SlidingNumber number={reviewCount + questionCount} initiallyStable />
                       </SidebarMenuBadge>
                     )}
                   </SidebarMenuItem>

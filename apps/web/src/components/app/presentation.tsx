@@ -123,6 +123,15 @@ export function Owner({ assignee, actor }: { assignee: Assignee; actor?: string 
   )
 }
 
+/** Marks a task whose Agent waits for the owner's answer; hovering shows the question when given. */
+export function QuestionTag({ question }: { question?: string }) {
+  return (
+    <Badge variant="secondary" className={tones.amber} title={question}>
+      Cần bạn trả lời
+    </Badge>
+  )
+}
+
 /** Marks a task the owner sent back from review; `reason` shows on hover. */
 export function ReturnedTag({ reason }: { reason: string }) {
   return (

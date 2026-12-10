@@ -50,6 +50,8 @@ export const activityQuery = z.strictObject({
 
 export const createComment = z.strictObject({
   body: commentBody.min(1, 'Nhập nội dung bình luận.'),
+  /** The Agent needs an answer from the owner to go on. */
+  question: z.boolean().default(false),
 })
 
 /** Drops Vietnamese diacritics so "Đăng nhập" can be matched or turned into an ASCII code. */
@@ -242,6 +244,7 @@ const exportedEvent = z.object({
   actor,
   kind: z.enum(eventKinds),
   body: commentBody.default(''),
+  question: z.boolean().default(false),
   createdAt: z.iso.datetime({ error: 'createdAt cần dạng ISO 8601.' }),
   changes: z.array(exportedChange).default([]),
 })
@@ -356,6 +359,8 @@ export interface TaskEvent {
   actor: string
   kind: EventKind
   body: string
+  /** An Agent's comment that asks the owner something. */
+  question: boolean
   changes: TaskChange[]
   createdAt: string
 }
@@ -376,6 +381,14 @@ export interface AgentSession {
 export interface ActivityEvent extends TaskEvent {
   taskTitle: string
   projectId: string
+}
+
+/** What an Agent asked on a task and the owner has not answered yet; several questions are joined. */
+export interface Question {
+  taskId: string
+  actor: string
+  body: string
+  createdAt: string
 }
 
 /** Work an Agent already started that the owner wants more of: sent back from review, or commented on since. */
@@ -407,6 +420,8 @@ export interface Workspace {
   activity: ActivityEvent[]
   /** One per task now in review that reached it through a change, rather than being created there. */
   handoffs: Handoff[]
+  /** One per task to do or in progress with an unanswered question, the longest waiting first. */
+  questions: Question[]
   /** Tasks in progress whose latest status change sent them back from review, with the reason. */
   returns: Handoff[]
 }

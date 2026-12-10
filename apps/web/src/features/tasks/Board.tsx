@@ -6,13 +6,14 @@ import { Feedback } from '@dnd-kit/dom'
 import { ScrollFade } from '@animate-ui/react/primitives/effects/scroll-fade'
 import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number'
 import { spring, toCssTiming, useTempoTransition } from '@animate-ui/react/utils/motion'
-import { statuses, type Handoff, type Label, type Status, type Task } from '@vibeboard/contracts'
+import { statuses, type Handoff, type Label, type Question, type Status, type Task } from '@vibeboard/contracts'
 import { isAgent } from '@/components/app/ActorName'
 import {
   DueTag,
   LabelChip,
   Owner,
   PriorityTag,
+  QuestionTag,
   ReturnedTag,
   StatusMark,
   statusNames,
@@ -33,6 +34,8 @@ interface BoardProps {
   moves: ReadonlyMap<string, unknown>
   /** Tasks the owner sent back from review, with the reason. */
   returns: Handoff[]
+  /** What Agents asked and wait for the owner to answer. */
+  questions: Question[]
   /** Names of the Agents connected through MCP right now. */
   connected: ReadonlySet<string>
   /** Labels of every project, for the chips' colors. */
@@ -125,6 +128,7 @@ function TaskCard({
   task,
   pending,
   returned,
+  question,
   flash,
   working,
   labels,
@@ -133,6 +137,7 @@ function TaskCard({
   task: Task
   pending: boolean
   returned?: Handoff
+  question?: Question
   flash: boolean
   working: boolean
   labels: Label[]
@@ -160,15 +165,16 @@ function TaskCard({
     >
       {working && <WorkingEdge dragging={isDragging} />}
       <CardHeader className="gap-2">
-        <div className="flex min-h-5 items-center justify-between gap-1">
-          <span className="flex min-w-0 items-center gap-1.5">
+        {/* Wraps in a narrow lane, where the id, milestone, a status tag and the priority do not fit one line. */}
+        <div className="flex min-h-5 flex-wrap items-center justify-between gap-1">
+          <span className="flex max-w-full min-w-0 items-center gap-1.5">
             <span className="font-mono text-[11px] tracking-wide text-muted-foreground">{task.id}</span>
             {task.milestone && (
               <span className="truncate text-[11px] text-muted-foreground/80" title={'Mốc ' + task.milestone}>
                 · {task.milestone}
               </span>
             )}
-            {returned && <ReturnedTag reason={returned.note} />}
+            {question ? <QuestionTag question={question.body} /> : returned && <ReturnedTag reason={returned.note} />}
           </span>
           {task.priority !== 'normal' && <PriorityTag priority={task.priority} />}
         </div>
@@ -236,6 +242,7 @@ function Lane({
   moves,
   dragging,
   returns,
+  questions,
   flashing,
   connected,
   labels,
@@ -248,6 +255,7 @@ function Lane({
   /** Where in this lane the dragged card would land, or null when it is over another lane. */
   drop: LaneDrop | null
   returns: ReadonlyMap<string, Handoff>
+  questions: ReadonlyMap<string, Question>
   flashing: ReadonlySet<string>
   connected: ReadonlySet<string>
   labels: Label[]
@@ -301,6 +309,7 @@ function Lane({
               task={task}
               pending={moves.has(task.id)}
               returned={returns.get(task.id)}
+              question={questions.get(task.id)}
               flash={flashing.has(task.id)}
               working={task.status === 'in_progress' && connected.has(task.updatedBy)}
               labels={labels}
@@ -337,7 +346,17 @@ function Lane({
   )
 }
 
-export function Board({ tasks: unordered, moves, returns, connected, labels, onOpen, onAdd, onMove }: BoardProps) {
+export function Board({
+  tasks: unordered,
+  moves,
+  returns,
+  questions,
+  connected,
+  labels,
+  onOpen,
+  onAdd,
+  onMove,
+}: BoardProps) {
   // Each lane shows its cards by rank, lowest first.
   const tasks = unordered.toSorted((a, b) => a.rank - b.rank)
   const [dragging, setDragging] = useState(false)
@@ -345,6 +364,7 @@ export function Board({ tasks: unordered, moves, returns, connected, labels, onO
   const flashing = useAgentChanges(tasks)
   const move = useTempoTransition(spring.reflow)
   const returnedTasks = new Map(returns.map((note) => [note.taskId, note]))
+  const openQuestions = new Map(questions.map((question) => [question.taskId, question]))
   const suppressClick = useRef(0)
   const board = useRef<HTMLDivElement>(null)
   const keyboardTask = useRef<string | null>(null)
@@ -487,6 +507,7 @@ export function Board({ tasks: unordered, moves, returns, connected, labels, onO
             dragging={dragging}
             drop={laneDrop.drop?.lane === status ? laneDrop.drop : null}
             returns={returnedTasks}
+            questions={openQuestions}
             connected={connected}
             labels={labels}
             flashing={flashing}

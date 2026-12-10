@@ -18,6 +18,7 @@ import type {
   ProjectImport,
   ProjectInput,
   ProjectPatch,
+  Question,
   Task,
   TaskChange,
   TaskEvent,
@@ -94,7 +95,7 @@ function byKey(a: string, b: string) {
 }
 
 function asEvent(row: Record<string, unknown>): TaskEvent {
-  return { ...row, changes: JSON.parse(row.changes as string) } as TaskEvent
+  return { ...row, question: Boolean(row.question), changes: JSON.parse(row.changes as string) } as TaskEvent
 }
 
 export function openStore(filename: string, seedDemo = true) {
@@ -245,12 +246,13 @@ export function openStore(filename: string, seedDemo = true) {
     body = '',
     changes: TaskChange[] = [],
     createdAt = new Date().toISOString(),
+    question = false,
   ) {
     const row = db
       .prepare(
-        'INSERT INTO task_events (taskId, actor, kind, body, changes, createdAt) VALUES (?, ?, ?, ?, ?, ?) RETURNING *',
+        'INSERT INTO task_events (taskId, actor, kind, body, changes, createdAt, question) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *',
       )
-      .get(taskId, actor, kind, body, JSON.stringify(changes), createdAt)
+      .get(taskId, actor, kind, body, JSON.stringify(changes), createdAt, Number(question))
     return asEvent(row!)
   }
   /** A rank above every task now in `status`: new and newly moved tasks show at the top of their lane. */
@@ -330,7 +332,7 @@ export function openStore(filename: string, seedDemo = true) {
     setLabels(id, labelIds(projectId, t.labels))
     if (!imported?.events.length) insertEvent(id, actor, 'created', '', [], createdAt)
     for (const e of imported?.events ?? [])
-      insertEvent(id, e.actor, e.kind, e.body, e.changes, new Date(e.createdAt).toISOString())
+      insertEvent(id, e.actor, e.kind, e.body, e.changes, new Date(e.createdAt).toISOString(), e.question)
     return task(id)
   }
 
@@ -496,7 +498,7 @@ export function openStore(filename: string, seedDemo = true) {
     exportProject(id: string) {
       const p = project(id)
       const history = db.prepare(
-        'SELECT actor, kind, body, changes, createdAt FROM task_events WHERE taskId = ? ORDER BY id',
+        'SELECT actor, kind, body, changes, createdAt, question FROM task_events WHERE taskId = ? ORDER BY id',
       )
       return {
         format: exportFormat,
@@ -521,7 +523,14 @@ export function openStore(filename: string, seedDemo = true) {
             events: history
               .all(t.id)
               .map(asEvent)
-              .map(({ actor, kind, body, changes, createdAt }) => ({ actor, kind, body, changes, createdAt })),
+              .map(({ actor, kind, body, changes, createdAt, question }) => ({
+                actor,
+                kind,
+                body,
+                changes,
+                createdAt,
+                question,
+              })),
           })),
       } satisfies ProjectExport
     },
@@ -600,6 +609,29 @@ export function openStore(filename: string, seedDemo = true) {
         .filter((row) => row.previous === 'review')
         .map(({ previous: _previous, ...note }) => note)
     },
+    /** Questions stay open until the owner writes on the task or the Agent hands it off anyway. */
+    questions(): Question[] {
+      const rows = db
+        .prepare(
+          `SELECT q.taskId, q.actor, q.body, q.createdAt FROM task_events q JOIN tasks t ON t.id = q.taskId
+          WHERE q.question = 1 AND t.status IN ('todo', 'in_progress') AND NOT EXISTS (
+            SELECT 1 FROM task_events e WHERE e.taskId = q.taskId AND e.id > q.id AND (
+              (e.actor = ? AND e.body <> '') OR EXISTS (
+                SELECT 1 FROM json_each(e.changes) c
+                WHERE c.value ->> 'field' = 'status' AND c.value ->> 'to' IN ('review', 'done')
+              )
+            )
+          )
+          ORDER BY q.id`,
+        )
+        .all(ownerActor) as unknown as Question[]
+      const open = new Map<string, Question>()
+      for (const row of rows) {
+        const first = open.get(row.taskId)
+        open.set(row.taskId, first ? { ...first, body: first.body + '\n\n' + row.body } : row)
+      }
+      return [...open.values()]
+    },
     /** Tasks the owner sent back, then tasks under way or in review that the owner wrote on after any Agent did. */
     followUps(): FollowUp[] {
       const open = new Set(tasks().flatMap((t) => (t.assignee === 'me' ? [] : [t.id])))
@@ -633,10 +665,11 @@ export function openStore(filename: string, seedDemo = true) {
       task(id)
       return db.prepare('SELECT * FROM task_events WHERE taskId = ? ORDER BY id').all(id).map(asEvent)
     },
-    addComment(id: string, body: string, actor: string) {
+    addComment(id: string, body: string, actor: string, question = false) {
       return transaction(() => {
         task(id)
-        return insertEvent(id, actor, 'comment', body)
+        // Only an Agent asks; the owner's comments are the answers.
+        return insertEvent(id, actor, 'comment', body, [], undefined, question && actor !== ownerActor)
       })
     },
     editProject(id: string, { activeMilestone, ...changes }: ProjectPatch) {

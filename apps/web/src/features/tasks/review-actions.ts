@@ -15,9 +15,14 @@ export function returnTask(task: Task, reason: string) {
   })
 }
 
+/** Answer what an Agent asked on a task; writing on it is what closes the question. */
+export function answerQuestion(task: Task, answer: string) {
+  return api('/tasks/' + task.id + '/comments', 'POST', { body: answer })
+}
+
 /** The check both the drawer and the inbox apply to a return reason; empty means it is fine. */
-export function reasonError(reason: string, limit: number) {
+export function reasonError(reason: string, limit: number, missing = 'Nhập nội dung bình luận.') {
   const body = reason.trim()
-  if (!body) return 'Nhập nội dung bình luận.'
-  return body.length > limit ? 'Bình luận tối đa 8.000 ký tự.' : ''
+  if (!body) return missing
+  return body.length > limit ? 'Nội dung tối đa 8.000 ký tự.' : ''
 }

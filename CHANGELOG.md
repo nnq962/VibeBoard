@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.10.0 · 2026-12-11
+
+- Agent hỏi được bạn bằng câu hỏi riêng: thẻ Kanban hiện nhãn "Cần bạn trả lời", câu hỏi nằm đầu mục Chờ tôi duyệt kèm ô trả lời ngay tại đó. Trả lời xong thì nhãn tự hết.
+
 ## 1.9.0 · 2026-12-11
 
 - Agent hỏi việc tiếp theo thì được gợi ý trước việc bạn vừa trả lại, rồi việc đang làm hoặc chờ duyệt có bình luận mới của bạn; bạn chỉ cần nhắn "làm việc tiếp theo" mà không phải nhớ mã task.
