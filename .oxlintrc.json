@@ -51,6 +51,13 @@
       {
         "allow": ["**/*.css"]
       }
+    ],
+    "jsx-a11y/no-noninteractive-tabindex": [
+      "error",
+      {
+        "tags": ["pre"],
+        "roles": ["tabpanel", "region"]
+      }
     ]
   }
 }

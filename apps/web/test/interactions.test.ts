@@ -567,6 +567,13 @@ test('borders and focus rings are never cut off and the page never scrolls sidew
   const screens: [string, string, (page: Page) => Promise<void>][] = [
     ['board', '/#VB', async () => {}],
     [
+      'docs',
+      '/#docs',
+      async (page) => {
+        await page.getByRole('heading', { name: 'Dùng qua MCP' }).waitFor()
+      },
+    ],
+    [
       'review return form',
       '/#review',
       async (page) => {
@@ -589,7 +596,7 @@ test('borders and focus rings are never cut off and the page never scrolls sidew
       const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: 'reduce' })
       t.after(() => page.close())
       await page.goto(origin + path)
-      await page.locator('[data-task], article').first().waitFor()
+      if (path !== '/#docs') await page.locator('[data-task], article').first().waitFor()
       await open(page)
       await page.waitForTimeout(400)
       assert.deepEqual(await findClippedControls(page), [], `${width}px ${name}: nothing clipped`)
@@ -667,4 +674,29 @@ test('on a busy machine a dropped card still goes straight to its new lane, and 
   await page.waitForTimeout(2600)
   const glide = new Set(await recorded())
   assert(glide.size > 4, 'an Agent move passes through positions between the lanes: ' + [...glide].join(' '))
+})
+
+test('the API docs read as a page: an outline that follows the reading, and code that copies', async (t) => {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    permissions: ['clipboard-read', 'clipboard-write'],
+  })
+  t.after(() => context.close())
+  const page = await context.newPage()
+  await page.goto(origin + '/#VB')
+  await page.getByRole('link', { name: 'Tài liệu API' }).click()
+  await page.getByRole('heading', { name: 'Tài liệu API', level: 1 }).waitFor()
+  assert.equal(await page.getByRole('link', { name: 'Bản văn bản cho Agent' }).getAttribute('href'), '/api/guide')
+
+  const outline = page.getByRole('navigation', { name: 'Mục lục' })
+  await outline.getByRole('button', { name: 'Dùng qua MCP' }).and(page.locator('[aria-current="location"]')).waitFor()
+  await page.evaluate(() => document.getElementById('ban-giao')!.scrollIntoView({ block: 'start' }))
+  await outline.getByRole('button', { name: 'Bàn giao' }).and(page.locator('[aria-current="location"]')).waitFor()
+  await outline.getByRole('button', { name: 'Tham chiếu' }).click()
+  await outline.getByRole('button', { name: 'Tham chiếu' }).and(page.locator('[aria-current="location"]')).waitFor()
+
+  await page.locator('.docs-code').first().getByRole('button', { name: 'Sao chép' }).click()
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^claude mcp add --scope user vibeboard/)
+  // The guide's placeholder path is replaced by this checkout's.
+  assert.equal(await page.getByText('/đường/dẫn/VibeBoard').count(), 0)
 })

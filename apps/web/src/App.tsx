@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/toast'
 import { AgentGuide } from '@/features/agent/AgentGuide'
 import { AgentStatus } from '@/features/agent/AgentStatus'
+import { DocsPage } from '@/features/docs/DocsPage'
 import { ProjectForm } from '@/features/projects/ProjectForm'
 import { ProjectHeader } from '@/features/projects/ProjectHeader'
 import { Sidebar } from '@/features/shell/Sidebar'
@@ -70,8 +71,9 @@ export function App() {
     projects.find((p) => p.id === locationScope) ??
     (!locationScope ? (projects.find((p) => !p.isDemo) ?? projects[0]) : undefined)
   const review = locationScope === 'review'
-  const scope = project?.id ?? (review ? 'review' : 'all')
-  const pageTitle = project?.name ?? (review ? 'Chờ tôi duyệt' : 'Tất cả công việc')
+  const docs = locationScope === 'docs'
+  const scope = project?.id ?? (review ? 'review' : docs ? 'docs' : 'all')
+  const pageTitle = project?.name ?? (review ? 'Chờ tôi duyệt' : docs ? 'Tài liệu API' : 'Tất cả công việc')
   const inScope = allTasks.filter((task) =>
     project ? task.projectId === project.id : !review || task.status === 'review',
   )
@@ -154,6 +156,7 @@ export function App() {
       <SidebarInset className="min-w-0">
         <WorkspaceBar
           project={project}
+          docs={docs}
           status={
             <>
               {workspace && (
@@ -188,7 +191,9 @@ export function App() {
               </AlertDescription>
             </Alert>
           )}
-          {!workspace ? (
+          {docs ? (
+            <DocsPage />
+          ) : !workspace ? (
             !connectionError && (
               <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
                 <MotionIcon name="loading" mode="loop" className="size-4" />

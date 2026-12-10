@@ -19,7 +19,7 @@ import {
   SidebarSeparator,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { AddIcon, BrandIcon, CloseIcon, FolderIcon, GuideIcon, ListIcon, ReviewIcon } from '@/icons'
+import { AddIcon, BrandIcon, CloseIcon, DocsIcon, FolderIcon, GuideIcon, ListIcon, ReviewIcon } from '@/icons'
 import { cn } from '@/lib/utils'
 import { version } from '../../../package.json'
 
@@ -168,6 +168,23 @@ export function Sidebar({ projects, scope, reviewCount, onSelect, onCreate, onGu
             >
               <GuideIcon />
               <span>Hướng dẫn Agent</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              isActive={scope === 'docs'}
+              tooltip="Tài liệu API"
+              render={
+                <a
+                  href="#docs"
+                  aria-current={scope === 'docs' ? 'page' : undefined}
+                  aria-label="Tài liệu API"
+                  onClick={(e) => follow(e, 'docs')}
+                />
+              }
+            >
+              <DocsIcon />
+              <span>Tài liệu API</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

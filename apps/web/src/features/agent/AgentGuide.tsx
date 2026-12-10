@@ -75,12 +75,7 @@ export function AgentGuide({ project, onClose }: { project?: Project; onClose: (
       onClose={onClose}
       footer={
         <div className="action-row">
-          <a
-            href="/api/guide"
-            target="_blank"
-            rel="noreferrer"
-            className={cn(buttonVariants({ variant: 'link' }), 'mr-auto px-0')}
-          >
+          <a href="#docs" onClick={onClose} className={cn(buttonVariants({ variant: 'link' }), 'mr-auto px-0')}>
             Tài liệu API
           </a>
           <CopyText content={prompt} label="Sao chép yêu cầu" />

@@ -46,6 +46,10 @@ pnpm exec shadcn add <component>
 pnpm dlx @animate-ui/cli@latest animate <component>
 ```
 
+## Tài liệu API
+
+Trang `#docs` (`features/docs/DocsPage.tsx`) hiển thị `docs/agent-guide.md` qua `/api/guide`, nên chỉ sửa nội dung ở file Markdown đó: Agent vẫn đọc bản văn bản tại `/api/guide`. Tiêu đề `##` và `###` thành mục lục; khối mã có nút sao chép; đường dẫn `/đường/dẫn/VibeBoard` được thay bằng thư mục thật của máy.
+
 ## Kiểm tra
 
 Chạy `pnpm lint`, `pnpm test`, `pnpm build` và `pnpm test:web` từ thư mục gốc. `pnpm format` sửa định dạng và các lỗi lint tự sửa được.
