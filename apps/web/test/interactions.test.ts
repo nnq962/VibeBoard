@@ -1220,3 +1220,50 @@ test('results and verify steps show as Markdown and copy with their formatting',
   await item.scrollIntoViewIfNeeded()
   await item.screenshot({ path: '/private/tmp/claude-501/s/477634460655/scratchpad/ui/rich-inbox.png' })
 })
+
+test('a wide table or long code line scrolls inside its own box, never the whole panel or inbox', async (t) => {
+  const columns = ['Chế độ', 'Đầu vào', 'Có âm đầu', 'Tạo xong', 'Thời lượng âm thanh', 'RTF', 'Ghi chú dài']
+  const result = [
+    '| ' + columns.join(' | ') + ' |',
+    '|' + columns.map(() => ' --- ').join('|') + '|',
+    '| Streaming | Đoạn dài | 541 ms | 8,55 s | 12,40 s | 0,689 | trung vị 5 lượt |',
+    '',
+    '```bash',
+    'export HF_HOME="$HOME/CHO-1/hf-cache" HF_HUB_OFFLINE=1 && ../tools/uv run --frozen --no-sync python ../benchmark.py stream',
+    '```',
+  ].join('\n')
+  const me = { 'x-actor': 'me' }
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'WIDE', name: 'Rộng' }, headers: me })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/WIDE' }))
+  await app.inject({ method: 'POST', url: '/api/projects/WIDE/tasks', payload: { title: 'Đo độ trễ' }, headers: me })
+  await app.inject({
+    method: 'PATCH',
+    url: '/api/tasks/WIDE-1',
+    payload: { status: 'review', result },
+    headers: { 'x-actor': 'codex' },
+  })
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  // Every element that scrolls sideways, besides the table and code boxes meant to.
+  const sideways = (root: string) =>
+    page.locator(root).evaluate((el) =>
+      [el, ...el.querySelectorAll('*')]
+        .filter((node) => node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX !== 'visible')
+        .filter((node) => !node.matches('.rich-table, pre, .sr-only'))
+        .map((node) => node.className.toString()),
+    )
+
+  await page.goto(origin + '/#review')
+  const item = page.locator('article').filter({ hasText: 'Đo độ trễ' })
+  await item.getByRole('region', { name: 'Bảng' }).waitFor()
+  assert.deepEqual(await sideways('[aria-label="Công việc chờ duyệt"]'), [])
+  assert.ok(await item.locator('.rich-table').evaluate((el) => el.scrollWidth > el.clientWidth))
+
+  await item.getByRole('button', { name: 'Đo độ trễ' }).click()
+  const detail = page.getByRole('dialog', { name: 'Đo độ trễ' })
+  await detail.getByRole('region', { name: 'Bảng' }).waitFor()
+  assert.deepEqual(await sideways('[role="dialog"]'), [])
+  const panel = await detail.boundingBox()
+  const code = await detail.locator('pre').boundingBox()
+  assert.ok(code!.x + code!.width <= panel!.x + panel!.width + 1, 'the code box stays inside the panel')
+})

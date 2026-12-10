@@ -225,6 +225,9 @@ textarea,
   /* Markdown written by the owner or an Agent (components/app/RichText.tsx): compact, in the panel's text size. */
   .rich-text {
     @apply text-sm leading-relaxed wrap-anywhere text-foreground/90;
+    /* Its width comes from the panel, never from a wide table or code line inside: those scroll on their own
+       instead of widening every grid or flex parent up to the panel, which then scrolls sideways. */
+    contain: inline-size;
   }
   .rich-text > :first-child {
     @apply mt-0;
