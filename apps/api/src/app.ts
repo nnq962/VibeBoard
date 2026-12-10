@@ -10,12 +10,14 @@ import {
   agentHeartbeat,
   agentHeartbeatSeconds,
   createComment,
+  createMilestone,
   createProject,
   createTask,
   defaultActor,
   ownerActor,
   type Status,
   taskQuery,
+  updateMilestone,
   updateProject,
   updateTask,
 } from '@vibeboard/contracts'
@@ -32,6 +34,13 @@ interface Options {
 }
 
 type ById = { Params: { id: string } }
+
+/** A numeric id from the URL, or 404 like any id that names nothing. */
+function numericId(id: string, what: string) {
+  const value = Number(id)
+  if (!Number.isInteger(value) || value < 1) throw new StoreError(404, `Không tìm thấy ${what}.`)
+  return value
+}
 const loopback = new Set(['localhost', '127.0.0.1', '[::1]'])
 const defaultDb = fileURLToPath(new URL('../../../data/vibeboard.sqlite', import.meta.url))
 const webDist = fileURLToPath(new URL('../../web/dist/', import.meta.url))
@@ -94,6 +103,7 @@ export function buildApp({
   }))
   app.get('/api/workspace', async () => ({
     projects: store.projects(),
+    milestones: store.milestones(),
     tasks: store.tasks(),
     agents: presence.list(),
     activity: store.recentEvents(20),
@@ -119,6 +129,17 @@ export function buildApp({
   )
   app.delete<ById>('/api/projects/:id', async (request, reply) => {
     store.deleteProject(request.params.id)
+    return reply.code(204).send()
+  })
+  app.get<ById>('/api/projects/:id/milestones', async (request) => store.milestones(request.params.id))
+  app.post<ById>('/api/projects/:id/milestones', async (request, reply) =>
+    reply.code(201).send(store.addMilestone(request.params.id, createMilestone.parse(request.body))),
+  )
+  app.patch<ById>('/api/milestones/:id', async (request) =>
+    store.editMilestone(numericId(request.params.id, 'mốc'), updateMilestone.parse(request.body)),
+  )
+  app.delete<ById>('/api/milestones/:id', async (request, reply) => {
+    store.deleteMilestone(numericId(request.params.id, 'mốc'))
     return reply.code(204).send()
   })
   app.get<ById>('/api/projects/:id/tasks', async (request) => {

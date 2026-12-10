@@ -1,5 +1,13 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
-import { createTask, taskLimits, type Project, type Status, type Task, type TaskInput } from '@vibeboard/contracts'
+import {
+  createTask,
+  taskLimits,
+  type Milestone,
+  type Project,
+  type Status,
+  type Task,
+  type TaskInput,
+} from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
 import { EditorActions } from '@/components/app/EditorActions'
 import { Choice, Input, Textarea } from '@/components/app/form-fields'
@@ -16,7 +24,15 @@ import { fieldMessages, useFormFeedback } from '@/hooks/use-form-feedback'
 import { api, ApiError, messageOf } from '@/lib/api'
 import { TaskConflict } from './TaskConflict'
 
-function initialValues(status: Status, task?: Task): TaskInput {
+const noMilestone = '__none__'
+
+/** A new task starts in the project's active milestone while that milestone is open. */
+function defaultMilestone(projectId: string, projects: Project[], milestones: Milestone[]) {
+  const active = projects.find((p) => p.id === projectId)?.activeMilestone
+  return milestones.some((m) => m.projectId === projectId && m.name === active && !m.closed) ? active! : null
+}
+
+function initialValues(status: Status, milestone: string | null, task?: Task): TaskInput {
   return {
     title: task?.title ?? '',
     description: task?.description ?? '',
@@ -24,6 +40,7 @@ function initialValues(status: Status, task?: Task): TaskInput {
     status: task?.status ?? status,
     priority: task?.priority ?? 'normal',
     assignee: task?.assignee ?? 'unassigned',
+    milestone: task ? task.milestone : milestone,
   }
 }
 
@@ -32,6 +49,7 @@ export function TaskForm({
   task,
   latestTask,
   projects,
+  milestones,
   initialProject,
   status,
   onReload,
@@ -41,6 +59,7 @@ export function TaskForm({
   task?: Task
   latestTask?: Task
   projects: Project[]
+  milestones: Milestone[]
   initialProject: string
   status: Status
   onReload: () => void
@@ -48,8 +67,14 @@ export function TaskForm({
   onClose: () => void
 }) {
   const formId = useId()
-  const [values, setValues] = useState(() => initialValues(status, task))
   const [projectId, setProjectId] = useState(task?.projectId ?? initialProject)
+  const [values, setValues] = useState(() =>
+    initialValues(status, defaultMilestone(projectId, projects, milestones), task),
+  )
+  // Closed milestones are left out, except the one the task is already in.
+  const milestoneChoices = milestones.filter(
+    (m) => m.projectId === projectId && (!m.closed || m.name === task?.milestone),
+  )
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -62,7 +87,7 @@ export function TaskForm({
       ? 'Chọn một dự án hiện có cho công việc.'
       : 'Tạo dự án trước khi thêm công việc.'
   }
-  const feedback = useFormFeedback({ ...values, projectId }, messages)
+  const feedback = useFormFeedback({ ...values, milestone: values.milestone ?? '', projectId }, messages)
   const { formRef } = feedback
 
   useEffect(() => {
@@ -157,7 +182,10 @@ export function TaskForm({
             required
             value={projectId}
             choices={Object.fromEntries(projects.map((p) => [p.id, p.name]))}
-            onChange={setProjectId}
+            onChange={(next) => {
+              setProjectId(next)
+              field('milestone', defaultMilestone(next, projects, milestones))
+            }}
           />
         )}
         <Input
@@ -187,6 +215,17 @@ export function TaskForm({
           icon={(status) => <StatusMark status={status} />}
           onChange={(v) => field('status', v)}
         />
+        {milestoneChoices.length > 0 && (
+          <Choice
+            label="Mốc"
+            value={values.milestone ?? noMilestone}
+            choices={{
+              [noMilestone]: 'Không có mốc',
+              ...Object.fromEntries(milestoneChoices.map((m) => [m.name, m.closed ? m.name + ' (đã đóng)' : m.name])),
+            }}
+            onChange={(v) => field('milestone', v === noMilestone ? null : v)}
+          />
+        )}
         <div className="field-pair">
           <Choice
             {...feedback.field('priority')}

@@ -3,6 +3,7 @@ import {
   createProject,
   defaultProjectColor,
   projectLimits,
+  type Milestone,
   type Project,
   type ProjectColor,
   type ProjectInput,
@@ -15,18 +16,26 @@ import { ProjectSwatch, colorNames } from '@/components/app/presentation'
 import { fieldMessages, useFormFeedback } from '@/hooks/use-form-feedback'
 import { api, ApiError, messageOf } from '@/lib/api'
 import { suggestProjectId } from '@/lib/text'
+import { MilestoneManager } from './MilestoneManager'
 
-/** Create a project, or edit and delete `project`. `onSaved` receives the project id, or nothing after a delete. */
+/**
+ * Create a project, or edit and delete `project` along with its milestones. `onSaved` receives the project id, or
+ * nothing after a delete; `onChanged` reloads the board after a milestone change, which saves on its own.
+ */
 export function ProjectForm({
   project,
   projects,
+  milestones,
   onClose,
   onSaved,
+  onChanged,
 }: {
   project?: Project
   projects: Project[]
+  milestones: Milestone[]
   onClose: () => void
   onSaved: (id?: string) => Promise<void>
+  onChanged: () => Promise<void>
 }) {
   const formId = useId()
   const [values, setValues] = useState<ProjectInput>(
@@ -87,6 +96,7 @@ export function ProjectForm({
   }
   return (
     <OverlayLayout
+      drawer={Boolean(project)}
       title={project ? 'Cài đặt dự án' : 'Tạo dự án'}
       description={project?.isDemo ? 'Dự án mẫu' : undefined}
       onClose={close}
@@ -181,6 +191,15 @@ export function ProjectForm({
           placeholder="/duong-dan/den/repo"
         />
       </form>
+      {project && (
+        <div className="mt-6 grid gap-6">
+          <MilestoneManager
+            project={project}
+            milestones={milestones.filter((m) => m.projectId === project.id)}
+            onChanged={onChanged}
+          />
+        </div>
+      )}
     </OverlayLayout>
   )
 }

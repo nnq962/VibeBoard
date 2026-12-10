@@ -94,6 +94,10 @@ export function TaskDetail({
               <PriorityTag priority={task.priority} />
             </dd>
           </div>
+          <div>
+            <dt>Mốc</dt>
+            <dd className="text-sm">{task.milestone ?? <span className="text-muted-foreground">Không có mốc</span>}</dd>
+          </div>
           {task.updatedBy && (
             <div>
               <dt>Cập nhật bởi</dt>

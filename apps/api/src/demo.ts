@@ -1,5 +1,10 @@
-import { createTask, defaultProjectColor } from '@vibeboard/contracts'
-import type { ProjectInput, TaskInput } from '@vibeboard/contracts'
+import { createMilestone, createTask, defaultProjectColor } from '@vibeboard/contracts'
+import type { MilestoneInput, ProjectInput, TaskInput } from '@vibeboard/contracts'
+
+/** A day `days` from when the demo is created, as YYYY-MM-DD: the demo's dates stay near today. */
+function inDays(days: number) {
+  return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+}
 
 export const demoProject: ProjectInput = {
   id: 'VB',
@@ -9,9 +14,16 @@ export const demoProject: ProjectInput = {
   description: 'Không gian mẫu để lên kế hoạch, giao việc cho Agent và duyệt bản phát hành đầu tiên.',
 }
 
+export const demoMilestones: MilestoneInput[] = [
+  createMilestone.parse({ name: '1.0', dueDate: inDays(14) }),
+  createMilestone.parse({ name: '1.1', dueDate: inDays(45) }),
+]
+export const demoActiveMilestone = '1.0'
+
 const examples = [
   {
     title: 'Chốt phạm vi bản đầu tiên',
+    milestone: '1.0',
     description: 'Chọn những tính năng cần có cho phiên bản 1.0 và viết tiêu chí nghiệm thu.',
     status: 'todo',
     priority: 'high',
@@ -19,6 +31,7 @@ const examples = [
   },
   {
     title: 'Soạn hướng dẫn cho Agent',
+    milestone: '1.0',
     description: 'Ghi cách tìm dự án, nhận công việc và bàn giao kết quả qua API.',
     status: 'todo',
     priority: 'normal',
@@ -26,6 +39,7 @@ const examples = [
   },
   {
     title: 'Thiết kế thẻ công việc',
+    milestone: '1.0',
     description: 'Hiển thị tiêu đề, mức ưu tiên và người phụ trách trên mỗi thẻ.',
     status: 'in_progress',
     priority: 'high',
@@ -33,6 +47,7 @@ const examples = [
   },
   {
     title: 'Viết nội dung trạng thái trống',
+    milestone: '1.1',
     description: 'Giúp người dùng biết cách thêm công việc đầu tiên vào bảng.',
     status: 'in_progress',
     priority: 'low',
@@ -40,6 +55,7 @@ const examples = [
   },
   {
     title: 'Kiểm tra luồng kéo thả',
+    milestone: '1.0',
     description: 'Thử kéo thẻ này sang Hoàn tất, tải lại trang và kiểm tra vị trí vừa lưu.',
     result: 'Có thể đổi trạng thái bằng cách kéo thẻ hoặc mở chi tiết và chọn trạng thái mới.',
     status: 'review',
@@ -55,6 +71,7 @@ const examples = [
   },
   {
     title: 'Khởi tạo cơ sở dữ liệu',
+    milestone: '1.0',
     description: 'Lưu các dự án và công việc trong một tệp SQLite cục bộ.',
     status: 'done',
     priority: 'normal',

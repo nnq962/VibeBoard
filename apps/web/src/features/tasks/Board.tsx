@@ -116,6 +116,11 @@ function TaskCard({
         <div className="flex min-h-5 items-center justify-between gap-1">
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="font-mono text-[11px] tracking-wide text-muted-foreground">{task.id}</span>
+            {task.milestone && (
+              <span className="truncate text-[11px] text-muted-foreground/80" title={'Mốc ' + task.milestone}>
+                · {task.milestone}
+              </span>
+            )}
             {returned && <ReturnedTag reason={returned.note} />}
           </span>
           {task.priority !== 'normal' && <PriorityTag priority={task.priority} />}

@@ -7,6 +7,7 @@ export const defaultProjectColor = 'neutral'
 export const projectColors = [defaultProjectColor, 'violet', 'blue', 'teal', 'orange', 'rose'] as const
 
 export const projectLimits = { name: 80, id: 8, description: 500, repoPath: 1024 } as const
+export const milestoneLimits = { name: 40 } as const
 export const taskLimits = { title: 160, description: 32000, result: 32000, comment: 8000 } as const
 export const eventKinds = ['created', 'updated', 'comment'] as const
 /** Header naming who sends a request. Requests without it are recorded as `agent`. */
@@ -46,6 +47,38 @@ export const createComment = z.strictObject({
   body: commentBody.min(1, 'Nhập nội dung bình luận.'),
 })
 
+/** Lowercase form of a milestone or label name: names are unique in a project whatever their case. */
+export function nameKey(name: string) {
+  return name.trim().toLocaleLowerCase('vi')
+}
+
+/** A calendar day, YYYY-MM-DD, that exists (2026-02-30 does not). */
+export const isoDate = z
+  .string({ error: 'Nhập ngày dạng YYYY-MM-DD.' })
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Nhập ngày dạng YYYY-MM-DD.')
+  .refine((value) => new Date(value + 'T00:00:00Z').toISOString().startsWith(value), 'Ngày này không tồn tại.')
+
+const milestoneName = z
+  .string({ error: 'Nhập tên mốc.' })
+  .trim()
+  .min(1, 'Nhập tên mốc.')
+  .max(milestoneLimits.name, 'Tên mốc tối đa 40 ký tự.')
+export const createMilestone = z.strictObject({
+  name: milestoneName,
+  dueDate: isoDate.nullable().default(null),
+  closed: z.boolean().default(false),
+})
+export const updateMilestone = z
+  .strictObject({
+    name: milestoneName,
+    /** New place in the project's list, from 0. */
+    position: z.number().int().min(0),
+    dueDate: isoDate.nullable(),
+    closed: z.boolean(),
+  })
+  .partial()
+  .refine((m) => Object.keys(m).length > 0, 'Cần ít nhất một thay đổi.')
+
 const projectId = z
   .string({ error: 'Nhập mã dự án.' })
   .trim()
@@ -72,6 +105,10 @@ export const createProject = projectFields.extend({
 })
 export const updateProject = projectFields
   .partial()
+  .extend({
+    /** Name of the milestone the project is working towards now, or null for none. */
+    activeMilestone: milestoneName.nullable().optional(),
+  })
   .refine((p) => Object.keys(p).length > 0, 'Cần ít nhất một thay đổi.')
 
 const taskFields = z.strictObject({
@@ -85,6 +122,8 @@ const taskFields = z.strictObject({
   status: z.enum(statuses, { error: 'Chọn trạng thái công việc.' }),
   priority: z.enum(priorities, { error: 'Chọn mức ưu tiên.' }),
   assignee: z.enum(assignees, { error: 'Chọn người phụ trách trong danh sách.' }),
+  /** Name of one of the project's milestones, or null for none. */
+  milestone: milestoneName.nullable(),
 })
 
 export const createTask = taskFields.extend({
@@ -93,6 +132,7 @@ export const createTask = taskFields.extend({
   status: taskFields.shape.status.default('todo'),
   priority: taskFields.shape.priority.default('normal'),
   assignee: taskFields.shape.assignee.default('unassigned'),
+  milestone: taskFields.shape.milestone.default(null),
 })
 export const updateTask = taskFields
   .partial()
@@ -125,7 +165,23 @@ export type TaskQuery = z.output<typeof taskQuery>
 export interface Project extends ProjectInput {
   isDemo: boolean
   createdAt: string
+  /** Name of the milestone the project is working towards now. */
+  activeMilestone: string | null
 }
+
+export interface Milestone {
+  id: number
+  projectId: string
+  name: string
+  /** Place in the project's list, from 0. */
+  position: number
+  dueDate: string | null
+  closed: boolean
+  createdAt: string
+}
+
+export type MilestoneInput = z.output<typeof createMilestone>
+export type MilestonePatch = z.output<typeof updateMilestone>
 
 export interface Task extends TaskInput {
   id: string
@@ -184,6 +240,8 @@ export interface Handoff {
 
 export interface Workspace {
   projects: Project[]
+  /** Milestones of every project, in each project's order. */
+  milestones: Milestone[]
   tasks: Task[]
   agents: AgentSession[]
   /** Latest events across all tasks, newest first. */

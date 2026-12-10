@@ -1,9 +1,13 @@
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { nameKey } from '@vibeboard/contracts'
 import type {
   ActivityEvent,
   Handoff,
+  Milestone,
+  MilestoneInput,
+  MilestonePatch,
   Project,
   ProjectInput,
   ProjectPatch,
@@ -15,7 +19,7 @@ import type {
   TaskPatch,
   TaskQuery,
 } from '@vibeboard/contracts'
-import { demoProject, demoTasks } from './demo.ts'
+import { demoActiveMilestone, demoMilestones, demoProject, demoTasks } from './demo.ts'
 
 export class StoreError extends Error {
   readonly statusCode: number
@@ -34,12 +38,36 @@ migrations.forEach((name, index) => {
   if (Number(name.slice(0, 3)) !== index + 1) throw new Error(`Migration ${name} không đúng thứ tự.`)
 })
 
-const taskFields = ['title', 'description', 'result', 'status', 'priority', 'assignee'] as const satisfies TaskField[]
+const taskFields = [
+  'title',
+  'description',
+  'result',
+  'status',
+  'priority',
+  'assignee',
+  'milestone',
+] as const satisfies TaskField[]
 const longFields = new Set<TaskField>(['description', 'result'])
+
+/** How a field's value reads in the task history: names for milestones and labels, '' for none. */
+function shown(value: unknown) {
+  if (Array.isArray(value)) return value.join(', ')
+  return value === null || value === undefined ? '' : String(value)
+}
+
+function asMilestone(row: Record<string, unknown>): Milestone {
+  const { nameKey: _key, ...milestone } = row
+  return { ...milestone, closed: Boolean(row.closed) } as Milestone
+}
 const seedActor = 'vibeboard'
 
 function asProject(row: Record<string, unknown>): Project {
   return { ...row, isDemo: Boolean(row.isDemo) } as Project
+}
+
+function asTask(row: Record<string, unknown>): Task {
+  const { milestoneId: _milestoneId, ...task } = row
+  return task as unknown as Task
 }
 
 function asEvent(row: Record<string, unknown>): TaskEvent {
@@ -63,16 +91,76 @@ export function openStore(filename: string, seedDemo = true) {
     }
   }
 
-  const projectColumns = 'id, name, description, repoPath, color, isDemo, createdAt'
+  const projectSelect = `SELECT p.id, p.name, p.description, p.repoPath, p.color, p.isDemo, p.createdAt,
+    m.name AS activeMilestone FROM projects p LEFT JOIN milestones m ON m.id = p.activeMilestoneId`
+  // A task with its milestone by name; the id stays inside the store.
+  const taskSelect = `SELECT t.*, m.name AS milestone FROM tasks t LEFT JOIN milestones m ON m.id = t.milestoneId`
   function project(id: string) {
-    const row = db.prepare(`SELECT ${projectColumns} FROM projects WHERE id = ?`).get(id)
+    const row = db.prepare(`${projectSelect} WHERE p.id = ?`).get(id)
     if (!row) throw new StoreError(404, 'Không tìm thấy dự án.')
     return asProject(row)
   }
   function task(id: string) {
-    const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id)
+    const row = db.prepare(`${taskSelect} WHERE t.id = ?`).get(id)
     if (!row) throw new StoreError(404, 'Không tìm thấy công việc.')
-    return row as unknown as Task
+    return asTask(row)
+  }
+  function milestone(id: number) {
+    const row = db.prepare('SELECT * FROM milestones WHERE id = ?').get(id)
+    if (!row) throw new StoreError(404, 'Không tìm thấy mốc.')
+    return asMilestone(row)
+  }
+  function milestones(projectId?: string) {
+    const rows = projectId
+      ? db.prepare('SELECT * FROM milestones WHERE projectId = ? ORDER BY position, id').all(projectId)
+      : db.prepare('SELECT * FROM milestones ORDER BY projectId, position, id').all()
+    return rows.map(asMilestone)
+  }
+  /** The id of the project's milestone with this name, whatever its case; 400 naming the valid ones if none. */
+  function milestoneId(projectId: string, name: string | null) {
+    if (name === null) return null
+    const row = db
+      .prepare('SELECT id FROM milestones WHERE projectId = ? AND nameKey = ?')
+      .get(projectId, nameKey(name))
+    if (row) return Number(row.id)
+    const names = milestones(projectId).map((m) => m.name)
+    throw new StoreError(
+      400,
+      `Dự án ${projectId} không có mốc "${name}". ` +
+        (names.length ? `Mốc hợp lệ: ${names.join(', ')}.` : 'Dự án chưa có mốc nào.'),
+    )
+  }
+  function assertFreeName(projectId: string, name: string, except?: number) {
+    const row = db
+      .prepare('SELECT id FROM milestones WHERE projectId = ? AND nameKey = ?')
+      .get(projectId, nameKey(name))
+    if (row && Number(row.id) !== except) throw new StoreError(409, `Dự án đã có mốc "${name}".`)
+  }
+  function insertMilestone(projectId: string, input: MilestoneInput) {
+    assertFreeName(projectId, input.name)
+    const position = Number(
+      db.prepare('SELECT count(*) AS n FROM milestones WHERE projectId = ?').get(projectId)?.n ?? 0,
+    )
+    const row = db
+      .prepare(
+        `INSERT INTO milestones (projectId, name, nameKey, position, dueDate, closed, createdAt)
+        VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+      )
+      .get(
+        projectId,
+        input.name,
+        nameKey(input.name),
+        position,
+        input.dueDate,
+        Number(input.closed),
+        new Date().toISOString(),
+      )
+    return asMilestone(row!)
+  }
+  /** Writes positions 0, 1, 2… in the given order. */
+  function renumber(ids: number[]) {
+    const update = db.prepare('UPDATE milestones SET position = ? WHERE id = ?')
+    ids.forEach((id, position) => update.run(position, id))
   }
   function insertProject(p: ProjectInput, isDemo = false) {
     if (db.prepare('SELECT 1 FROM projects WHERE id = ?').get(p.id))
@@ -98,9 +186,22 @@ export function openStore(filename: string, seedDemo = true) {
     const id = `${projectId}-${counter.number}`
     const now = new Date().toISOString()
     db.prepare(
-      `INSERT INTO tasks (id, projectId, title, description, result, status, priority, assignee, createdAt, updatedAt, updatedBy)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(id, projectId, t.title, t.description, t.result, t.status, t.priority, t.assignee, now, now, actor)
+      `INSERT INTO tasks (id, projectId, title, description, result, status, priority, assignee, milestoneId,
+      createdAt, updatedAt, updatedBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      projectId,
+      t.title,
+      t.description,
+      t.result,
+      t.status,
+      t.priority,
+      t.assignee,
+      milestoneId(projectId, t.milestone),
+      now,
+      now,
+      actor,
+    )
     insertEvent(id, actor, 'created')
     return task(id)
   }
@@ -113,6 +214,11 @@ export function openStore(filename: string, seedDemo = true) {
       for (const name of migrations.slice(version)) db.exec(readFileSync(new URL(name, migrationsDir), 'utf8'))
       if (version === 0 && seedDemo) {
         insertProject(demoProject, true)
+        for (const example of demoMilestones) insertMilestone(demoProject.id, example)
+        db.prepare('UPDATE projects SET activeMilestoneId = ? WHERE id = ?').run(
+          milestoneId(demoProject.id, demoActiveMilestone),
+          demoProject.id,
+        )
         for (const example of demoTasks) insertTask(demoProject.id, example, seedActor)
       }
       db.exec(`PRAGMA user_version = ${migrations.length}`)
@@ -123,29 +229,71 @@ export function openStore(filename: string, seedDemo = true) {
   }
 
   function projects() {
-    return db.prepare(`SELECT ${projectColumns} FROM projects ORDER BY createdAt, id`).all().map(asProject)
+    return db.prepare(`${projectSelect} ORDER BY p.createdAt, p.id`).all().map(asProject)
   }
   function tasks(filters: TaskQuery = {}) {
     const clauses: string[] = []
     const values: string[] = []
     for (const key of ['projectId', 'status', 'assignee'] as const) {
       if (filters[key] !== undefined) {
-        clauses.push(`${key} = ?`)
+        clauses.push(`t.${key} = ?`)
         values.push(filters[key])
       }
     }
     if (filters.updatedSince !== undefined) {
-      clauses.push('updatedAt > ?')
+      clauses.push('t.updatedAt > ?')
       values.push(new Date(filters.updatedSince).toISOString())
     }
     const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : ''
-    return db.prepare('SELECT * FROM tasks' + where + ' ORDER BY rowid DESC').all(...values) as unknown as Task[]
+    return db
+      .prepare(taskSelect + where + ' ORDER BY t.rowid DESC')
+      .all(...values)
+      .map(asTask)
   }
   return {
     project,
     projects,
     task,
     tasks,
+    milestones(projectId?: string) {
+      if (projectId) project(projectId)
+      return milestones(projectId)
+    },
+    addMilestone(projectId: string, input: MilestoneInput) {
+      return transaction(() => {
+        project(projectId)
+        return insertMilestone(projectId, input)
+      })
+    },
+    editMilestone(id: number, changes: MilestonePatch) {
+      return transaction(() => {
+        const current = milestone(id)
+        if (changes.name !== undefined) assertFreeName(current.projectId, changes.name, id)
+        const m = { ...current, ...changes }
+        db.prepare('UPDATE milestones SET name = ?, nameKey = ?, dueDate = ?, closed = ? WHERE id = ?').run(
+          m.name,
+          nameKey(m.name),
+          m.dueDate,
+          Number(m.closed),
+          id,
+        )
+        if (changes.position !== undefined) {
+          const order = milestones(current.projectId)
+            .map((item) => item.id)
+            .filter((other) => other !== id)
+          order.splice(Math.min(changes.position, order.length), 0, id)
+          renumber(order)
+        }
+        return milestone(id)
+      })
+    },
+    deleteMilestone(id: number) {
+      transaction(() => {
+        const current = milestone(id)
+        db.prepare('DELETE FROM milestones WHERE id = ?').run(id)
+        renumber(milestones(current.projectId).map((item) => item.id))
+      })
+    },
     close: () => db.close(),
     addProject: (p: ProjectInput) => transaction(() => insertProject(p)),
     addTask: (id: string, t: TaskInput, actor: string) => transaction(() => insertTask(id, t, actor)),
@@ -196,7 +344,7 @@ export function openStore(filename: string, seedDemo = true) {
         return insertEvent(id, actor, 'comment', body)
       })
     },
-    editProject(id: string, changes: ProjectPatch) {
+    editProject(id: string, { activeMilestone, ...changes }: ProjectPatch) {
       return transaction(() => {
         const p = { ...project(id), ...changes }
         db.prepare('UPDATE projects SET name=?, description=?, repoPath=?, color=? WHERE id=?').run(
@@ -206,6 +354,8 @@ export function openStore(filename: string, seedDemo = true) {
           p.color,
           id,
         )
+        if (activeMilestone !== undefined)
+          db.prepare('UPDATE projects SET activeMilestoneId = ? WHERE id = ?').run(milestoneId(id, activeMilestone), id)
         return project(id)
       })
     },
@@ -215,14 +365,22 @@ export function openStore(filename: string, seedDemo = true) {
         if (expectedVersion !== undefined && current.version !== expectedVersion) {
           throw new StoreError(409, 'Công việc đã được cập nhật. Hãy đọc lại phiên bản mới trước khi lưu.')
         }
+        const nextMilestone =
+          changes.milestone === undefined ? undefined : milestoneId(current.projectId, changes.milestone)
         const t = { ...current, ...changes }
+        // Names are stored as the milestone spells them, so "beta" sent for "Beta" is no change.
+        if (nextMilestone !== undefined) t.milestone = nextMilestone === null ? null : milestone(nextMilestone).name
         const diff: TaskChange[] = taskFields
-          .filter((field) => t[field] !== current[field])
-          .map((field) => (longFields.has(field) ? { field } : { field, from: current[field], to: t[field] }))
+          .filter((field) => shown(t[field]) !== shown(current[field]))
+          .map((field) =>
+            longFields.has(field) ? { field } : { field, from: shown(current[field]), to: shown(t[field]) },
+          )
         db.prepare(
           `UPDATE tasks SET title=?, description=?, result=?, status=?, priority=?, assignee=?,
           updatedAt=?, updatedBy=?, version=version+1 WHERE id=?`,
         ).run(t.title, t.description, t.result, t.status, t.priority, t.assignee, new Date().toISOString(), actor, id)
+        if (nextMilestone !== undefined)
+          db.prepare('UPDATE tasks SET milestoneId = ? WHERE id = ?').run(nextMilestone, id)
         if (diff.length) insertEvent(id, actor, 'updated', comment, diff)
         else if (comment) insertEvent(id, actor, 'comment', comment)
         return task(id)

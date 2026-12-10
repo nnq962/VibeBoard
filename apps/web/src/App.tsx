@@ -285,6 +285,7 @@ export function App() {
               task={panel.task}
               latestTask={allTasks.find((task) => task.id === panel.task?.id)}
               projects={projects}
+              milestones={workspace?.milestones ?? []}
               initialProject={project?.id ?? projects[0]?.id ?? ''}
               status={panel.status}
               onClose={closePanel}
@@ -297,8 +298,10 @@ export function App() {
           )}
           {panel?.kind === 'project' && (
             <ProjectForm
-              project={panel.project}
+              project={panel.project ? (projects.find((p) => p.id === panel.project!.id) ?? panel.project) : undefined}
               projects={projects}
+              milestones={workspace?.milestones ?? []}
+              onChanged={refresh}
               onClose={closePanel}
               onSaved={async (id) => {
                 await refresh()

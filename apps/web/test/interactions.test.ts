@@ -809,3 +809,54 @@ test('copying from the Agent guide keeps the dialog still, and only a refused co
     }
   }
 })
+
+test('milestones are managed in project settings and picked in the task form', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'MILE', name: 'Mốc thử' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/MILE' }))
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#MILE')
+  await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
+  const settings = page.getByRole('dialog', { name: 'Cài đặt dự án' })
+  for (const name of ['1.0', '1.1']) {
+    await settings.getByRole('textbox', { name: 'Tên mốc mới' }).fill(name)
+    await settings.getByRole('button', { name: 'Thêm mốc' }).click()
+    await settings.locator(`[data-milestone="${name}"]`).waitFor()
+  }
+  await settings.getByRole('button', { name: 'Chuyển mốc 1.1 lên' }).click()
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('[data-milestone]')].map((el) => el.getAttribute('data-milestone')).join() ===
+      '1.1,1.0',
+  )
+  const saved = await app.inject('/api/projects/MILE/milestones')
+  assert.deepEqual(
+    saved.json().map((m: { name: string }) => m.name),
+    ['1.1', '1.0'],
+  )
+
+  await settings.getByRole('combobox', { name: 'Mốc đang làm' }).click()
+  await page.getByRole('option', { name: '1.0' }).click()
+  await settings.locator('[data-milestone="1.0"]').getByText('Đang làm').waitFor()
+  await settings.locator('[data-milestone="1.1"]').getByRole('checkbox', { name: 'Đã đóng' }).check()
+  await page.waitForFunction(async () => {
+    const res = await fetch('/api/projects/MILE/milestones')
+    return (await res.json()).some((m: { name: string; closed: boolean }) => m.name === '1.1' && m.closed)
+  })
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
+  const form = page.getByRole('dialog', { name: 'Thêm công việc' })
+  const milestone = form.getByRole('combobox', { name: 'Mốc' })
+  assert.match(await milestone.innerText(), /1\.0/)
+  await milestone.click()
+  // Wait for the list to be open before checking what it leaves out, and for it to close again after.
+  await page.getByRole('option', { name: 'Không có mốc' }).waitFor()
+  assert.equal(await page.getByRole('option', { name: /1\.1/ }).count(), 0)
+  await page.keyboard.press('Escape')
+  await page.getByRole('listbox').waitFor({ state: 'hidden' })
+  await form.getByRole('textbox', { name: 'Tiêu đề' }).fill('Việc của mốc 1.0')
+  await form.getByRole('button', { name: 'Tạo công việc' }).click()
+  await page.locator('[data-task="MILE-1"]').getByText('· 1.0').waitFor()
+  assert.equal((await app.inject('/api/tasks/MILE-1')).json().milestone, '1.0')
+})
