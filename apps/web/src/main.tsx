@@ -4,7 +4,6 @@ import { AnimateUIProvider } from '@animate-ui/react/provider'
 import { ThemeProvider } from 'next-themes'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
-import { SmoothCursor } from '@/components/app/SmoothCursor'
 import './app.css'
 import { App } from './App'
 
@@ -21,7 +20,6 @@ createRoot(document.getElementById('root')!).render(
         <TooltipProvider>
           <Toaster progressBar>
             <App />
-            <SmoothCursor />
           </Toaster>
         </TooltipProvider>
       </AnimateUIProvider>
