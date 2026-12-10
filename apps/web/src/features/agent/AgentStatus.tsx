@@ -31,22 +31,16 @@ function groupAgents(agents: AgentSession[], tasks: Task[]): AgentGroup[] {
     .toSorted((a, b) => Number(!a.task) - Number(!b.task) || a.actor.localeCompare(b.actor))
 }
 
-/** Up to three overlapping Agent logos, then "+n". */
+/** Up to three Agent logos, then "+n". */
 function AvatarStack({ groups }: { groups: AgentGroup[] }) {
   const shown = groups.slice(0, 3)
   return (
-    <span aria-hidden className="flex shrink-0 items-center">
-      {shown.map((group, index) => (
-        <AgentAvatar
-          key={group.actor}
-          actor={group.actor}
-          className={cn('ring-2 ring-background', index > 0 && '-ml-1.5')}
-        />
+    <span aria-hidden className="flex shrink-0 items-center gap-1">
+      {shown.map((group) => (
+        <AgentAvatar key={group.actor} actor={group.actor} className="size-4" />
       ))}
       {groups.length > 3 && (
-        <span className="-ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-muted px-1 text-[10px] font-semibold text-muted-foreground ring-2 ring-background">
-          +{groups.length - 3}
-        </span>
+        <span className="text-[10px] font-semibold text-muted-foreground">+{groups.length - 3}</span>
       )}
     </span>
   )

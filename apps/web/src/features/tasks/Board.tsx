@@ -22,6 +22,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AddIcon, DragIcon } from '@/icons'
 import { isOverdue, timeAgo } from '@/lib/time'
 import { useLaneDrop, type LaneDrop } from './use-lane-drop'
+import { WorkingEdge } from './WorkingEdge'
 
 interface BoardProps {
   tasks: Task[]
@@ -147,11 +148,17 @@ function TaskCard({
       data-flash={flash || undefined}
       data-working={working || undefined}
       aria-busy={pending || undefined}
-      className="task-card group/task cursor-pointer gap-3 shadow-xs hover:ring-foreground/25 focus-within:ring-foreground/35 data-[dragging=true]:shadow-lg"
+      className={
+        'task-card group/task cursor-pointer gap-3 ' +
+        (working
+          ? 'relative shadow-none ring-0'
+          : 'shadow-xs hover:ring-foreground/25 focus-within:ring-foreground/35 data-[dragging=true]:shadow-lg')
+      }
       onClick={(event) => {
         if (!pending) onOpen(task, event.currentTarget.querySelector('.task-title'))
       }}
     >
+      {working && <WorkingEdge dragging={isDragging} />}
       <CardHeader className="gap-2">
         <div className="flex min-h-5 items-center justify-between gap-1">
           <span className="flex min-w-0 items-center gap-1.5">

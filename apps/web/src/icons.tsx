@@ -20,7 +20,6 @@ import clockUrl from './assets/iconly/light/Circle clock - 66121.svg?url'
 import todoUrl from './assets/iconly/light/Circle - 13585.svg?url'
 import dragUrl from './assets/iconly/light/Drag - 9448.svg?url'
 import highUrl from './assets/iconly/light/Arrow Up MD - 67381.svg?url'
-import normalUrl from './assets/iconly/light/Minus 4 - 10957.svg?url'
 import lowUrl from './assets/iconly/light/Arrow Down MD - 67366.svg?url'
 import trashUrl from './assets/iconly/light/Delete - 38884.svg?url'
 import copyUrl from './assets/iconly/light/Copy 1 - 25505.svg?url'
@@ -76,7 +75,6 @@ export const ClockIcon = fromIconly(clockUrl)
 export const TodoIcon = fromIconly(todoUrl)
 export const DragIcon = fromIconly(dragUrl)
 export const HighIcon = fromIconly(highUrl)
-export const NormalIcon = fromIconly(normalUrl)
 export const LowIcon = fromIconly(lowUrl)
 export const TrashIcon = fromIconly(trashUrl)
 export const CopyIcon = fromIconly(copyUrl)

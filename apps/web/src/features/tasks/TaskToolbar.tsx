@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number'
 import { Choice } from '@/components/app/form-fields'
-import { OwnerMark, PriorityMark, assigneeNames, priorityNames } from '@/components/app/presentation'
+import { OwnerMark, assigneeNames, priorityNames } from '@/components/app/presentation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
@@ -53,7 +54,11 @@ function FilterMenu({
       <PopoverTrigger render={<Button variant="outline" />}>
         <FilterIcon />
         Bộ lọc
-        {count > 0 && <Badge variant="secondary">{count}</Badge>}
+        {count > 0 && (
+          <Badge variant="secondary">
+            <SlidingNumber number={count} initiallyStable />
+          </Badge>
+        )}
       </PopoverTrigger>
       <PopoverContent
         align="end"
@@ -73,7 +78,6 @@ function FilterMenu({
           label="Ưu tiên"
           value={filters.priority}
           choices={{ all: 'Tất cả', ...priorityNames }}
-          icon={(priority) => priority !== 'all' && <PriorityMark priority={priority} />}
           onChange={(priority) => onChange({ ...filters, priority })}
         />
         <Choice

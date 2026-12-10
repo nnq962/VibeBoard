@@ -208,6 +208,7 @@ test('priority header cycles through both ranked directions and restores the ori
   await rows.first().waitFor()
   const initial = await rows.allTextContents()
   const levels = () => rows.locator('[data-priority]').evaluateAll((badges) => badges.map((badge) => badge.textContent))
+  assert.equal(await rows.locator('[data-priority] svg').count(), 0)
   const initialLevels = await levels()
   const highFirst = ['Cao', 'Thường', 'Thấp']
   const expected = (order: string[]) => order.flatMap((level) => initialLevels.filter((value) => value === level))
@@ -322,10 +323,28 @@ test('the header shows which Agent is connected and what it works on, and opens 
   // The card it works on stands out with a light running round its edge; no other card does.
   await page.locator('[data-task="LIVE-1"][data-working]').waitFor()
   assert.equal(await page.locator('[data-task][data-working]').count(), 1)
-  assert.notEqual(
-    await page.locator('[data-task="LIVE-1"]').evaluate((el) => getComputedStyle(el, '::before').animationName),
-    'none',
+  const stroke = page.locator('[data-task="LIVE-1"] .working-edge rect[pathLength]')
+  const geometry = await stroke.evaluate((rect) => {
+    const box = rect.getBoundingClientRect()
+    const card = rect.closest('[data-task]')!.getBoundingClientRect()
+    const halfStroke = Number.parseFloat(getComputedStyle(rect).strokeWidth) / 2
+    return [box.left - card.left, card.right - box.right, box.top - card.top, card.bottom - box.bottom].map((gap) =>
+      Math.abs(gap - halfStroke),
+    )
+  })
+  assert(
+    geometry.every((difference) => difference < 0.1),
+    'stroke follows all four outer edges',
   )
+  assert.equal(await stroke.evaluate((el) => getComputedStyle(el).animationName), 'working-edge-lap')
+  const startOffset = await stroke.evaluate((el) => getComputedStyle(el).strokeDashoffset)
+  await page.waitForFunction((start) => {
+    const path = document.querySelector('[data-task="LIVE-1"] .working-edge rect[pathLength]')
+    return path && getComputedStyle(path).strokeDashoffset !== start
+  }, startOffset)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  assert.equal(await stroke.evaluate((el) => getComputedStyle(el).animationName), 'none')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
 
   await status.click()
   const panel = page.getByRole('dialog', { name: 'Agent' })
@@ -388,8 +407,15 @@ test('the review inbox shows each hand-off and approves or returns it in place a
   await login.getByText('Đã sửa trường email.').waitFor()
   const verify = login.getByRole('button', { name: 'Cách kiểm tra', exact: true })
   assert.equal(await verify.getAttribute('aria-expanded'), 'false')
-  await verify.click()
-  await login.getByText('Đăng nhập › bỏ trống email › thấy thông báo.').waitFor()
+  const steps = login.getByText('Đăng nhập › bỏ trống email › thấy thông báo.')
+  await verify.focus()
+  await page.keyboard.press('Enter')
+  await steps.waitFor()
+  await page.keyboard.press('Space')
+  await steps.waitFor({ state: 'hidden' })
+  assert.equal(await verify.evaluate((button) => document.activeElement === button), true)
+  await page.keyboard.press('Enter')
+  await steps.waitFor()
 
   await login.getByRole('button', { name: 'Trả lại' }).click()
   const send_back = login.getByRole('button', { name: 'Gửi và trả lại' })
@@ -1008,10 +1034,7 @@ test('filters by milestone, label and due date live in the URL and come back whe
   assert.deepEqual(await shown(), ['FLT-2'])
   await menu.getByRole('button', { name: 'Xong' }).click()
   assert.equal(new URL(page.url()).search, '?m=1.1&l=ui%2Cbug')
-  await page
-    .getByRole('button', { name: /Bộ lọc/ })
-    .getByText('2')
-    .waitFor()
+  await page.getByRole('button', { name: 'Bộ lọc 2', exact: true }).waitFor()
 
   // Reopening a filtered URL brings the same view back; the search finds label and milestone names.
   await page.goto(origin + '/?due=overdue&q=ui#FLT')
@@ -1096,7 +1119,7 @@ test('project settings export a project to JSON and import it into an empty one 
   await bad.getByText(/ghi-chu\.json chưa đúng dạng bản xuất VibeBoard/).waitFor()
 })
 
-test('several Agents show apart: one row per Agent with all its sessions, busy ones first, each in its own color', async (t) => {
+test('several Agents show their own logos without extra tiles, with busy Agents first and expandable sessions', async (t) => {
   await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'MANY', name: 'Nhiều Agent' } })
   t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/MANY' }))
   for (const title of ['Một', 'Hai'])
@@ -1159,20 +1182,16 @@ test('several Agents show apart: one row per Agent with all its sessions, busy o
   const box = await panel.boundingBox()
   assert(box && box.x >= 0 && box.x + box.width <= 320 && box.y >= 0 && box.y + box.height <= 568, JSON.stringify(box))
 
-  // Cards name the Agent with its colored initial, the same as the panel.
-  const tone = (selector: string) =>
-    page
-      .locator(selector)
-      .first()
-      .evaluate((el) => getComputedStyle(el).backgroundColor)
-  assert.equal(
-    await tone('[data-task="MANY-2"] [data-agent-avatar="claude"]'),
-    await tone('[data-agent="claude"] [data-agent-avatar]'),
+  // The same bare mark identifies the Agent on the card, in the header and inside its session row.
+  assert.equal(await page.locator('[data-task="MANY-2"] img[data-agent-logo="claudecode-color"]').count(), 1)
+  const logoFrames = await page.locator('[data-agent-avatar]:has(img)').evaluateAll((elements) =>
+    elements.map((element) => ({
+      background: getComputedStyle(element).backgroundColor,
+      shadow: getComputedStyle(element).boxShadow,
+    })),
   )
-  assert.notEqual(
-    await tone('[data-task="MANY-1"] [data-agent-avatar="codex"]'),
-    await tone('[data-task="MANY-2"] [data-agent-avatar="claude"]'),
-  )
+  assert(logoFrames.length > 2)
+  assert(logoFrames.every((frame) => frame.background === 'rgba(0, 0, 0, 0)' && frame.shadow === 'none'))
   await claude.getByRole('button', { name: /đang làm MANY-2/ }).click()
   await page.getByRole('dialog', { name: 'Hai' }).waitFor()
 })
@@ -1223,6 +1242,8 @@ test('results and verify steps show as Markdown and copy with their formatting',
     .last()
     .evaluate((el) => getComputedStyle(el).whiteSpace)
   assert.equal(paragraph, 'pre-line')
+  await item.getByRole('button', { name: 'Cách kiểm tra', exact: true }).click()
+  await item.locator('.rich-text').nth(1).locator('ol > li').last().waitFor()
   assert.equal(await item.locator('.rich-text').nth(1).locator('ol > li').count(), 2)
 
   await item.getByRole('button', { name: 'Sao chép kết quả' }).click()
@@ -1407,7 +1428,7 @@ test('a form with unsaved input asks before closing; an untouched one closes at 
   await page.keyboard.press('Escape')
   await ask.waitFor({ state: 'hidden' })
   const draft = form.getByRole('textbox', { name: 'Tiêu đề' })
-  assert.equal(await draft.evaluate((el) => el === document.activeElement), true)
+  await page.waitForFunction((el) => el === document.activeElement, await draft.elementHandle())
   assert.equal(await draft.inputValue(), 'Việc đang nhập dở')
   // A backdrop click also asks. The same actions remain in view in a narrow drawer.
   await page.mouse.click(24, 64)
@@ -1465,11 +1486,14 @@ test('a sparse task keeps the latest four events visible and older history reach
   assert.equal(await detail.locator('.activity-list li').count(), 4)
   assert.equal(await detail.locator('dt').filter({ hasText: /^Mốc$/ }).count(), 0)
   await detail.getByText('Ghi chú 5').waitFor()
-  await more.click()
-  await detail.getByText('Ghi chú 1').waitFor()
+  await more.focus()
+  await page.keyboard.press('Space')
+  const oldest = detail.getByText('Ghi chú 1')
+  await oldest.waitFor()
   assert.equal(await detail.locator('.activity-list li').count(), 6)
-  await detail.getByRole('button', { name: 'Thu gọn lịch sử' }).click()
-  await more.waitFor()
+  await page.keyboard.press('Enter')
+  await oldest.waitFor({ state: 'detached' })
+  assert.equal(await more.evaluate((button) => document.activeElement === button), true)
   assert.equal(await detail.locator('.activity-list li').count(), 4)
 })
 
@@ -1528,4 +1552,78 @@ test('dropping the bottom card of a tall lane preserves title wrapping in untouc
     return changes
   })
   assert.deepEqual(changes, [], 'the width of Cần làm and the height of its title stay fixed')
+})
+
+test('the discard popover finishes leaving before the parent sheet or dialog starts its exit', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#VB')
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    await page.emulateMedia({ reducedMotion })
+    for (const [launcher, label, field] of [
+      ['Thêm công việc', 'Thêm công việc', 'Tiêu đề'],
+      ['Thêm dự án', 'Tạo dự án', 'Tên dự án'],
+    ] as const) {
+      const trigger = page.getByRole('button', { name: launcher, exact: true }).first()
+      await trigger.click()
+      const editor = page.getByRole('dialog', { name: label })
+      await editor.getByRole('textbox', { name: field }).fill('Bản nháp')
+      await editor.getByRole('button', { name: 'Hủy', exact: true }).click()
+      const popover = page.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' })
+      assert.equal(await popover.locator('svg').count(), 0)
+      const discard = popover.getByRole('button', { name: 'Bỏ thay đổi' })
+      await discard.focus()
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('[role="dialog"]')].every((el) => getComputedStyle(el).opacity === '1'),
+      )
+      const frames = await discard.evaluate(async (button) => {
+        if (!(button instanceof HTMLButtonElement)) throw new Error('Missing discard button')
+        const popup = button.closest('[role="dialog"]')!
+        const parent = document.querySelector<HTMLElement>('[data-slot="sheet-content"],[data-slot="dialog-content"]')!
+        let popoverExit = false,
+          parentExit = false,
+          overlap = false,
+          maxSlide = 0
+        const sample = () => {
+          if (popup.isConnected) {
+            popoverExit ||= Number(getComputedStyle(popup).opacity) < 0.99
+            overlap ||= parent.inert || !parent.isConnected || Number(getComputedStyle(parent).opacity) < 0.99
+          } else if (parent.isConnected) {
+            parentExit ||= Number(getComputedStyle(parent).opacity) < 0.99
+            const transform = getComputedStyle(parent).transform
+            if (transform !== 'none') maxSlide = Math.max(maxSlide, new DOMMatrixReadOnly(transform).m41)
+          }
+        }
+        // Catch a premature change on the same frame as well as intermediate animation frames.
+        const observer = new MutationObserver(sample)
+        observer.observe(parent, { attributes: true })
+        button.click()
+        await new Promise<void>((resolve, reject) => {
+          const started = performance.now()
+          let retried = false
+          const frame = () => {
+            sample()
+            if (!retried && popoverExit) {
+              retried = true
+              parent.querySelector<HTMLButtonElement>('[data-slot="sheet-close"],[data-slot="dialog-close"]')?.click()
+            }
+            if (!parent.isConnected) resolve()
+            else if (performance.now() - started > 5000) reject(new Error('Editor failed to finish its exit'))
+            else requestAnimationFrame(frame)
+          }
+          requestAnimationFrame(frame)
+        })
+        observer.disconnect()
+        return { popoverExit, parentExit, overlap, maxSlide }
+      })
+      assert.equal(frames.popoverExit, true, 'the popover played its exit')
+      assert.equal(frames.parentExit, true, 'the parent then played its exit')
+      assert.equal(frames.overlap, false, 'the parent stayed fully open while the popover was mounted')
+      if (label === 'Thêm công việc') {
+        if (reducedMotion === 'no-preference') assert.ok(frames.maxSlide > 4, 'the sheet slid toward the right edge')
+        else assert.ok(frames.maxSlide < 1, 'reduced motion retained the sheet position')
+      }
+      await page.waitForFunction((el) => el === document.activeElement, await trigger.elementHandle())
+    }
+  }
 })

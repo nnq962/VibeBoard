@@ -2,6 +2,8 @@ Agent logo SVGs from Lobe Icons, @lobehub/icons-static-svg 1.107.0
 https://github.com/lobehub/lobe-icons
 https://www.npmjs.com/package/@lobehub/icons-static-svg/v/1.107.0
 
+Codex uses the gradient mark with the white backing removed and its viewBox trimmed.
+
 MIT License
 
 Copyright (c) 2023 LobeHub

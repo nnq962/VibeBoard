@@ -85,6 +85,7 @@ export function AgentGuide({ project, onClose }: { project?: Project; onClose: (
     ].join(' ')
   return (
     <OverlayLayout
+      drawer
       title="Hướng dẫn Agent"
       description="Kết nối Agent với VibeBoard."
       onClose={onClose}

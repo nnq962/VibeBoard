@@ -2,6 +2,12 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.4.2 · 2026-12-10
+
+- Logo Agent dùng nền trong suốt, mức ưu tiên hiển thị bằng chữ. Thẻ đang làm có một nét xanh dương chạy dọc mép ngoài; bật giảm chuyển động để dùng viền tĩnh.
+- Popover bỏ thay đổi gọn hơn và đóng xong trước khi đóng biểu mẫu. Hướng dẫn Agent dùng Sheet trượt từ cạnh phải.
+- Dùng Animate UI để mở hướng dẫn kiểm tra, xem hoạt động cũ, cập nhật số bộ lọc và phản hồi khi sao chép Markdown có định dạng.
+
 ## 1.4.1 · 2026-12-10
 
 - Toast tiếp tục tính thời gian khi rời cửa sổ hoặc tab. Popover xác nhận bỏ bản nháp mở ngay phía trên nút Hủy.

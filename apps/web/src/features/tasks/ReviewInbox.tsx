@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
+import { Collapsible } from '@animate-ui/react/primitives/base-ui/collapsible'
 import { AutoHeight } from '@animate-ui/react/primitives/effects/auto-height'
 import { ReducedMotionConfig, spring, transition, useTempoTransition } from '@animate-ui/react/utils/motion'
 import { priorities, taskLimits, type Handoff, type Project, type Task } from '@vibeboard/contracts'
@@ -36,63 +37,63 @@ function InboxText({
   const [clipped, setClipped] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const visible = !collapsible || expanded
-  const contentId = useId()
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = rendered.current
     if (!element) return
     const measure = () => setClipped(element.scrollHeight > element.clientHeight + 1)
+    measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
   }, [text, visible])
   const filled = text.trim()
-  return (
-    <section className="grid gap-1">
-      <div className="flex min-h-6 items-center justify-between gap-2">
-        {collapsible ? (
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={contentId}
-            onClick={() => setExpanded(!expanded)}
-            className="flex min-h-8 flex-1 items-center gap-2 rounded text-left text-xs font-medium hover:text-foreground"
-          >
-            <LowIcon className={cn('size-3.5 motion-safe:transition-transform', expanded && 'rotate-180')} />
-            {title}
-          </button>
-        ) : (
+  const copy = filled && visible && (
+    <CopyRichText source={text} rendered={rendered} label={'Sao chép ' + title.toLowerCase()} />
+  )
+  const body = filled ? (
+    <>
+      <RichText
+        ref={rendered}
+        text={text}
+        className={cn('max-h-48 overflow-hidden', clipped && 'mask-[linear-gradient(to_bottom,black_75%,transparent)]')}
+      />
+      {clipped && (
+        <button
+          type="button"
+          className="rounded text-xs font-medium underline-offset-2 hover:underline"
+          onClick={(event) => onMore(event.currentTarget)}
+        >
+          Xem đầy đủ
+        </button>
+      )}
+    </>
+  ) : (
+    <p className="text-muted-foreground">{empty}</p>
+  )
+  if (!collapsible)
+    return (
+      <section className="grid gap-1">
+        <div className="flex min-h-6 items-center justify-between gap-2">
           <p className="text-xs font-medium text-muted-foreground">{title}</p>
-        )}
-        {filled && visible && (
-          <CopyRichText source={text} rendered={rendered} label={'Sao chép ' + title.toLowerCase()} />
-        )}
+          {copy}
+        </div>
+        <div>{body}</div>
+      </section>
+    )
+
+  return (
+    <Collapsible.Root open={expanded} onOpenChange={setExpanded} render={<section />} className="grid min-w-0 gap-1">
+      <div className="flex items-center justify-between gap-2">
+        <Collapsible.Trigger className="group flex min-h-8 flex-1 items-center gap-2 rounded text-left text-xs font-medium hover:text-foreground">
+          <LowIcon className="size-3.5 group-aria-expanded:rotate-180 motion-safe:transition-transform motion-safe:duration-350" />
+          {title}
+        </Collapsible.Trigger>
+        {copy}
       </div>
-      <div id={contentId} hidden={!visible}>
-        {filled ? (
-          <>
-            <RichText
-              ref={rendered}
-              text={text}
-              className={cn(
-                'max-h-48 overflow-hidden',
-                clipped && 'mask-[linear-gradient(to_bottom,black_75%,transparent)]',
-              )}
-            />
-            {clipped && (
-              <button
-                type="button"
-                className="justify-self-start text-xs font-medium underline-offset-2 hover:underline"
-                onClick={(event) => onMore(event.currentTarget)}
-              >
-                Xem đầy đủ
-              </button>
-            )}
-          </>
-        ) : (
-          <p className="text-muted-foreground">{empty}</p>
-        )}
-      </div>
-    </section>
+      <Collapsible.Panel className="-mx-1">
+        <div className="px-1 pb-1">{body}</div>
+      </Collapsible.Panel>
+    </Collapsible.Root>
   )
 }
 

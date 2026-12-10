@@ -15,14 +15,7 @@ import { EditorActions } from '@/components/app/EditorActions'
 import { LabelPicker } from '@/components/app/LabelPicker'
 import { Choice, Input, Textarea } from '@/components/app/form-fields'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
-import {
-  OwnerMark,
-  PriorityMark,
-  StatusMark,
-  assigneeNames,
-  priorityNames,
-  statusNames,
-} from '@/components/app/presentation'
+import { OwnerMark, StatusMark, assigneeNames, priorityNames, statusNames } from '@/components/app/presentation'
 import { fieldMessages, useFormFeedback } from '@/hooks/use-form-feedback'
 import { api, ApiError, messageOf } from '@/lib/api'
 import { TaskConflict } from './TaskConflict'
@@ -120,7 +113,7 @@ export function TaskForm({
   }
   async function save(e: FormEvent) {
     e.preventDefault()
-    if (busy || guard.asking || changedOutside || confirmDelete || deleted) return
+    if (busy || guard.deciding || changedOutside || confirmDelete || deleted) return
     setError('')
     if (!feedback.validate() || !input.success) return
     setBusy(true)
@@ -170,7 +163,7 @@ export function TaskForm({
           formId={formId}
           saveLabel={task ? 'Lưu thay đổi' : 'Tạo công việc'}
           cancelButton={guard.cancelButton}
-          deciding={guard.asking}
+          deciding={guard.deciding}
           busy={busy}
           error={error}
           disabled={changedOutside || deleted}
@@ -193,7 +186,7 @@ export function TaskForm({
         ref={formRef}
         noValidate
         onSubmit={save}
-        inert={confirmDelete || guard.asking || busy}
+        inert={confirmDelete || guard.deciding || busy}
         aria-busy={busy}
         className="editor-fields"
       >
@@ -247,7 +240,6 @@ export function TaskForm({
               label="Ưu tiên"
               value={values.priority}
               choices={priorityNames}
-              icon={(priority) => <PriorityMark priority={priority} />}
               onChange={(v) => field('priority', v)}
             />
             <Choice

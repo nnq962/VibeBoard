@@ -4,19 +4,7 @@ import { shortDate } from '@/lib/time'
 import { isAgent } from './ActorName'
 import { AgentAvatar } from './AgentAvatar'
 import type { Assignee, Priority, ProjectColor, Status } from '@vibeboard/contracts'
-import {
-  AgentIcon,
-  CheckIcon,
-  ClockIcon,
-  FolderIcon,
-  HighIcon,
-  LowIcon,
-  NormalIcon,
-  ReviewIcon,
-  TodoIcon,
-  UnassignedIcon,
-  UserIcon,
-} from '@/icons'
+import { AgentIcon, CheckIcon, ClockIcon, FolderIcon, ReviewIcon, TodoIcon, UnassignedIcon, UserIcon } from '@/icons'
 
 export const statusNames = {
   todo: 'Cần làm',
@@ -89,7 +77,6 @@ export const statusTones = {
 const statusIcons = { todo: TodoIcon, in_progress: ClockIcon, review: ReviewIcon, done: CheckIcon }
 const ownerTones = { unassigned: tones.neutral, me: tones.orange, agent: tones.sky } satisfies Record<Assignee, string>
 const ownerIcons = { unassigned: UnassignedIcon, me: UserIcon, agent: AgentIcon }
-const priorityIcons = { low: LowIcon, normal: NormalIcon, high: HighIcon }
 
 export function StatusMark({ status }: { status: Status }) {
   const Icon = statusIcons[status]
@@ -145,11 +132,6 @@ export function ReturnedTag({ reason }: { reason: string }) {
   )
 }
 
-export function PriorityMark({ priority }: { priority: Priority }) {
-  const Icon = priorityIcons[priority]
-  return <Icon className={cn('size-3.5 shrink-0', priority === 'high' && 'text-rose-800 dark:text-rose-200')} />
-}
-
 export function PriorityTag({ priority }: { priority: Priority }) {
   return (
     <Badge
@@ -158,7 +140,6 @@ export function PriorityTag({ priority }: { priority: Priority }) {
       className={priority === 'high' ? tones.rose : undefined}
       aria-label={'Ưu tiên ' + priorityNames[priority]}
     >
-      <PriorityMark priority={priority} />
       {priorityNames[priority]}
     </Badge>
   )

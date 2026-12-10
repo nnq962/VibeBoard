@@ -73,7 +73,7 @@ export function ProjectForm({
   }
   async function save(e: FormEvent) {
     e.preventDefault()
-    if (busy || guard.asking || confirmDelete) return
+    if (busy || guard.deciding || confirmDelete) return
     setError('')
     if (!feedback.validate() || !input.success) return
     setBusy(true)
@@ -123,7 +123,7 @@ export function ProjectForm({
           busy={busy}
           error={error}
           cancelButton={guard.cancelButton}
-          deciding={guard.asking}
+          deciding={guard.deciding}
           confirming={confirmDelete}
           setConfirming={(next) => {
             setError('')
@@ -147,7 +147,7 @@ export function ProjectForm({
         ref={feedback.formRef}
         noValidate
         onSubmit={save}
-        inert={confirmDelete || guard.asking || busy}
+        inert={confirmDelete || guard.deciding || busy}
         aria-busy={busy}
         className="editor-fields"
       >
@@ -208,7 +208,7 @@ export function ProjectForm({
         />
       </form>
       {project && (
-        <div className="mt-6 grid gap-6" inert={guard.asking}>
+        <div className="mt-6 grid gap-6" inert={guard.deciding}>
           <MilestoneManager
             project={project}
             milestones={milestones.filter((m) => m.projectId === project.id)}

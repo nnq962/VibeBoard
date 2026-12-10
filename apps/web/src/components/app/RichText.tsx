@@ -1,5 +1,6 @@
 import { isValidElement, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import Markdown, { type Components } from 'react-markdown'
+import { CopyButton, CopyButtonIcon } from '@animate-ui/react/primitives/buttons/copy'
 import remarkGfm from 'remark-gfm'
 import { Button } from '@/components/ui/button'
 import {
@@ -186,19 +187,29 @@ export function CopyRichText({
   }
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="xs"
-      className={cn('text-muted-foreground', className)}
-      aria-label={label}
-      title={state === 'failed' ? 'Trình duyệt chặn sao chép. Hãy chọn đoạn văn bản để sao chép thủ công.' : label}
-      onClick={() => void copy()}
+    <CopyButton
+      asChild
+      copied={state === 'copied'}
+      content={source}
+      onClick={(event) => {
+        // The app supplies both HTML and Markdown. Leave the clipboard write to the rich copy handler.
+        event.preventDefault()
+        void copy()
+      }}
     >
-      {state === 'copied' ? <CheckIcon /> : <CopyIcon />}
-      <span aria-live="polite">
-        {state === 'copied' ? 'Đã sao chép' : state === 'failed' ? 'Không sao chép được' : 'Sao chép'}
-      </span>
-    </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        className={cn('text-muted-foreground', className)}
+        aria-label={label}
+        title={state === 'failed' ? 'Trình duyệt chặn sao chép. Hãy chọn đoạn văn bản để sao chép thủ công.' : label}
+      >
+        <CopyButtonIcon icon={<CopyIcon />} copiedIcon={<CheckIcon />} />
+        <span aria-live="polite">
+          {state === 'copied' ? 'Đã sao chép' : state === 'failed' ? 'Không sao chép được' : 'Sao chép'}
+        </span>
+      </Button>
+    </CopyButton>
   )
 }

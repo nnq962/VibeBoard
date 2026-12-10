@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type FormEvent } from 'react'
+import { Collapsible } from '@animate-ui/react/primitives/base-ui/collapsible'
 import { taskLimits, type Task, type TaskEvent } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
 import { ActorName } from '@/components/app/ActorName'
@@ -11,6 +12,25 @@ import { api, messageOf } from '@/lib/api'
 import { reasonError, returnTask } from './review-actions'
 
 const time = new Intl.DateTimeFormat('vi', { dateStyle: 'short', timeStyle: 'short' })
+function ActivityList({ events }: { events: TaskEvent[] }) {
+  return (
+    <ol className="activity-list">
+      {events.map((event) => (
+        <li key={event.id} data-kind={event.kind}>
+          <div className="activity-meta">
+            <ActorName actor={event.actor} />
+            <span className="min-w-0 text-muted-foreground">{eventSummary(event)}</span>
+            <time className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums" dateTime={event.createdAt}>
+              {time.format(new Date(event.createdAt))}
+            </time>
+          </div>
+          {event.body && <p className="activity-body">{event.body}</p>}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 /** History of a task plus a box to comment or, while it waits for review, send it back with a reason. */
 export function TaskActivity({
   task,
@@ -96,37 +116,18 @@ export function TaskActivity({
       {!events && !loadError && <p className="text-sm text-muted-foreground">Đang tải lịch sử…</p>}
       {events?.length === 0 && <p className="text-sm text-muted-foreground">Chưa có lịch sử cho công việc này.</p>}
       {events && events.length > recentCount && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="mb-3"
-          aria-expanded={showHistory}
-          aria-controls={task.id + '-events'}
-          onClick={() => setShowHistory(!showHistory)}
-        >
-          {showHistory ? 'Thu gọn lịch sử' : `Xem ${events.length - recentCount} hoạt động trước`}
-        </Button>
+        <Collapsible.Root open={showHistory} onOpenChange={setShowHistory}>
+          <Collapsible.Trigger render={<Button type="button" size="sm" variant="outline" className="mb-3" />}>
+            {showHistory ? 'Thu gọn lịch sử' : `Xem ${events.length - recentCount} hoạt động trước`}
+          </Collapsible.Trigger>
+          <Collapsible.Panel>
+            <div className="pb-3">
+              <ActivityList events={events.slice(0, -recentCount)} />
+            </div>
+          </Collapsible.Panel>
+        </Collapsible.Root>
       )}
-      {!!events?.length && (
-        <ol className="activity-list" id={task.id + '-events'}>
-          {(showHistory ? events : events.slice(-recentCount)).map((event) => (
-            <li key={event.id} data-kind={event.kind}>
-              <div className="activity-meta">
-                <ActorName actor={event.actor} />
-                <span className="min-w-0 text-muted-foreground">{eventSummary(event)}</span>
-                <time
-                  className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums"
-                  dateTime={event.createdAt}
-                >
-                  {time.format(new Date(event.createdAt))}
-                </time>
-              </div>
-              {event.body && <p className="activity-body">{event.body}</p>}
-            </li>
-          ))}
-        </ol>
-      )}
+      {!!events?.length && <ActivityList events={events.slice(-recentCount)} />}
       <form className="mt-4 grid gap-3" noValidate onSubmit={comment} aria-busy={!!busy}>
         {error && <ActionError title="Chưa gửi được" message={error} className="" />}
         <Textarea

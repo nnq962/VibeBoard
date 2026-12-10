@@ -1,7 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { DocsIcon } from '@/icons'
 
 /** Anchor every request to discard a draft to its cancel button. Keep the form mounted and restore focus when editing resumes. */
 export function useDiscardGuard(
@@ -11,6 +10,9 @@ export function useDiscardGuard(
   busy: boolean,
 ) {
   const [asking, setAsking] = useState(false)
+  const discard = useRef(false)
+  const [popup, setPopup] = useState<HTMLDivElement | null>(null)
+  const deciding = asking || popup !== null
   const triggerId = useId()
   const keep = useRef<HTMLButtonElement>(null)
   const returnTo = useRef<HTMLElement | null>(null)
@@ -22,16 +24,20 @@ export function useDiscardGuard(
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
+  // Animate UI keeps its portal mounted through the exit. A detached popup is the completion
+  // signal even when motion is reduced or its tempo changes.
   useLayoutEffect(() => {
-    if (!asking && returnTo.current) {
-      returnTo.current.focus()
-      returnTo.current = null
-    }
-  }, [asking])
+    if (deciding) return
+    if (discard.current) {
+      discard.current = false
+      onClose()
+    } else returnTo.current?.focus()
+    returnTo.current = null
+  }, [deciding, onClose])
 
   function requestClose(reason?: string) {
-    if (asking) {
-      if (reason === 'escape-key') setAsking(false)
+    if (deciding) {
+      if (asking && reason === 'escape-key') setAsking(false)
       return
     }
     if (!dirty) return onClose()
@@ -49,17 +55,18 @@ export function useDiscardGuard(
       triggerId={triggerId}
       onOpenChange={(next) => {
         if (next) requestClose()
-        else setAsking(false)
+        else if (asking) setAsking(false)
       }}
     >
       <PopoverTrigger
         id={triggerId}
-        disabled={busy}
+        disabled={busy || (!asking && deciding)}
         render={<Button type="button" variant="outline" className="aria-expanded:bg-muted" />}
       >
         Hủy
       </PopoverTrigger>
       <PopoverContent
+        ref={setPopup}
         side="top"
         sideOffset={8}
         initialFocus={keep}
@@ -68,12 +75,7 @@ export function useDiscardGuard(
         aria-hidden={!asking || undefined}
         className="w-64 max-w-[calc(100vw-1rem)] gap-3.5 rounded-xl p-3.5 shadow-lg"
       >
-        <div className="flex items-center gap-2.5">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-amber-500/10 text-amber-800 dark:text-amber-300">
-            <DocsIcon className="size-4" />
-          </span>
-          <PopoverTitle className="font-semibold">Bỏ thay đổi chưa lưu?</PopoverTitle>
-        </div>
+        <PopoverTitle className="font-semibold">Bỏ thay đổi chưa lưu?</PopoverTitle>
         <div className="grid grid-cols-2 gap-2">
           <Button ref={keep} type="button" variant="outline" className="min-h-9" onClick={() => setAsking(false)}>
             Tiếp tục sửa
@@ -83,9 +85,8 @@ export function useDiscardGuard(
             variant="destructive"
             className="min-h-9"
             onClick={() => {
-              returnTo.current = null
+              discard.current = true
               setAsking(false)
-              onClose()
             }}
           >
             Bỏ thay đổi
@@ -95,5 +96,5 @@ export function useDiscardGuard(
     </Popover>
   )
 
-  return { requestClose, asking, cancelButton }
+  return { requestClose, deciding, cancelButton }
 }

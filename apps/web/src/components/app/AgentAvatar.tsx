@@ -7,39 +7,37 @@ const logos = import.meta.glob<string>('../../assets/agents/*.svg', {
   import: 'default',
 })
 
-const tones = {
-  orange: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200',
-  sky: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
-  violet: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
-  teal: 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200',
-  neutral: 'bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100',
-} as const
+const fallbackTones = [
+  'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200',
+  'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
+  'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
+  'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200',
+  'bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100',
+] as const
 
 /** Match MCP actor names, including CLI and vendor aliases. Custom names keep a consistent fallback color. */
 const brands = [
   {
     logo: 'claudecode-color',
-    tone: 'orange',
     aliases: ['claude', 'claudecode', 'claudecli', 'anthropicclaude', 'claudedesktop'],
   },
-  { logo: 'codex-color', tone: 'sky', aliases: ['codex', 'codexcli', 'codexdesktop', 'openaicodex'] },
-  { logo: 'cursor', tone: 'neutral', aliases: ['cursor', 'cursoragent', 'cursorcli'] },
-  { logo: 'githubcopilot', tone: 'violet', aliases: ['githubcopilot', 'copilot', 'copilotcli', 'githubcopilotcli'] },
-  { logo: 'copilot-color', tone: 'sky', aliases: ['microsoftcopilot'] },
-  { logo: 'gemini-color', tone: 'sky', aliases: ['gemini', 'googlegemini'] },
-  { logo: 'geminicli-color', tone: 'sky', aliases: ['geminicli', 'googlegeminicli'] },
-  { logo: 'windsurf', tone: 'teal', aliases: ['windsurf', 'windsurfcascade', 'cascade'] },
-  { logo: 'cline', tone: 'neutral', aliases: ['cline', 'clinecli'] },
-  { logo: 'roocode', tone: 'neutral', aliases: ['roo', 'roocode', 'roocline'] },
-  { logo: 'opencode', tone: 'neutral', aliases: ['opencode', 'opencodecli'] },
-  { logo: 'kiro-color', tone: 'violet', aliases: ['kiro', 'kirocli'] },
-  { logo: 'amp-color', tone: 'orange', aliases: ['amp', 'ampcli', 'sourcegraphamp'] },
-  { logo: 'openhands-color', tone: 'orange', aliases: ['openhands', 'openhandscli'] },
-  { logo: 'antigravity-color', tone: 'sky', aliases: ['antigravity', 'googleantigravity'] },
-  { logo: 'devin-color', tone: 'sky', aliases: ['devin', 'devinai'] },
-  { logo: 'trae-color', tone: 'teal', aliases: ['trae', 'traeide'] },
+  { logo: 'codex-color', aliases: ['codex', 'codexcli', 'codexdesktop', 'openaicodex'] },
+  { logo: 'cursor', aliases: ['cursor', 'cursoragent', 'cursorcli'] },
+  { logo: 'githubcopilot', aliases: ['githubcopilot', 'copilot', 'copilotcli', 'githubcopilotcli'] },
+  { logo: 'copilot-color', aliases: ['microsoftcopilot'] },
+  { logo: 'gemini-color', aliases: ['gemini', 'googlegemini'] },
+  { logo: 'geminicli-color', aliases: ['geminicli', 'googlegeminicli'] },
+  { logo: 'windsurf', aliases: ['windsurf', 'windsurfcascade', 'cascade'] },
+  { logo: 'cline', aliases: ['cline', 'clinecli'] },
+  { logo: 'roocode', aliases: ['roo', 'roocode', 'roocline'] },
+  { logo: 'opencode', aliases: ['opencode', 'opencodecli'] },
+  { logo: 'kiro-color', aliases: ['kiro', 'kirocli'] },
+  { logo: 'amp-color', aliases: ['amp', 'ampcli', 'sourcegraphamp'] },
+  { logo: 'openhands-color', aliases: ['openhands', 'openhandscli'] },
+  { logo: 'antigravity-color', aliases: ['antigravity', 'googleantigravity'] },
+  { logo: 'devin-color', aliases: ['devin', 'devinai'] },
+  { logo: 'trae-color', aliases: ['trae', 'traeide'] },
 ] as const
-const fallbackTones = Object.values(tones)
 const byActor = new Map<string, (typeof brands)[number]>(
   brands.flatMap((brand) => brand.aliases.map((alias) => [alias, brand] as const)),
 )
@@ -62,8 +60,8 @@ export function AgentAvatar({ actor, className }: { actor: string; className?: s
       aria-hidden
       data-agent-avatar={actor}
       className={cn(
-        'inline-grid size-5 shrink-0 place-items-center rounded-full select-none',
-        brand ? tones[brand.tone] : fallbackTone(key),
+        'inline-grid size-5 shrink-0 place-items-center select-none',
+        !brand && cn('rounded-full', fallbackTone(key)),
         className,
       )}
     >
@@ -73,7 +71,7 @@ export function AgentAvatar({ actor, className }: { actor: string; className?: s
           draggable={false}
           data-agent-logo={brand.logo}
           src={logos['../../assets/agents/' + brand.logo + '.svg']}
-          className={cn('size-3/4 object-contain', !brand.logo.endsWith('-color') && 'dark:invert')}
+          className={cn('size-full object-contain', !brand.logo.endsWith('-color') && 'dark:invert')}
         />
       ) : (
         <AgentIcon className="size-3/4" />
