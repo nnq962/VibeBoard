@@ -12,6 +12,7 @@ interface Beat {
  */
 export function createPresence(ttlMs: number, now = () => Date.now()) {
   const sessions = new Map<string, AgentSession & { seen: number }>()
+  const startedAt = now()
 
   function prune() {
     const cutoff = now() - ttlMs
@@ -38,6 +39,11 @@ export function createPresence(ttlMs: number, now = () => Date.now()) {
     },
     leave(sessionId: string) {
       sessions.delete(sessionId)
+    },
+    /** Whether a session may still be working. Just after a restart every session gets the time to report again. */
+    isLive(sessionId: string) {
+      prune()
+      return sessions.has(sessionId) || now() - startedAt < ttlMs
     },
     list(): AgentSession[] {
       prune()

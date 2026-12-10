@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { defaultProjectColor, exportFormat, nameKey, taskMatches } from '@vibeboard/contracts'
+import { defaultProjectColor, exportFormat, nameKey, ownerActor, taskMatches } from '@vibeboard/contracts'
 import type {
   ActivityEvent,
   Handoff,
@@ -286,6 +286,17 @@ export function openStore(filename: string, seedDemo = true) {
   }
 
   /** `imported` keeps a task's times and history from an export instead of starting them now. */
+  /** Follows a task's status: the session that starts it holds it, and nobody does once no Agent is working on it. */
+  function updateClaim(t: Task, started: boolean, actor: string, sessionId?: string) {
+    if (t.status !== 'in_progress' || t.assignee !== 'agent')
+      db.prepare('DELETE FROM task_claims WHERE taskId = ?').run(t.id)
+    else if (started && sessionId && actor !== ownerActor)
+      db.prepare('INSERT OR REPLACE INTO task_claims (taskId, sessionId, actor) VALUES (?, ?, ?)').run(
+        t.id,
+        sessionId,
+        actor,
+      )
+  }
   function insertTask(projectId: string, t: TaskInput, actor: string, imported?: ImportedTask) {
     const counter = db
       .prepare('UPDATE projects SET nextNumber = nextNumber + 1 WHERE id = ? RETURNING nextNumber - 1 AS number')
@@ -466,7 +477,20 @@ export function openStore(filename: string, seedDemo = true) {
     },
     close: () => db.close(),
     addProject: (p: ProjectInput) => transaction(() => insertProject(p)),
-    addTask: (id: string, t: TaskInput, actor: string) => transaction(() => insertTask(id, t, actor)),
+    addTask: (id: string, t: TaskInput, actor: string, sessionId?: string) =>
+      transaction(() => {
+        const created = insertTask(id, t, actor)
+        updateClaim(created, true, actor, sessionId)
+        return created
+      }),
+    /** The Agent session working on a task, if one claimed it. */
+    claim(id: string) {
+      return db.prepare('SELECT sessionId, actor FROM task_claims WHERE taskId = ?').get(id) as
+        { sessionId: string; actor: string } | undefined
+    },
+    releaseClaims(sessionId: string) {
+      db.prepare('DELETE FROM task_claims WHERE sessionId = ?').run(sessionId)
+    },
     /** Milestones, labels and tasks with their history, in the order the tasks were created. */
     exportProject(id: string) {
       const p = project(id)
@@ -609,7 +633,12 @@ export function openStore(filename: string, seedDemo = true) {
         return project(id)
       })
     },
-    editTask(id: string, { expectedVersion, comment = '', placeBefore, ...changes }: TaskPatch, actor: string) {
+    editTask(
+      id: string,
+      { expectedVersion, comment = '', placeBefore, ...changes }: TaskPatch,
+      actor: string,
+      sessionId?: string,
+    ) {
       return transaction(() => {
         const current = task(id)
         if (expectedVersion !== undefined && current.version !== expectedVersion) {
@@ -659,7 +688,9 @@ export function openStore(filename: string, seedDemo = true) {
         if (nextLabels !== undefined) setLabels(id, nextLabels)
         if (diff.length) insertEvent(id, actor, 'updated', comment, diff)
         else if (comment) insertEvent(id, actor, 'comment', comment)
-        return task(id)
+        const updated = task(id)
+        updateClaim(updated, changes.status === 'in_progress', actor, sessionId)
+        return updated
       })
     },
     deleteTask(id: string) {

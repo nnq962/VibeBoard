@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert'
+import { randomUUID } from 'node:crypto'
 import { after, before, test } from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -16,9 +17,9 @@ before(async () => {
 })
 after(() => app.close())
 
-async function connect(actor = 'claude', url = baseUrl) {
+async function connect(actor = 'claude', url = baseUrl, sessionId?: string) {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
-  await createServer({ baseUrl: url, actor }).connect(serverSide)
+  await createServer({ baseUrl: url, actor, sessionId }).connect(serverSide)
   const client = new Client({ name: 'test', version: '1.0.0' })
   await client.connect(clientSide)
   const call = async (name: string, args: Record<string, unknown> = {}) => {
@@ -128,6 +129,7 @@ test('a board that is not running gives the Agent a clear next step', async (t) 
 
 test('an open Agent session shows up on the board and leaves when it stops', async () => {
   const presence = startPresence(createClient({ baseUrl, actor: 'codex' }), {
+    sessionId: randomUUID(),
     cwd: '/work/api',
     clientName: () => 'codex-cli',
   })
@@ -140,6 +142,7 @@ test('an open Agent session shows up on the board and leaves when it stops', asy
   await presence.stop()
   assert.deepEqual((await app.inject('/api/agents')).json(), [])
   const offline = startPresence(createClient({ baseUrl: 'http://127.0.0.1:9', actor: 'codex' }), {
+    sessionId: randomUUID(),
     cwd: '',
     clientName: () => '',
   })
@@ -279,4 +282,72 @@ test('work is not handed off over owner feedback the session has not read', asyn
   const other = await connect()
   t.after(() => other.client.close())
   assert.equal((await other.call('hand_off', { id: 'FB-1', result: 'Xong' })).error, true)
+})
+
+test('a task one Agent session is working on cannot be taken by another', async (t) => {
+  const ttl = 400
+  const board = buildApp({ database: ':memory:', seedDemo: false, serveWeb: false, agentTtlMs: ttl })
+  const url = await board.listen({ host: '127.0.0.1', port: 0 })
+  t.after(() => board.close())
+  const me = (method: string, path: string, payload?: object) =>
+    board.inject({ method: method as 'PATCH', url: path, payload, headers: { 'x-actor': 'me' } })
+  async function open(actor: string) {
+    const sessionId = randomUUID()
+    const agent = await connect(actor, url, sessionId)
+    const presence = startPresence(createClient({ baseUrl: url, actor, sessionId }), {
+      sessionId,
+      cwd: '/work/' + actor,
+      clientName: () => actor,
+      interval: 50,
+    })
+    await presence.beat()
+    t.after(async () => {
+      await presence.stop()
+      await agent.client.close()
+    })
+    return { ...agent, presence }
+  }
+  await me('POST', '/api/projects', { id: 'LCK', name: 'Khóa' })
+  for (const title of ['Một', 'Hai', 'Ba']) await me('POST', '/api/projects/LCK/tasks', { title })
+  const claude = await open('claude')
+  const codex = await open('codex')
+  const sibling = await open('claude')
+
+  // Neither another Agent nor another session of the same one may take or move it; the holder may go on.
+  assert.equal((await claude.call('claim_task', { id: 'LCK-1' })).error, false)
+  for (const other of [codex, sibling]) {
+    const refused = await other.call('claim_task', { id: 'LCK-1' })
+    assert.equal(refused.error, true)
+    assert.match(refused.text, /LCK-1 đang được claude làm trong một phiên khác ở \/work\/claude/)
+    assert.equal((await other.call('update_task', { id: 'LCK-1', status: 'todo' })).error, true)
+    await other.call('get_task', { id: 'LCK-1' })
+    assert.equal((await other.call('hand_off', { id: 'LCK-1', result: 'Xong' })).error, true)
+  }
+  // Nor an Agent that calls the API without a session.
+  const direct = { status: 'in_progress', assignee: 'agent' }
+  const bare = { method: 'PATCH', url: '/api/tasks/LCK-1', payload: direct, headers: { 'x-actor': 'cursor' } } as const
+  assert.equal((await board.inject(bare)).statusCode, 423)
+  assert.equal((await codex.call('add_comment', { id: 'LCK-1', body: 'Chờ bạn' })).error, false)
+  assert.equal((await claude.call('claim_task', { id: 'LCK-1' })).error, false)
+  assert.equal((await claude.call('hand_off', { id: 'LCK-1', result: 'Xong' })).error, false)
+
+  // Handed off and then returned, it is anyone's to pick up.
+  await me('PATCH', '/api/tasks/LCK-1', { status: 'in_progress', comment: 'Sửa thêm' })
+  assert.equal((await codex.call('claim_task', { id: 'LCK-1' })).error, false)
+
+  // The owner moves a task freely, and putting it back in the queue frees it.
+  await claude.call('claim_task', { id: 'LCK-2' })
+  assert.equal((await me('PATCH', '/api/tasks/LCK-2', { status: 'todo' })).statusCode, 200)
+  assert.equal((await codex.call('claim_task', { id: 'LCK-2' })).error, false)
+
+  // A session that closes lets go at once.
+  await codex.presence.stop()
+  assert.equal((await claude.call('claim_task', { id: 'LCK-2' })).error, false)
+
+  // One that vanishes lets go after it stops reporting. (Beyond the start of the board, which gives everyone time.)
+  const gone = await connect('gone', url, randomUUID())
+  t.after(() => gone.client.close())
+  await gone.call('claim_task', { id: 'LCK-3' })
+  await new Promise((done) => setTimeout(done, ttl + 100))
+  assert.equal((await claude.call('claim_task', { id: 'LCK-3' })).error, false)
 })

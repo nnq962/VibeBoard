@@ -13,6 +13,8 @@ export const taskLimits = { title: 160, description: 32000, result: 32000, verif
 export const eventKinds = ['created', 'updated', 'comment'] as const
 /** Header naming who sends a request. Requests without it are recorded as `agent`. */
 export const actorHeader = 'x-actor'
+/** The Agent session making a request, so a task one session works on is not taken by another. */
+export const sessionHeader = 'x-agent-session'
 export const defaultActor = 'agent'
 /** Only the board owner may approve work, so `done` is reserved for this actor. */
 export const ownerActor = 'me'
@@ -34,8 +36,10 @@ const commentBody = z
 /** MCP servers report every this many seconds; a session missing 2.5 beats is treated as gone. */
 export const agentHeartbeatSeconds = 30
 
+export const agentSessionId = z.uuid({ error: 'sessionId cần là UUID.' })
+
 export const agentHeartbeat = z.strictObject({
-  sessionId: z.uuid({ error: 'sessionId cần là UUID.' }),
+  sessionId: agentSessionId,
   client: z.string().trim().max(80, 'Tên công cụ tối đa 80 ký tự.').default(''),
   cwd: z.string().trim().max(projectLimits.repoPath, 'Đường dẫn thư mục tối đa 1.024 ký tự.').default(''),
 })

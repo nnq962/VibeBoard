@@ -9,6 +9,7 @@ import {
   actorHeader,
   agentHeartbeat,
   agentHeartbeatSeconds,
+  agentSessionId,
   createComment,
   createLabel,
   createMilestone,
@@ -17,6 +18,7 @@ import {
   defaultActor,
   ownerActor,
   projectExport,
+  sessionHeader,
   type Status,
   taskQuery,
   updateLabel,
@@ -58,6 +60,12 @@ function actorOf(request: FastifyRequest) {
   return parsed.data
 }
 
+/** The Agent session behind a request, or undefined for the board and for Agents calling the API directly. */
+function sessionOf(request: FastifyRequest) {
+  const value = request.headers[sessionHeader]
+  return value === undefined ? undefined : agentSessionId.parse(value)
+}
+
 function approvalGuard(status: Status | undefined, actor: string) {
   if (status === 'done' && actor !== ownerActor)
     throw new StoreError(
@@ -76,6 +84,20 @@ export function buildApp({
   const app = Fastify({ bodyLimit: 1024 * 1024 })
   const store = openStore(database, seedDemo)
   const presence = createPresence(agentTtlMs)
+
+  /** Keeps a task that a connected Agent session is working on from being taken or moved by anyone but it or the owner. */
+  function claimGuard(id: string, changes: { status?: Status; assignee?: string }, request: FastifyRequest) {
+    if (changes.status === undefined && changes.assignee === undefined) return
+    if (actorOf(request) === ownerActor) return
+    const claim = store.claim(id)
+    if (!claim || claim.sessionId === sessionOf(request) || !presence.isLive(claim.sessionId)) return
+    const cwd = presence.list().find((session) => session.sessionId === claim.sessionId)?.cwd
+    throw new StoreError(
+      423,
+      `${id} đang được ${claim.actor} làm trong một phiên khác${cwd ? ` ở ${cwd}` : ''}. Chọn việc khác, hoặc hỏi chủ dự án; chủ dự án chuyển task về Cần làm thì bạn nhận được.`,
+    )
+  }
+
   app.addHook('onClose', () => store.close())
   app.addHook('onRequest', async (request, reply) => {
     if (!loopback.has(request.hostname)) throw new StoreError(403, 'VibeBoard chỉ phục vụ trên máy cục bộ.')
@@ -120,6 +142,7 @@ export function buildApp({
   )
   app.delete<{ Params: { sessionId: string } }>('/api/agents/:sessionId', async (request, reply) => {
     presence.leave(request.params.sessionId)
+    store.releaseClaims(request.params.sessionId)
     return reply.code(204).send()
   })
   app.get('/api/events', async (request) => store.recentEvents(activityQuery.parse(request.query).limit))
@@ -180,13 +203,15 @@ export function buildApp({
   app.post<ById>('/api/projects/:id/tasks', async (request, reply) => {
     const input = createTask.parse(request.body)
     const actor = approvalGuard(input.status, actorOf(request))
-    return reply.code(201).send(store.addTask(request.params.id, input, actor))
+    return reply.code(201).send(store.addTask(request.params.id, input, actor, sessionOf(request)))
   })
   app.get('/api/tasks', async (request) => store.tasks(taskQuery.parse(request.query)))
   app.get<ById>('/api/tasks/:id', async (request) => store.task(request.params.id))
   app.patch<ById>('/api/tasks/:id', async (request) => {
     const changes = updateTask.parse(request.body)
-    return store.editTask(request.params.id, changes, approvalGuard(changes.status, actorOf(request)))
+    const actor = approvalGuard(changes.status, actorOf(request))
+    claimGuard(request.params.id, changes, request)
+    return store.editTask(request.params.id, changes, actor, sessionOf(request))
   })
   app.get<ById>('/api/tasks/:id/events', async (request) => store.events(request.params.id))
   app.post<ById>('/api/tasks/:id/comments', async (request, reply) =>

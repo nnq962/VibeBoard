@@ -1,10 +1,19 @@
-import { actorHeader, ownerActor, type Task, type TaskChange, type TaskEvent } from '@vibeboard/contracts'
+import {
+  actorHeader,
+  ownerActor,
+  sessionHeader,
+  type Task,
+  type TaskChange,
+  type TaskEvent,
+} from '@vibeboard/contracts'
 
 export interface ClientOptions {
   /** Where VibeBoard runs, without /api. */
   baseUrl: string
   /** Name recorded in task history for every change this client makes. */
   actor: string
+  /** This Agent session, so the board knows which one is working on a task. */
+  sessionId?: string
 }
 
 /** A failed VibeBoard request. `status` is the HTTP status, or 0 when the board could not be reached. */
@@ -37,7 +46,7 @@ export function feedbackText(events: TaskEvent[]) {
 }
 
 /** HTTP client for the VibeBoard API with messages written for an Agent to act on. */
-export function createClient({ baseUrl, actor }: ClientOptions) {
+export function createClient({ baseUrl, actor, sessionId }: ClientOptions) {
   const root = baseUrl.replace(/\/+$/, '') + '/api'
 
   /** The newest history entry of each task that this session has been shown. */
@@ -48,7 +57,11 @@ export function createClient({ baseUrl, actor }: ClientOptions) {
     try {
       response = await fetch(root + path, {
         method,
-        headers: { [actorHeader]: actor, ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        headers: {
+          [actorHeader]: actor,
+          ...(sessionId ? { [sessionHeader]: sessionId } : {}),
+          ...(data === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
         body: data === undefined ? undefined : JSON.stringify(data),
       })
     } catch {

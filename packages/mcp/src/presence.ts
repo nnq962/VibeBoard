@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { agentHeartbeatSeconds } from '@vibeboard/contracts'
 import type { createClient } from './client.ts'
 
@@ -9,12 +8,12 @@ import type { createClient } from './client.ts'
 export function startPresence(
   http: ReturnType<typeof createClient>,
   {
+    sessionId,
     cwd,
     clientName,
     interval = agentHeartbeatSeconds * 1000,
-  }: { cwd: string; clientName: () => string; interval?: number },
+  }: { sessionId: string; cwd: string; clientName: () => string; interval?: number },
 ) {
-  const sessionId = randomUUID()
   const beat = () =>
     http.call('/agents/heartbeat', 'POST', { sessionId, client: clientName(), cwd }).then(
       () => true,
@@ -24,7 +23,6 @@ export function startPresence(
   // The heartbeat alone must not keep the process alive once the Agent tool closes stdin.
   timer.unref()
   return {
-    sessionId,
     beat,
     async stop() {
       clearInterval(timer)

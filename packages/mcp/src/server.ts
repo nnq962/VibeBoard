@@ -26,7 +26,7 @@ export type Options = ClientOptions
 const instructions = `VibeBoard là bảng công việc chung giữa chủ dự án và Agent. Quy trình:
 1. Tìm dự án: list_projects với path là thư mục đang làm việc. Kết quả có mốc đang làm (activeMilestone), các mốc đang mở và các nhãn của dự án. Nếu chưa có dự án nào khớp, hỏi chủ dự án trước khi tạo.
 2. Lấy việc: next_task (ưu tiên việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
-3. claim_task trước khi bắt tay vào làm. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới.
+3. claim_task trước khi bắt tay vào làm; task mà phiên Agent khác đang làm thì không nhận được, hãy chọn việc khác. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới.
 4. Trong lúc làm, add_comment khi cần hỏi chủ dự án hoặc ghi lại quyết định quan trọng.
 5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
 Chỉ chủ dự án được duyệt sang done. Khi một thao tác báo xung đột phiên bản, đọc lại task bằng get_task rồi quyết định có gửi lại hay không.`
@@ -76,8 +76,8 @@ function text(value: unknown, note?: string): CallToolResult {
   return { content: [{ type: 'text', text: note ? note + '\n\n' + body : body }] }
 }
 
-export function createServer({ baseUrl, actor }: Options) {
-  const { call, withHistory, change, unread } = createClient({ baseUrl, actor })
+export function createServer({ baseUrl, actor, sessionId }: Options) {
+  const { call, withHistory, change, unread } = createClient({ baseUrl, actor, sessionId })
 
   const server = new McpServer({ name: 'vibeboard', version: packageJson.version }, { instructions })
 
@@ -309,7 +309,7 @@ export function createServer({ baseUrl, actor }: Options) {
     {
       title: 'Nhận việc',
       description:
-        'Nhận task: giao cho agent và chuyển sang in_progress. Trả về task kèm lịch sử để đọc góp ý trước khi làm.',
+        'Nhận task: giao cho agent và chuyển sang in_progress. Trả về task kèm lịch sử để đọc góp ý trước khi làm. Bị từ chối khi một phiên Agent khác còn kết nối đang làm task đó.',
       inputSchema: {
         id: taskId,
         comment: z.string().max(taskLimits.comment).optional().describe('Kế hoạch ngắn hoặc lời nhắn cho chủ dự án'),

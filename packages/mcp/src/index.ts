@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { randomUUID } from 'node:crypto'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { actor, defaultActor } from '@vibeboard/contracts'
 import { createClient } from './client.ts'
@@ -12,9 +13,10 @@ if (!name.success) {
   process.exit(1)
 }
 
-const options = { baseUrl, actor: name.data }
+const options = { baseUrl, actor: name.data, sessionId: randomUUID() }
 const server = createServer(options)
 const presence = startPresence(createClient(options), {
+  sessionId: options.sessionId,
   cwd: process.cwd(),
   clientName: () => server.server.getClientVersion()?.name ?? '',
 })
