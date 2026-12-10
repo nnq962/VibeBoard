@@ -928,3 +928,31 @@ test('due dates show on cards, overdue only while the task is not done', async (
   await page.locator('[data-task="DUE-3"]').getByText('Hạn 4/3/2099').waitFor()
   assert.equal((await app.inject('/api/tasks/DUE-3')).json().dueDate, '2099-03-04')
 })
+
+test('the task history spells out milestone, label, due date and verify changes', async (t) => {
+  const me = { 'x-actor': 'me' }
+  const send = (method: 'POST' | 'PATCH', url: string, payload: object) =>
+    app.inject({ method, url, payload, headers: me })
+  await send('POST', '/api/projects', { id: 'HIST', name: 'Lịch sử' })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/HIST' }))
+  for (const name of ['1.0', '1.1']) await send('POST', '/api/projects/HIST/milestones', { name })
+  for (const name of ['ui', 'bug']) await send('POST', '/api/projects/HIST/labels', { name })
+  await send('POST', '/api/projects/HIST/tasks', { title: 'Theo dõi' })
+  await send('PATCH', '/api/tasks/HIST-1', { milestone: '1.0', labels: ['ui', 'bug'], dueDate: '2099-12-24' })
+  await send('PATCH', '/api/tasks/HIST-1', { milestone: '1.1', dueDate: '2099-12-31', verify: 'Mở trang' })
+  await send('PATCH', '/api/tasks/HIST-1', { milestone: null, labels: [], dueDate: null })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#HIST')
+  await page.locator('[data-task="HIST-1"] .task-title').click()
+  const history = page.locator('.activity-list')
+  await history.locator('li').nth(3).waitFor()
+  const lines = (await history.locator('.activity-meta').allInnerTexts()).map((line) => line.replace(/\s+/g, ' '))
+  assert.match(lines[1]!, /đưa vào mốc 1\.0, đổi nhãn thành bug, ui, đặt hạn chót 24\/12\/2099/)
+  assert.match(
+    lines[2]!,
+    // Changes read in the order of the task's fields.
+    /sửa cách kiểm tra, chuyển từ mốc 1\.0 sang 1\.1, dời hạn chót từ 24\/12\/2099 sang 31\/12\/2099/,
+  )
+  assert.match(lines[3]!, /bỏ khỏi mốc 1\.1, gỡ hết nhãn, bỏ hạn chót/)
+})
