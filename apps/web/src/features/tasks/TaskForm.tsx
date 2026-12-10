@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import {
   createTask,
   taskLimits,
+  type Label,
   type Milestone,
   type Project,
   type Status,
@@ -15,6 +16,7 @@ import { OverlayLayout } from '@/components/app/OverlayLayout'
 import {
   OwnerMark,
   PriorityMark,
+  ProjectSwatch,
   StatusMark,
   assigneeNames,
   priorityNames,
@@ -41,7 +43,47 @@ function initialValues(status: Status, milestone: string | null, task?: Task): T
     priority: task?.priority ?? 'normal',
     assignee: task?.assignee ?? 'unassigned',
     milestone: task ? task.milestone : milestone,
+    labels: task?.labels ?? [],
   }
+}
+
+/** The project's labels as toggle buttons; pressed ones are on the task. */
+function LabelPicker({
+  labels,
+  value,
+  onChange,
+}: {
+  labels: Label[]
+  value: string[]
+  onChange: (names: string[]) => void
+}) {
+  return (
+    <fieldset className="grid gap-1.5">
+      <legend className="mb-1.5 text-sm font-medium">Nhãn</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {labels.map((label) => {
+          const on = value.includes(label.name)
+          return (
+            <button
+              key={label.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChange(on ? value.filter((name) => name !== label.name) : [...value, label.name])}
+              className={
+                'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ' +
+                (on
+                  ? 'border-foreground/40 bg-muted font-medium text-foreground'
+                  : 'text-muted-foreground hover:bg-muted')
+              }
+            >
+              <ProjectSwatch color={label.color} />
+              {label.name}
+            </button>
+          )
+        })}
+      </div>
+    </fieldset>
+  )
 }
 
 /** Create a task, or edit `task` as it was when the form opened. */
@@ -50,6 +92,7 @@ export function TaskForm({
   latestTask,
   projects,
   milestones,
+  labels,
   initialProject,
   status,
   onReload,
@@ -60,6 +103,7 @@ export function TaskForm({
   latestTask?: Task
   projects: Project[]
   milestones: Milestone[]
+  labels: Label[]
   initialProject: string
   status: Status
   onReload: () => void
@@ -87,7 +131,11 @@ export function TaskForm({
       ? 'Chọn một dự án hiện có cho công việc.'
       : 'Tạo dự án trước khi thêm công việc.'
   }
-  const feedback = useFormFeedback({ ...values, milestone: values.milestone ?? '', projectId }, messages)
+  const projectLabels = labels.filter((l) => l.projectId === projectId)
+  const feedback = useFormFeedback(
+    { ...values, milestone: values.milestone ?? '', labels: values.labels.join(), projectId },
+    messages,
+  )
   const { formRef } = feedback
 
   useEffect(() => {
@@ -185,6 +233,7 @@ export function TaskForm({
             onChange={(next) => {
               setProjectId(next)
               field('milestone', defaultMilestone(next, projects, milestones))
+              field('labels', [])
             }}
           />
         )}
@@ -225,6 +274,9 @@ export function TaskForm({
             }}
             onChange={(v) => field('milestone', v === noMilestone ? null : v)}
           />
+        )}
+        {projectLabels.length > 0 && (
+          <LabelPicker labels={projectLabels} value={values.labels} onChange={(v) => field('labels', v)} />
         )}
         <div className="field-pair">
           <Choice

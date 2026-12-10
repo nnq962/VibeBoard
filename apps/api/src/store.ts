@@ -5,6 +5,9 @@ import { nameKey } from '@vibeboard/contracts'
 import type {
   ActivityEvent,
   Handoff,
+  Label,
+  LabelInput,
+  LabelPatch,
   Milestone,
   MilestoneInput,
   MilestonePatch,
@@ -19,7 +22,7 @@ import type {
   TaskPatch,
   TaskQuery,
 } from '@vibeboard/contracts'
-import { demoActiveMilestone, demoMilestones, demoProject, demoTasks } from './demo.ts'
+import { demoActiveMilestone, demoLabels, demoMilestones, demoProject, demoTasks } from './demo.ts'
 
 export class StoreError extends Error {
   readonly statusCode: number
@@ -46,6 +49,7 @@ const taskFields = [
   'priority',
   'assignee',
   'milestone',
+  'labels',
 ] as const satisfies TaskField[]
 const longFields = new Set<TaskField>(['description', 'result'])
 
@@ -67,7 +71,17 @@ function asProject(row: Record<string, unknown>): Project {
 
 function asTask(row: Record<string, unknown>): Task {
   const { milestoneId: _milestoneId, ...task } = row
-  return task as unknown as Task
+  return { ...task, labels: JSON.parse(row.labels as string) } as unknown as Task
+}
+
+function asLabel(row: Record<string, unknown>): Label {
+  const { nameKey: _key, ...label } = row
+  return label as unknown as Label
+}
+
+/** Orders names the way the store lists labels: by their lowercase form. */
+function byKey(a: string, b: string) {
+  return nameKey(a) < nameKey(b) ? -1 : nameKey(a) > nameKey(b) ? 1 : 0
 }
 
 function asEvent(row: Record<string, unknown>): TaskEvent {
@@ -93,8 +107,13 @@ export function openStore(filename: string, seedDemo = true) {
 
   const projectSelect = `SELECT p.id, p.name, p.description, p.repoPath, p.color, p.isDemo, p.createdAt,
     m.name AS activeMilestone FROM projects p LEFT JOIN milestones m ON m.id = p.activeMilestoneId`
-  // A task with its milestone by name; the id stays inside the store.
-  const taskSelect = `SELECT t.*, m.name AS milestone FROM tasks t LEFT JOIN milestones m ON m.id = t.milestoneId`
+  // A task with its milestone and labels by name; ids stay inside the store.
+  const taskSelect = `SELECT t.*, m.name AS milestone, (
+      SELECT json_group_array(name) FROM (
+        SELECT l.name FROM task_labels tl JOIN labels l ON l.id = tl.labelId WHERE tl.taskId = t.id ORDER BY l.nameKey
+      )
+    ) AS labels
+    FROM tasks t LEFT JOIN milestones m ON m.id = t.milestoneId`
   function project(id: string) {
     const row = db.prepare(`${projectSelect} WHERE p.id = ?`).get(id)
     if (!row) throw new StoreError(404, 'Không tìm thấy dự án.')
@@ -157,6 +176,46 @@ export function openStore(filename: string, seedDemo = true) {
       )
     return asMilestone(row!)
   }
+  function label(id: number) {
+    const row = db.prepare('SELECT * FROM labels WHERE id = ?').get(id)
+    if (!row) throw new StoreError(404, 'Không tìm thấy nhãn.')
+    return asLabel(row)
+  }
+  function labels(projectId?: string) {
+    const rows = projectId
+      ? db.prepare('SELECT * FROM labels WHERE projectId = ? ORDER BY nameKey').all(projectId)
+      : db.prepare('SELECT * FROM labels ORDER BY projectId, nameKey').all()
+    return rows.map(asLabel)
+  }
+  /** Ids of the project's labels with these names, in any case; 400 naming the unknown ones and the valid ones. */
+  function labelIds(projectId: string, names: string[]) {
+    const known = new Map(labels(projectId).map((l) => [nameKey(l.name), l]))
+    const unknown = names.filter((name) => !known.has(nameKey(name)))
+    if (unknown.length) {
+      const valid = [...known.values()].map((l) => l.name)
+      throw new StoreError(
+        400,
+        `Dự án ${projectId} không có nhãn ${unknown.map((name) => `"${name}"`).join(', ')}. ` +
+          (valid.length ? `Nhãn hợp lệ: ${valid.join(', ')}.` : 'Dự án chưa có nhãn nào.'),
+      )
+    }
+    return [...new Set(names.map((name) => known.get(nameKey(name))!.id))]
+  }
+  function setLabels(taskId: string, ids: number[]) {
+    db.prepare('DELETE FROM task_labels WHERE taskId = ?').run(taskId)
+    const link = db.prepare('INSERT INTO task_labels (taskId, labelId) VALUES (?, ?)')
+    for (const id of ids) link.run(taskId, id)
+  }
+  function insertLabel(projectId: string, input: LabelInput) {
+    const taken = db
+      .prepare('SELECT 1 FROM labels WHERE projectId = ? AND nameKey = ?')
+      .get(projectId, nameKey(input.name))
+    if (taken) throw new StoreError(409, `Dự án đã có nhãn "${input.name}".`)
+    const row = db
+      .prepare('INSERT INTO labels (projectId, name, nameKey, color, createdAt) VALUES (?, ?, ?, ?, ?) RETURNING *')
+      .get(projectId, input.name, nameKey(input.name), input.color, new Date().toISOString())
+    return asLabel(row!)
+  }
   /** Writes positions 0, 1, 2… in the given order. */
   function renumber(ids: number[]) {
     const update = db.prepare('UPDATE milestones SET position = ? WHERE id = ?')
@@ -202,6 +261,7 @@ export function openStore(filename: string, seedDemo = true) {
       now,
       actor,
     )
+    setLabels(id, labelIds(projectId, t.labels))
     insertEvent(id, actor, 'created')
     return task(id)
   }
@@ -215,6 +275,7 @@ export function openStore(filename: string, seedDemo = true) {
       if (version === 0 && seedDemo) {
         insertProject(demoProject, true)
         for (const example of demoMilestones) insertMilestone(demoProject.id, example)
+        for (const example of demoLabels) insertLabel(demoProject.id, example)
         db.prepare('UPDATE projects SET activeMilestoneId = ? WHERE id = ?').run(
           milestoneId(demoProject.id, demoActiveMilestone),
           demoProject.id,
@@ -286,6 +347,39 @@ export function openStore(filename: string, seedDemo = true) {
         }
         return milestone(id)
       })
+    },
+    labels(projectId?: string) {
+      if (projectId) project(projectId)
+      return labels(projectId)
+    },
+    addLabel(projectId: string, input: LabelInput) {
+      return transaction(() => {
+        project(projectId)
+        return insertLabel(projectId, input)
+      })
+    },
+    editLabel(id: number, changes: LabelPatch) {
+      return transaction(() => {
+        const current = label(id)
+        const l = { ...current, ...changes }
+        if (changes.name !== undefined) {
+          const row = db
+            .prepare('SELECT id FROM labels WHERE projectId = ? AND nameKey = ?')
+            .get(current.projectId, nameKey(changes.name))
+          if (row && Number(row.id) !== id) throw new StoreError(409, `Dự án đã có nhãn "${changes.name}".`)
+        }
+        db.prepare('UPDATE labels SET name = ?, nameKey = ?, color = ? WHERE id = ?').run(
+          l.name,
+          nameKey(l.name),
+          l.color,
+          id,
+        )
+        return label(id)
+      })
+    },
+    deleteLabel(id: number) {
+      label(id)
+      db.prepare('DELETE FROM labels WHERE id = ?').run(id)
     },
     deleteMilestone(id: number) {
       transaction(() => {
@@ -367,9 +461,11 @@ export function openStore(filename: string, seedDemo = true) {
         }
         const nextMilestone =
           changes.milestone === undefined ? undefined : milestoneId(current.projectId, changes.milestone)
+        const nextLabels = changes.labels === undefined ? undefined : labelIds(current.projectId, changes.labels)
         const t = { ...current, ...changes }
-        // Names are stored as the milestone spells them, so "beta" sent for "Beta" is no change.
+        // Names are stored as the milestone or label spells them, so "beta" sent for "Beta" is no change.
         if (nextMilestone !== undefined) t.milestone = nextMilestone === null ? null : milestone(nextMilestone).name
+        if (nextLabels !== undefined) t.labels = nextLabels.map((labelId) => label(labelId).name).toSorted(byKey)
         const diff: TaskChange[] = taskFields
           .filter((field) => shown(t[field]) !== shown(current[field]))
           .map((field) =>
@@ -381,6 +477,7 @@ export function openStore(filename: string, seedDemo = true) {
         ).run(t.title, t.description, t.result, t.status, t.priority, t.assignee, new Date().toISOString(), actor, id)
         if (nextMilestone !== undefined)
           db.prepare('UPDATE tasks SET milestoneId = ? WHERE id = ?').run(nextMilestone, id)
+        if (nextLabels !== undefined) setLabels(id, nextLabels)
         if (diff.length) insertEvent(id, actor, 'updated', comment, diff)
         else if (comment) insertEvent(id, actor, 'comment', comment)
         return task(id)

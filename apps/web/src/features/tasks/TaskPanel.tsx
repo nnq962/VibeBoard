@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Milestone, Project, Status, Task } from '@vibeboard/contracts'
+import type { Label, Milestone, Project, Status, Task } from '@vibeboard/contracts'
 import { TaskDetail } from './TaskDetail'
 import { TaskForm } from './TaskForm'
 
@@ -12,6 +12,7 @@ export function TaskPanel({
   latestTask,
   projects,
   milestones,
+  labels,
   initialProject,
   status,
   onSaved,
@@ -21,6 +22,7 @@ export function TaskPanel({
   latestTask?: Task
   projects: Project[]
   milestones: Milestone[]
+  labels: Label[]
   initialProject: string
   status: Status
   onSaved: (message: string) => Promise<void>
@@ -38,6 +40,7 @@ export function TaskPanel({
         task={baseline}
         latestTask={latestTask}
         projectName={projects.find((p) => p.id === baseline.projectId)?.name}
+        labels={labels}
         onEdit={() => setEditing(true)}
         onReload={reload}
         onSaved={onSaved}
@@ -52,6 +55,7 @@ export function TaskPanel({
       latestTask={latestTask}
       projects={projects}
       milestones={milestones}
+      labels={labels}
       initialProject={initialProject}
       status={status}
       onReload={reload}

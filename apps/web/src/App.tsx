@@ -263,6 +263,7 @@ export function App() {
                         moves={moves}
                         returns={workspace.returns}
                         connected={new Set(workspace.agents.map((agent) => agent.actor))}
+                        labels={workspace.labels}
                         onOpen={openTask}
                         onMove={move}
                         onAdd={addTask}
@@ -286,6 +287,7 @@ export function App() {
               latestTask={allTasks.find((task) => task.id === panel.task?.id)}
               projects={projects}
               milestones={workspace?.milestones ?? []}
+              labels={workspace?.labels ?? []}
               initialProject={project?.id ?? projects[0]?.id ?? ''}
               status={panel.status}
               onClose={closePanel}
@@ -301,6 +303,7 @@ export function App() {
               project={panel.project ? (projects.find((p) => p.id === panel.project!.id) ?? panel.project) : undefined}
               projects={projects}
               milestones={workspace?.milestones ?? []}
+              labels={workspace?.labels ?? []}
               onChanged={refresh}
               onClose={closePanel}
               onSaved={async (id) => {

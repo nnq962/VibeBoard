@@ -136,3 +136,13 @@ export function PriorityTag({ priority }: { priority: Priority }) {
     </Badge>
   )
 }
+
+/** A label as a small chip with its color dot. */
+export function LabelChip({ name, color }: { name: string; color: ProjectColor }) {
+  return (
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border px-1.5 py-px text-[11px] leading-4 text-muted-foreground">
+      <ProjectSwatch color={color} />
+      <span className="truncate">{name}</span>
+    </span>
+  )
+}

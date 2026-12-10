@@ -6,9 +6,9 @@ import { Feedback } from '@dnd-kit/dom'
 import { ScrollFade } from '@animate-ui/react/primitives/effects/scroll-fade'
 import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number'
 import { spring, toCssTiming, useTempoTransition } from '@animate-ui/react/utils/motion'
-import { statuses, type Handoff, type Status, type Task } from '@vibeboard/contracts'
+import { statuses, type Handoff, type Label, type Status, type Task } from '@vibeboard/contracts'
 import { isAgent } from '@/components/app/ActorName'
-import { Owner, PriorityTag, ReturnedTag, StatusTag, statusNames } from '@/components/app/presentation'
+import { LabelChip, Owner, PriorityTag, ReturnedTag, StatusTag, statusNames } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AddIcon, DragIcon } from '@/icons'
@@ -24,6 +24,28 @@ interface BoardProps {
   returns: Handoff[]
   /** Names of the Agents connected through MCP right now. */
   connected: ReadonlySet<string>
+  /** Labels of every project, for the chips' colors. */
+  labels: Label[]
+}
+
+/** At most three label chips, then "+n" for the rest. */
+function CardLabels({ task, labels }: { task: Task; labels: Label[] }) {
+  if (!task.labels.length) return null
+  const color = (name: string) =>
+    labels.find((l) => l.projectId === task.projectId && l.name === name)?.color ?? 'neutral'
+  const hidden = task.labels.slice(3)
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1" aria-label={'Nhãn: ' + task.labels.join(', ')}>
+      {task.labels.slice(0, 3).map((name) => (
+        <LabelChip key={name} name={name} color={color(name)} />
+      ))}
+      {hidden.length > 0 && (
+        <span className="text-[11px] text-muted-foreground" title={hidden.join(', ')}>
+          +{hidden.length}
+        </span>
+      )}
+    </div>
+  )
 }
 
 /** How long a card stays highlighted after an Agent changed it. Matches the task-flash animation in app.css. */
@@ -89,6 +111,7 @@ function TaskCard({
   returned,
   flash,
   working,
+  labels,
   onOpen,
 }: Pick<BoardProps, 'onOpen'> & {
   task: Task
@@ -96,6 +119,7 @@ function TaskCard({
   returned?: Handoff
   flash: boolean
   working: boolean
+  labels: Label[]
 }) {
   const { ref, handleRef, isDragging } = useDraggable({ id: task.id, disabled: pending, plugins: feedback })
   return (
@@ -139,6 +163,7 @@ function TaskCard({
             {task.title}
           </button>
         </CardTitle>
+        <CardLabels task={task} labels={labels} />
       </CardHeader>
       <CardContent className="mt-auto flex items-center gap-2">
         <Owner assignee={task.assignee} actor={task.updatedBy} />
@@ -182,6 +207,7 @@ function Lane({
   returns,
   flashing,
   connected,
+  labels,
   onAdd,
   onOpen,
 }: Pick<BoardProps, 'tasks' | 'moves' | 'onAdd' | 'onOpen'> & {
@@ -190,6 +216,7 @@ function Lane({
   returns: ReadonlyMap<string, Handoff>
   flashing: ReadonlySet<string>
   connected: ReadonlySet<string>
+  labels: Label[]
 }) {
   const { ref, isDropTarget } = useDroppable({ id: status })
   return (
@@ -234,6 +261,7 @@ function Lane({
               returned={returns.get(task.id)}
               flash={flashing.has(task.id)}
               working={task.status === 'in_progress' && connected.has(task.updatedBy)}
+              labels={labels}
               onOpen={onOpen}
             />
           </div>
@@ -254,7 +282,7 @@ function Lane({
   )
 }
 
-export function Board({ tasks, moves, returns, connected, onOpen, onAdd, onMove }: BoardProps) {
+export function Board({ tasks, moves, returns, connected, labels, onOpen, onAdd, onMove }: BoardProps) {
   const [dragging, setDragging] = useState(false)
   const flashing = useAgentChanges(tasks)
   const move = useTempoTransition(spring.reflow)
@@ -381,6 +409,7 @@ export function Board({ tasks, moves, returns, connected, onOpen, onAdd, onMove 
             dragging={dragging}
             returns={returnedTasks}
             connected={connected}
+            labels={labels}
             flashing={flashing}
             onAdd={onAdd}
             onOpen={(task, trigger) => {

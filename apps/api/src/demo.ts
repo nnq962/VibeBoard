@@ -1,5 +1,5 @@
-import { createMilestone, createTask, defaultProjectColor } from '@vibeboard/contracts'
-import type { MilestoneInput, ProjectInput, TaskInput } from '@vibeboard/contracts'
+import { createLabel, createMilestone, createTask, defaultProjectColor } from '@vibeboard/contracts'
+import type { LabelInput, MilestoneInput, ProjectInput, TaskInput } from '@vibeboard/contracts'
 
 /** A day `days` from when the demo is created, as YYYY-MM-DD: the demo's dates stay near today. */
 function inDays(days: number) {
@@ -20,9 +20,17 @@ export const demoMilestones: MilestoneInput[] = [
 ]
 export const demoActiveMilestone = '1.0'
 
+export const demoLabels: LabelInput[] = [
+  createLabel.parse({ name: 'ui', color: 'blue' }),
+  createLabel.parse({ name: 'api', color: 'teal' }),
+  createLabel.parse({ name: 'docs', color: 'violet' }),
+  createLabel.parse({ name: 'bug', color: 'rose' }),
+]
+
 const examples = [
   {
     title: 'Chốt phạm vi bản đầu tiên',
+    labels: ['docs'],
     milestone: '1.0',
     description: 'Chọn những tính năng cần có cho phiên bản 1.0 và viết tiêu chí nghiệm thu.',
     status: 'todo',
@@ -31,6 +39,7 @@ const examples = [
   },
   {
     title: 'Soạn hướng dẫn cho Agent',
+    labels: ['docs', 'api'],
     milestone: '1.0',
     description: 'Ghi cách tìm dự án, nhận công việc và bàn giao kết quả qua API.',
     status: 'todo',
@@ -39,6 +48,7 @@ const examples = [
   },
   {
     title: 'Thiết kế thẻ công việc',
+    labels: ['ui'],
     milestone: '1.0',
     description: 'Hiển thị tiêu đề, mức ưu tiên và người phụ trách trên mỗi thẻ.',
     status: 'in_progress',
@@ -47,6 +57,7 @@ const examples = [
   },
   {
     title: 'Viết nội dung trạng thái trống',
+    labels: ['ui', 'docs'],
     milestone: '1.1',
     description: 'Giúp người dùng biết cách thêm công việc đầu tiên vào bảng.',
     status: 'in_progress',
@@ -55,6 +66,7 @@ const examples = [
   },
   {
     title: 'Kiểm tra luồng kéo thả',
+    labels: ['ui', 'bug'],
     milestone: '1.0',
     description: 'Thử kéo thẻ này sang Hoàn tất, tải lại trang và kiểm tra vị trí vừa lưu.',
     result: 'Có thể đổi trạng thái bằng cách kéo thẻ hoặc mở chi tiết và chọn trạng thái mới.',
@@ -64,6 +76,7 @@ const examples = [
   },
   {
     title: 'Duyệt giao diện bảng dự án',
+    labels: ['ui'],
     description: 'Đọc thử các thẻ và kiểm tra bốn cột trạng thái trên màn hình của bạn.',
     status: 'review',
     priority: 'normal',
@@ -71,6 +84,7 @@ const examples = [
   },
   {
     title: 'Khởi tạo cơ sở dữ liệu',
+    labels: ['api'],
     milestone: '1.0',
     description: 'Lưu các dự án và công việc trong một tệp SQLite cục bộ.',
     status: 'done',

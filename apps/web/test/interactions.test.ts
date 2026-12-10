@@ -860,3 +860,40 @@ test('milestones are managed in project settings and picked in the task form', a
   await page.locator('[data-task="MILE-1"]').getByText('· 1.0').waitFor()
   assert.equal((await app.inject('/api/tasks/MILE-1')).json().milestone, '1.0')
 })
+
+test('labels are managed in project settings, picked in the task form, and shown three at a time', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'LAB', name: 'Nhãn thử' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/LAB' }))
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#LAB')
+  await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
+  const settings = page.getByRole('dialog', { name: 'Cài đặt dự án' })
+  for (const name of ['ui', 'bug', 'docs', 'api']) {
+    await settings.getByRole('textbox', { name: 'Tên nhãn mới' }).fill(name)
+    await settings.getByRole('button', { name: 'Thêm nhãn' }).click()
+    await settings.locator(`[data-label="${name}"]`).waitFor()
+  }
+  await settings.getByRole('radiogroup', { name: 'Màu nhãn bug' }).getByRole('radio', { name: 'Hồng' }).click()
+  const rename = settings.getByRole('textbox', { name: 'Tên nhãn docs' })
+  await rename.fill('tài liệu')
+  await rename.press('Enter')
+  await settings.locator('[data-label="tài liệu"]').waitFor()
+  const saved = (await app.inject('/api/projects/LAB/labels')).json()
+  assert.deepEqual(
+    saved.map((l: { name: string; color: string }) => `${l.name}:${l.color}`),
+    ['api:blue', 'bug:rose', 'tài liệu:blue', 'ui:blue'],
+  )
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
+  const form = page.getByRole('dialog', { name: 'Thêm công việc' })
+  await form.getByRole('textbox', { name: 'Tiêu đề' }).fill('Nhiều nhãn')
+  for (const name of ['ui', 'bug', 'tài liệu', 'api']) await form.getByRole('button', { name, exact: true }).click()
+  assert.equal(await form.getByRole('button', { name: 'ui', exact: true }).getAttribute('aria-pressed'), 'true')
+  await form.getByRole('button', { name: 'Tạo công việc' }).click()
+  const card = page.locator('[data-task="LAB-1"]')
+  await card.getByText('+1').waitFor()
+  assert.equal(await card.locator('[aria-label^="Nhãn:"] > span').count(), 4) // three chips and "+1"
+  assert.deepEqual((await app.inject('/api/tasks/LAB-1')).json().labels, ['api', 'bug', 'tài liệu', 'ui'])
+})

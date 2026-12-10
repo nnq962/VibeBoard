@@ -3,6 +3,7 @@ import {
   createProject,
   defaultProjectColor,
   projectLimits,
+  type Label,
   type Milestone,
   type Project,
   type ProjectColor,
@@ -16,6 +17,7 @@ import { ProjectSwatch, colorNames } from '@/components/app/presentation'
 import { fieldMessages, useFormFeedback } from '@/hooks/use-form-feedback'
 import { api, ApiError, messageOf } from '@/lib/api'
 import { suggestProjectId } from '@/lib/text'
+import { LabelManager } from './LabelManager'
 import { MilestoneManager } from './MilestoneManager'
 
 /**
@@ -26,6 +28,7 @@ export function ProjectForm({
   project,
   projects,
   milestones,
+  labels,
   onClose,
   onSaved,
   onChanged,
@@ -33,6 +36,7 @@ export function ProjectForm({
   project?: Project
   projects: Project[]
   milestones: Milestone[]
+  labels: Label[]
   onClose: () => void
   onSaved: (id?: string) => Promise<void>
   onChanged: () => Promise<void>
@@ -196,6 +200,11 @@ export function ProjectForm({
           <MilestoneManager
             project={project}
             milestones={milestones.filter((m) => m.projectId === project.id)}
+            onChanged={onChanged}
+          />
+          <LabelManager
+            project={project}
+            labels={labels.filter((l) => l.projectId === project.id)}
             onChanged={onChanged}
           />
         </div>

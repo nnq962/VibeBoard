@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import type { Task } from '@vibeboard/contracts'
+import type { Label, Task } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
 import { ActorName } from '@/components/app/ActorName'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
-import { Owner, PriorityTag, StatusTag } from '@/components/app/presentation'
+import { LabelChip, Owner, PriorityTag, StatusTag } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import { CheckIcon } from '@/icons'
 import { messageOf } from '@/lib/api'
@@ -16,6 +16,7 @@ export function TaskDetail({
   task,
   latestTask,
   projectName,
+  labels,
   onEdit,
   onReload,
   onSaved,
@@ -24,6 +25,7 @@ export function TaskDetail({
   task: Task
   latestTask?: Task
   projectName?: string
+  labels: Label[]
   onEdit: () => void
   onReload: () => void
   onSaved: (message: string) => Promise<void>
@@ -97,6 +99,22 @@ export function TaskDetail({
           <div>
             <dt>Mốc</dt>
             <dd className="text-sm">{task.milestone ?? <span className="text-muted-foreground">Không có mốc</span>}</dd>
+          </div>
+          <div>
+            <dt>Nhãn</dt>
+            <dd className="flex flex-wrap gap-1">
+              {task.labels.length ? (
+                task.labels.map((name) => (
+                  <LabelChip
+                    key={name}
+                    name={name}
+                    color={labels.find((l) => l.projectId === task.projectId && l.name === name)?.color ?? 'neutral'}
+                  />
+                ))
+              ) : (
+                <span className="text-sm text-muted-foreground">Không có nhãn</span>
+              )}
+            </dd>
           </div>
           {task.updatedBy && (
             <div>

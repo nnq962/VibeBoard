@@ -10,6 +10,7 @@ import {
   agentHeartbeat,
   agentHeartbeatSeconds,
   createComment,
+  createLabel,
   createMilestone,
   createProject,
   createTask,
@@ -17,6 +18,7 @@ import {
   ownerActor,
   type Status,
   taskQuery,
+  updateLabel,
   updateMilestone,
   updateProject,
   updateTask,
@@ -104,6 +106,7 @@ export function buildApp({
   app.get('/api/workspace', async () => ({
     projects: store.projects(),
     milestones: store.milestones(),
+    labels: store.labels(),
     tasks: store.tasks(),
     agents: presence.list(),
     activity: store.recentEvents(20),
@@ -140,6 +143,17 @@ export function buildApp({
   )
   app.delete<ById>('/api/milestones/:id', async (request, reply) => {
     store.deleteMilestone(numericId(request.params.id, 'mốc'))
+    return reply.code(204).send()
+  })
+  app.get<ById>('/api/projects/:id/labels', async (request) => store.labels(request.params.id))
+  app.post<ById>('/api/projects/:id/labels', async (request, reply) =>
+    reply.code(201).send(store.addLabel(request.params.id, createLabel.parse(request.body))),
+  )
+  app.patch<ById>('/api/labels/:id', async (request) =>
+    store.editLabel(numericId(request.params.id, 'nhãn'), updateLabel.parse(request.body)),
+  )
+  app.delete<ById>('/api/labels/:id', async (request, reply) => {
+    store.deleteLabel(numericId(request.params.id, 'nhãn'))
     return reply.code(204).send()
   })
   app.get<ById>('/api/projects/:id/tasks', async (request) => {

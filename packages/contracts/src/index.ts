@@ -8,6 +8,7 @@ export const projectColors = [defaultProjectColor, 'violet', 'blue', 'teal', 'or
 
 export const projectLimits = { name: 80, id: 8, description: 500, repoPath: 1024 } as const
 export const milestoneLimits = { name: 40 } as const
+export const labelLimits = { name: 24, perTask: 20 } as const
 export const taskLimits = { title: 160, description: 32000, result: 32000, comment: 8000 } as const
 export const eventKinds = ['created', 'updated', 'comment'] as const
 /** Header naming who sends a request. Requests without it are recorded as `agent`. */
@@ -79,6 +80,12 @@ export const updateMilestone = z
   .partial()
   .refine((m) => Object.keys(m).length > 0, 'Cần ít nhất một thay đổi.')
 
+const labelName = z
+  .string({ error: 'Nhập tên nhãn.' })
+  .trim()
+  .min(1, 'Nhập tên nhãn.')
+  .max(labelLimits.name, 'Tên nhãn tối đa 24 ký tự.')
+
 const projectId = z
   .string({ error: 'Nhập mã dự án.' })
   .trim()
@@ -103,6 +110,18 @@ export const createProject = projectFields.extend({
   repoPath: projectFields.shape.repoPath.default(''),
   color: projectFields.shape.color.default(defaultProjectColor),
 })
+export const createLabel = z.strictObject({
+  name: labelName,
+  color: z.enum(projectColors, { error: 'Chọn một màu trong danh sách.' }).default(defaultProjectColor),
+})
+export const updateLabel = z
+  .strictObject({
+    name: labelName,
+    color: z.enum(projectColors, { error: 'Chọn một màu trong danh sách.' }),
+  })
+  .partial()
+  .refine((l) => Object.keys(l).length > 0, 'Cần ít nhất một thay đổi.')
+
 export const updateProject = projectFields
   .partial()
   .extend({
@@ -124,6 +143,8 @@ const taskFields = z.strictObject({
   assignee: z.enum(assignees, { error: 'Chọn người phụ trách trong danh sách.' }),
   /** Name of one of the project's milestones, or null for none. */
   milestone: milestoneName.nullable(),
+  /** Names of the project's labels on the task. */
+  labels: z.array(labelName).max(labelLimits.perTask, 'Một công việc có tối đa 20 nhãn.'),
 })
 
 export const createTask = taskFields.extend({
@@ -133,6 +154,7 @@ export const createTask = taskFields.extend({
   priority: taskFields.shape.priority.default('normal'),
   assignee: taskFields.shape.assignee.default('unassigned'),
   milestone: taskFields.shape.milestone.default(null),
+  labels: taskFields.shape.labels.default([]),
 })
 export const updateTask = taskFields
   .partial()
@@ -180,6 +202,16 @@ export interface Milestone {
   createdAt: string
 }
 
+export interface Label {
+  id: number
+  projectId: string
+  name: string
+  color: ProjectColor
+  createdAt: string
+}
+
+export type LabelInput = z.output<typeof createLabel>
+export type LabelPatch = z.output<typeof updateLabel>
 export type MilestoneInput = z.output<typeof createMilestone>
 export type MilestonePatch = z.output<typeof updateMilestone>
 
@@ -242,6 +274,8 @@ export interface Workspace {
   projects: Project[]
   /** Milestones of every project, in each project's order. */
   milestones: Milestone[]
+  /** Labels of every project, by name. */
+  labels: Label[]
   tasks: Task[]
   agents: AgentSession[]
   /** Latest events across all tasks, newest first. */
