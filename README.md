@@ -35,9 +35,11 @@ Lần khởi tạo đầu có một dự án mẫu gồm bảy task. Các dự �
 apps/
   web/                React, Vite, Tailwind CSS và Animate UI
     .agents/skills/   Skill Animate UI chính thức cho Agent
-    src/              Màn hình bảng và biểu mẫu
+    src/
+      features/       Màn hình theo nhóm: tasks, projects, shell, agent
+      components/app/ Khối dựng riêng của VibeBoard: panel, trường nhập liệu, nhãn trạng thái
       components/ui/  Component shadcn/ui Base Nova và primitive Animate UI
-      ui/             Trường nhập liệu dùng trong các biểu mẫu
+      hooks/, lib/    Dữ liệu, polling, điều hướng; gọi API và xử lý chữ
       app.css         Bộ màu Neutral và bố cục bảng công việc
       assets/iconly/  Các icon Iconly Pro dùng trong VibeBoard
   api/                Fastify và kho dữ liệu SQLite
@@ -59,6 +61,7 @@ docs/
 | --- | --- |
 | `pnpm dev:web` / `pnpm dev:api` | Chạy riêng một ứng dụng |
 | `pnpm typecheck` | Kiểm tra kiểu trên toàn workspace |
+| `pnpm lint` / `pnpm format` | Kiểm tra hoặc sửa lint (oxlint) và định dạng (Prettier) |
 | `pnpm test` | Chạy kiểm thử API và MCP server với DB tạm |
 | `pnpm mcp` | Chạy MCP server qua stdio (thường do công cụ Agent tự chạy) |
 | `pnpm test:web` | Kiểm tra biểu mẫu và sắp xếp bằng Google Chrome trên máy, dùng SQLite trong bộ nhớ |
