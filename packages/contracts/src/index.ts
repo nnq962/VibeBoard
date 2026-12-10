@@ -12,6 +12,8 @@ export const eventKinds = ['created', 'updated', 'comment'] as const
 /** Header naming who sends a request. Requests without it are recorded as `agent`. */
 export const actorHeader = 'x-actor'
 export const defaultActor = 'agent'
+/** Only the board owner may approve work, so `done` is reserved for this actor. */
+export const ownerActor = 'me'
 
 export const actor = z
   .string()
@@ -83,6 +85,7 @@ export const taskQuery = z.strictObject({
   projectId: projectId.optional(),
   status: z.enum(statuses).optional(),
   assignee: z.enum(assignees).optional(),
+  updatedSince: z.iso.datetime({ error: 'updatedSince cần dạng ISO 8601, ví dụ 2026-12-10T08:00:00.000Z.' }).optional(),
 })
 
 export type Status = (typeof statuses)[number]

@@ -12,7 +12,8 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "build": "pnpm typecheck && pnpm --filter @vibeboard/web build",
     "start": "pnpm --filter @vibeboard/api start",
-    "test": "pnpm --filter @vibeboard/api test",
+    "test": "pnpm --filter @vibeboard/api --filter @vibeboard/mcp test",
+    "mcp": "pnpm --filter @vibeboard/mcp start",
     "test:web": "pnpm --filter @vibeboard/web test"
   },
   "devDependencies": { "typescript": "7.0.2" }

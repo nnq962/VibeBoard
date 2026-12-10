@@ -10,6 +10,8 @@ import {
   createProject,
   createTask,
   defaultActor,
+  ownerActor,
+  type Status,
   taskQuery,
   updateProject,
   updateTask,
@@ -27,6 +29,7 @@ const loopback = new Set(['localhost', '127.0.0.1', '[::1]'])
 const defaultDb = fileURLToPath(new URL('../../../data/vibeboard.sqlite', import.meta.url))
 const webDist = fileURLToPath(new URL('../../web/dist/', import.meta.url))
 const guide = new URL('../../../docs/agent-guide.md', import.meta.url)
+const mcpEntry = fileURLToPath(new URL('../../../packages/mcp/src/index.ts', import.meta.url))
 
 function actorOf(request: FastifyRequest) {
   const value = request.headers[actorHeader]
@@ -34,6 +37,12 @@ function actorOf(request: FastifyRequest) {
   const parsed = actor.safeParse(Array.isArray(value) ? value[0] : value)
   if (!parsed.success) throw new StoreError(400, parsed.error.issues[0]!.message)
   return parsed.data
+}
+
+function approvalGuard(status: Status | undefined, actor: string) {
+  if (status === 'done' && actor !== ownerActor)
+    throw new StoreError(403, 'Chỉ chủ dự án được chuyển công việc sang Hoàn tất. Hãy chuyển sang review để chủ dự án duyệt.')
+  return actor
 }
 
 export function buildApp({ database = defaultDb, seedDemo = true, serveWeb = true }: Options = {}) {
@@ -64,6 +73,10 @@ export function buildApp({ database = defaultDb, seedDemo = true, serveWeb = tru
   app.get('/api/guide', async (_request, reply) =>
     reply.type('text/plain; charset=utf-8').send(readFileSync(guide, 'utf8')),
   )
+  app.get('/api/agent-setup', async (request) => ({
+    apiUrl: 'http://127.0.0.1:' + request.socket.localPort,
+    mcpCommand: ['node', mcpEntry],
+  }))
   app.get('/api/workspace', async () => ({ projects: store.projects(), tasks: store.tasks() }))
   app.get('/api/projects', async () => store.projects())
   app.post('/api/projects', async (request, reply) =>
@@ -84,14 +97,17 @@ export function buildApp({ database = defaultDb, seedDemo = true, serveWeb = tru
       projectId: request.params.id,
     })
   })
-  app.post<ById>('/api/projects/:id/tasks', async (request, reply) =>
-    reply.code(201).send(store.addTask(request.params.id, createTask.parse(request.body), actorOf(request))),
-  )
+  app.post<ById>('/api/projects/:id/tasks', async (request, reply) => {
+    const input = createTask.parse(request.body)
+    const actor = approvalGuard(input.status, actorOf(request))
+    return reply.code(201).send(store.addTask(request.params.id, input, actor))
+  })
   app.get('/api/tasks', async (request) => store.tasks(taskQuery.parse(request.query)))
   app.get<ById>('/api/tasks/:id', async (request) => store.task(request.params.id))
-  app.patch<ById>('/api/tasks/:id', async (request) =>
-    store.editTask(request.params.id, updateTask.parse(request.body), actorOf(request)),
-  )
+  app.patch<ById>('/api/tasks/:id', async (request) => {
+    const changes = updateTask.parse(request.body)
+    return store.editTask(request.params.id, changes, approvalGuard(changes.status, actorOf(request)))
+  })
   app.get<ById>('/api/tasks/:id/events', async (request) => store.events(request.params.id))
   app.post<ById>('/api/tasks/:id/comments', async (request, reply) =>
     reply

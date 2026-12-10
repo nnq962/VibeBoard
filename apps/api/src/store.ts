@@ -135,6 +135,10 @@ export function openStore(filename: string, seedDemo = true) {
         values.push(filters[key])
       }
     }
+    if (filters.updatedSince !== undefined) {
+      clauses.push('updatedAt > ?')
+      values.push(new Date(filters.updatedSince).toISOString())
+    }
     const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : ''
     return db
       .prepare('SELECT * FROM tasks' + where + ' ORDER BY rowid DESC')

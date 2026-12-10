@@ -1,0 +1,99 @@
+import { strict as assert } from 'node:assert'
+import { after, before, test } from 'node:test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { buildApp } from '../../../apps/api/src/app.ts'
+import { createServer } from '../src/server.ts'
+
+const app = buildApp({ database: ':memory:', seedDemo: false, serveWeb: false })
+let baseUrl: string
+
+before(async () => {
+  baseUrl = await app.listen({ host: '127.0.0.1', port: 0 })
+})
+after(() => app.close())
+
+async function connect(actor = 'claude', url = baseUrl) {
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+  await createServer({ baseUrl: url, actor }).connect(serverSide)
+  const client = new Client({ name: 'test', version: '1.0.0' })
+  await client.connect(clientSide)
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const result = (await client.callTool({ name, arguments: args })) as {
+      isError?: boolean
+      content: { type: string; text: string }[]
+    }
+    const text = result.content[0]!.text
+    return { error: !!result.isError, text, json: () => JSON.parse(text.slice(text.search(/[[{]/))) }
+  }
+  return { client, call }
+}
+
+const owner = (method: string, url: string, payload?: object) =>
+  app.inject({ method: method as 'PATCH', url, payload, headers: { 'x-actor': 'me' } })
+
+test('an Agent finds its project, takes the next task, reads feedback and hands it off', async (t) => {
+  const { client, call } = await connect()
+  t.after(() => client.close())
+  assert.match(client.getInstructions() ?? '', /claim_task/)
+  const names = (await client.listTools()).tools.map(tool => tool.name).sort()
+  assert.deepEqual(names, [
+    'add_comment', 'claim_task', 'create_project', 'create_task', 'get_task',
+    'hand_off', 'list_projects', 'list_tasks', 'next_task', 'update_task',
+  ])
+
+  await owner('POST', '/api/projects', { id: 'WEB', name: 'Web', repoPath: '/work/web' })
+  await owner('POST', '/api/projects', { id: 'OPS', name: 'Ops', repoPath: '/work/web-ops' })
+  const found = (await call('list_projects', { path: '/work/web/src/app' })).json()
+  assert.deepEqual(found.map((p: { id: string }) => p.id), ['WEB'])
+  assert.match((await call('list_projects', { path: '/elsewhere' })).text, /^Không dự án nào/)
+
+  await owner('POST', '/api/projects/WEB/tasks', { title: 'Low', priority: 'low' })
+  await owner('POST', '/api/projects/WEB/tasks', { title: 'Mine', priority: 'high', assignee: 'me' })
+  await owner('POST', '/api/projects/WEB/tasks', { title: 'Urgent', priority: 'high', description: 'Fix login' })
+  const next = (await call('next_task', { projectId: 'web' })).json()
+  assert.equal(next.next.task.id, 'WEB-3')
+  assert.deepEqual(next.alsoWaiting.map((x: { id: string }) => x.id), ['WEB-1'])
+
+  const claimed = (await call('claim_task', { id: 'WEB-3', comment: 'Bắt đầu' })).json()
+  assert.equal(claimed.task.status, 'in_progress')
+  assert.equal(claimed.task.updatedBy, 'claude')
+  assert.equal(claimed.events.at(-1).body, 'Bắt đầu')
+
+  const handed = await call('hand_off', { id: 'WEB-3', result: 'Đã sửa, chạy pnpm test' })
+  assert.match(handed.text, /review/)
+  const approve = await call('update_task', { id: 'WEB-3', status: 'done' })
+  assert.equal(approve.error, true)
+
+  await owner('PATCH', '/api/tasks/WEB-3', { status: 'in_progress', comment: 'Thiếu kiểm thử' })
+  const reopened = (await call('get_task', { id: 'WEB-3' })).json()
+  assert.equal(reopened.events.at(-1).body, 'Thiếu kiểm thử')
+  assert.equal(reopened.events.at(-1).actor, 'me')
+
+  const review = (await call('list_tasks', { projectId: 'WEB', status: 'in_progress' })).json()
+  assert.deepEqual(Object.keys(review[0]).includes('description'), false)
+  assert.equal((await call('add_comment', { id: 'WEB-3', body: 'Đang thêm kiểm thử' })).json().actor, 'claude')
+})
+
+test('a stale version is reported with the latest task instead of overwriting it', async (t) => {
+  const { client, call } = await connect('codex')
+  t.after(() => client.close())
+  await owner('POST', '/api/projects', { id: 'RACE', name: 'Race' })
+  const created = (await call('create_task', { projectId: 'RACE', title: 'Draft', assignee: 'agent' })).json()
+  assert.equal(created.updatedBy, 'codex')
+  await owner('PATCH', '/api/tasks/RACE-1', { title: 'Edited by owner' })
+  const stale = await call('update_task', { id: 'RACE-1', expectedVersion: created.version, title: 'Mine' })
+  assert.equal(stale.error, true)
+  assert.match(stale.text, /vừa được người khác cập nhật/)
+  assert.equal(stale.json().task.title, 'Edited by owner')
+  assert.equal((await call('create_task', { projectId: 'RACE', title: 'x', status: 'done' })).error, true)
+  assert.match((await call('get_task', { id: 'RACE-9' })).text, /Không tìm thấy/)
+})
+
+test('a board that is not running gives the Agent a clear next step', async (t) => {
+  const { client, call } = await connect('claude', 'http://127.0.0.1:9')
+  t.after(() => client.close())
+  const result = await call('list_projects')
+  assert.equal(result.error, true)
+  assert.match(result.text, /pnpm dev/)
+})
