@@ -343,6 +343,7 @@ test('the review inbox shows each hand-off and approves or returns it in place a
   await send('PATCH', '/api/tasks/INBOX-1', {
     status: 'review',
     result: 'Đã sửa trường email.',
+    verify: 'Đăng nhập › bỏ trống email › thấy thông báo.',
     comment: 'Xem kỹ thông báo lỗi.',
   })
   await send('PATCH', '/api/tasks/INBOX-2', { status: 'review', result: 'Đã viết README.' })
@@ -368,6 +369,8 @@ test('the review inbox shows each hand-off and approves or returns it in place a
   await login.getByText('Xem kỹ thông báo lỗi.').waitFor()
   await login.getByText('codex').waitFor()
   await login.getByText('Đã sửa trường email.').waitFor()
+  await login.getByText('Cách kiểm tra').waitFor()
+  await login.getByText('Đăng nhập › bỏ trống email › thấy thông báo.').waitFor()
 
   await login.getByRole('button', { name: 'Trả lại' }).click()
   const send_back = login.getByRole('button', { name: 'Gửi và trả lại' })

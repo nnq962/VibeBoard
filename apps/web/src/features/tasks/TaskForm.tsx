@@ -39,6 +39,7 @@ function initialValues(status: Status, milestone: string | null, task?: Task): T
     title: task?.title ?? '',
     description: task?.description ?? '',
     result: task?.result ?? '',
+    verify: task?.verify ?? '',
     status: task?.status ?? status,
     priority: task?.priority ?? 'normal',
     assignee: task?.assignee ?? 'unassigned',
@@ -318,6 +319,15 @@ export function TaskForm({
           onChange={(v) => field('result', v)}
           rows={3}
           placeholder="Ghi chú hoặc đường dẫn để duyệt"
+        />
+        <Textarea
+          {...feedback.field('verify')}
+          label="Cách kiểm tra"
+          value={values.verify}
+          limit={taskLimits.verify}
+          onChange={(v) => field('verify', v)}
+          rows={2}
+          placeholder="Các bước để tự kiểm tra, ví dụ: Cài đặt › Xem gói Pro, thử chữ lớn"
         />
       </form>
     </OverlayLayout>

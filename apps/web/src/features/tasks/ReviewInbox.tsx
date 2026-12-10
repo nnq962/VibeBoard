@@ -117,6 +117,12 @@ function ReviewItem({
         <p className="line-clamp-4 leading-relaxed whitespace-pre-wrap wrap-anywhere">
           {task.result.trim() || <span className="text-muted-foreground">Chưa ghi kết quả.</span>}
         </p>
+        {task.verify.trim() && (
+          <>
+            <p className="mt-2.5 mb-1 text-xs font-medium text-muted-foreground">Cách kiểm tra</p>
+            <p className="line-clamp-4 leading-relaxed whitespace-pre-wrap wrap-anywhere">{task.verify}</p>
+          </>
+        )}
       </div>
       {handoff?.note && (
         <blockquote className="line-clamp-3 border-l-2 pl-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground wrap-anywhere">

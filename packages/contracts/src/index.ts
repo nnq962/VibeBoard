@@ -9,7 +9,7 @@ export const projectColors = [defaultProjectColor, 'violet', 'blue', 'teal', 'or
 export const projectLimits = { name: 80, id: 8, description: 500, repoPath: 1024 } as const
 export const milestoneLimits = { name: 40 } as const
 export const labelLimits = { name: 24, perTask: 20 } as const
-export const taskLimits = { title: 160, description: 32000, result: 32000, comment: 8000 } as const
+export const taskLimits = { title: 160, description: 32000, result: 32000, verify: 8000, comment: 8000 } as const
 export const eventKinds = ['created', 'updated', 'comment'] as const
 /** Header naming who sends a request. Requests without it are recorded as `agent`. */
 export const actorHeader = 'x-actor'
@@ -142,6 +142,8 @@ const taskFields = z.strictObject({
     .max(taskLimits.title, 'Tiêu đề tối đa 160 ký tự.'),
   description: z.string().max(taskLimits.description, 'Mô tả tối đa 32.000 ký tự.'),
   result: z.string().max(taskLimits.result, 'Kết quả tối đa 32.000 ký tự.'),
+  /** Steps the owner follows to check the result, e.g. "Cài đặt › Xem gói Pro, thử chữ lớn". */
+  verify: z.string().max(taskLimits.verify, 'Cách kiểm tra tối đa 8.000 ký tự.'),
   status: z.enum(statuses, { error: 'Chọn trạng thái công việc.' }),
   priority: z.enum(priorities, { error: 'Chọn mức ưu tiên.' }),
   assignee: z.enum(assignees, { error: 'Chọn người phụ trách trong danh sách.' }),
@@ -156,6 +158,7 @@ const taskFields = z.strictObject({
 export const createTask = taskFields.extend({
   description: taskFields.shape.description.default(''),
   result: taskFields.shape.result.default(''),
+  verify: taskFields.shape.verify.default(''),
   status: taskFields.shape.status.default('todo'),
   priority: taskFields.shape.priority.default('normal'),
   assignee: taskFields.shape.assignee.default('unassigned'),
@@ -234,7 +237,7 @@ export interface Task extends TaskInput {
 
 export type EventKind = (typeof eventKinds)[number]
 export type TaskField = keyof TaskInput
-/** `from` and `to` are omitted for the long text fields description and result. */
+/** `from` and `to` are omitted for the long text fields description, result and verify. */
 export interface TaskChange {
   field: TaskField
   from?: string

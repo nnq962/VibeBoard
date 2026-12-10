@@ -73,6 +73,7 @@ const examples = [
     milestone: '1.0',
     description: 'Thử kéo thẻ này sang Hoàn tất, tải lại trang và kiểm tra vị trí vừa lưu.',
     result: 'Có thể đổi trạng thái bằng cách kéo thẻ hoặc mở chi tiết và chọn trạng thái mới.',
+    verify: 'Kéo thẻ này sang Hoàn tất › tải lại trang › thẻ vẫn ở cột Hoàn tất.',
     status: 'review',
     priority: 'high',
     assignee: 'agent',

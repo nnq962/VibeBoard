@@ -77,7 +77,15 @@ test('an Agent finds its project, takes the next task, reads feedback and hands 
   assert.equal(claimed.task.updatedBy, 'claude')
   assert.equal(claimed.events.at(-1).body, 'Bắt đầu')
 
-  const handed = await call('hand_off', { id: 'WEB-3', result: 'Đã sửa, chạy pnpm test' })
+  const handed = await call('hand_off', {
+    id: 'WEB-3',
+    result: 'Đã sửa, chạy pnpm test',
+    verify: 'Mở trang đăng nhập › bỏ trống email › thấy thông báo lỗi',
+  })
+  assert.equal(
+    (await call('get_task', { id: 'WEB-3' })).json().task.verify,
+    'Mở trang đăng nhập › bỏ trống email › thấy thông báo lỗi',
+  )
   assert.match(handed.text, /review/)
   const approve = await call('update_task', { id: 'WEB-3', status: 'done' })
   assert.equal(approve.error, true)

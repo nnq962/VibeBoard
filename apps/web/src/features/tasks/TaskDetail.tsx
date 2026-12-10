@@ -143,6 +143,12 @@ export function TaskDetail({
         <section className="result-section">
           <h3 className="detail-label">Kết quả thực hiện</h3>
           <p className="detail-copy">{task.result.trim() || 'Chưa có kết quả được ghi lại.'}</p>
+          {task.verify.trim() && (
+            <>
+              <h3 className="detail-label mt-4">Cách kiểm tra</h3>
+              <p className="detail-copy">{task.verify}</p>
+            </>
+          )}
         </section>
         <TaskActivity task={task} locked={locked} onReturned={onSaved} />
       </div>

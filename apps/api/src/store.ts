@@ -45,6 +45,7 @@ const taskFields = [
   'title',
   'description',
   'result',
+  'verify',
   'status',
   'priority',
   'assignee',
@@ -52,7 +53,7 @@ const taskFields = [
   'labels',
   'dueDate',
 ] as const satisfies TaskField[]
-const longFields = new Set<TaskField>(['description', 'result'])
+const longFields = new Set<TaskField>(['description', 'result', 'verify'])
 
 /** How a field's value reads in the task history: names for milestones and labels, '' for none. */
 function shown(value: unknown) {
@@ -246,14 +247,15 @@ export function openStore(filename: string, seedDemo = true) {
     const id = `${projectId}-${counter.number}`
     const now = new Date().toISOString()
     db.prepare(
-      `INSERT INTO tasks (id, projectId, title, description, result, status, priority, assignee, milestoneId,
-      dueDate, createdAt, updatedAt, updatedBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tasks (id, projectId, title, description, result, verify, status, priority, assignee, milestoneId,
+      dueDate, createdAt, updatedAt, updatedBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       projectId,
       t.title,
       t.description,
       t.result,
+      t.verify,
       t.status,
       t.priority,
       t.assignee,
@@ -474,12 +476,13 @@ export function openStore(filename: string, seedDemo = true) {
             longFields.has(field) ? { field } : { field, from: shown(current[field]), to: shown(t[field]) },
           )
         db.prepare(
-          `UPDATE tasks SET title=?, description=?, result=?, status=?, priority=?, assignee=?, dueDate=?,
+          `UPDATE tasks SET title=?, description=?, result=?, verify=?, status=?, priority=?, assignee=?, dueDate=?,
           updatedAt=?, updatedBy=?, version=version+1 WHERE id=?`,
         ).run(
           t.title,
           t.description,
           t.result,
+          t.verify,
           t.status,
           t.priority,
           t.assignee,

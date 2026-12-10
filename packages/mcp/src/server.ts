@@ -230,19 +230,25 @@ export function createServer({ baseUrl, actor }: Options) {
     'hand_off',
     {
       title: 'Bàn giao để duyệt',
-      description: 'Làm xong: ghi kết quả và chuyển task sang review để chủ dự án kiểm tra.',
+      description:
+        'Làm xong: ghi kết quả, các bước để chủ dự án tự kiểm tra, rồi chuyển task sang review để chủ dự án duyệt.',
       inputSchema: {
         id: taskId,
         result: z
           .string()
           .min(1)
           .max(taskLimits.result)
-          .describe('Đã làm gì, cách kiểm tra: lệnh, đường dẫn, commit hoặc PR'),
+          .describe('Đã làm gì: thay đổi chính, lệnh đã chạy, commit hoặc PR'),
+        verify: z
+          .string()
+          .max(taskLimits.verify)
+          .optional()
+          .describe('Các bước chủ dự án làm để tự thấy kết quả, ví dụ "Cài đặt › Xem gói Pro, thử chữ lớn"'),
         comment: z.string().max(taskLimits.comment).optional().describe('Điều cần chủ dự án chú ý khi duyệt'),
       },
     },
-    async ({ id, result, comment }) => {
-      const task = await change(id, { status: 'review', result, comment })
+    async ({ id, result, verify, comment }) => {
+      const task = await change(id, { status: 'review', result, verify, comment })
       return text(brief(task), `${id} đã chuyển sang review. Chủ dự án sẽ duyệt hoặc trả lại kèm góp ý.`)
     },
   )
