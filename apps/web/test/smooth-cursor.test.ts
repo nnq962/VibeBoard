@@ -217,3 +217,40 @@ test('native pointers stay available for touch, reduced motion, forced colors an
   await mobile.getByRole('dialog', { name: 'Thêm công việc' }).waitFor()
   await nativeAt(mobile, 40, 40)
 })
+
+test('stray "pointer left" events and replaced elements never bring the system cursor back while the mouse is on the page', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 1100, height: 820 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#PTR')
+  const card = page.locator('[data-task="PTR-1"]')
+  const { x, y } = await center(card)
+  await page.mouse.move(x - 20, y)
+  await page.mouse.move(x, y, { steps: 4 })
+  await tipAt(page, x, y, 0.1)
+  for (let round = 0; round < 3; round++) {
+    // What some browsers send when the element under the pointer is replaced: a leave with no element to go to.
+    await page.evaluate(() => {
+      const under = document.querySelector('[data-task="PTR-1"]')!
+      for (const type of ['pointerout', 'mouseout'] as const) {
+        const init = { bubbles: true, relatedTarget: null, clientX: 1, clientY: 1 }
+        under.dispatchEvent(
+          type === 'pointerout'
+            ? new PointerEvent(type, { ...init, pointerType: 'mouse' })
+            : new MouseEvent(type, init),
+        )
+      }
+      const title = under.querySelector('.task-title')!
+      title.replaceWith(title.cloneNode(true))
+    })
+    await page.mouse.move(x + round + 1, y)
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('smooth-cursor-on')), true)
+    await tipAt(page, x + round + 1, y, 0.1)
+    assert.equal(
+      await page.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y)!).cursor, {
+        x: x + round + 1,
+        y,
+      }),
+      'none',
+    )
+  }
+})

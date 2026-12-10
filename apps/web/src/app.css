@@ -148,6 +148,11 @@ textarea,
 }
 
 @layer components {
+  /* Set once on <html> by SmoothCursor while a mouse drives the page: the drawn cursor replaces the system one. */
+  html.smooth-cursor-on,
+  html.smooth-cursor-on * {
+    cursor: none !important;
+  }
   .smooth-cursor-layer {
     @apply pointer-events-none fixed top-0 left-0 m-0 size-0 overflow-visible border-0 bg-transparent p-0;
     z-index: 2147483647;

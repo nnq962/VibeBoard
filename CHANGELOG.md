@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.5.3 · 2026-12-10
+
+- Sửa lỗi chuột máy và con trỏ riêng cùng hiện khi di chuột: chuột máy giờ được ẩn bằng một lớp cố định, không còn bị bật lại mỗi khi trình duyệt báo chuột rời một phần tử vừa được vẽ lại. Chuột máy chỉ hiện lại khi chuột rời trang, cửa sổ mất focus hoặc tab bị ẩn.
+
 ## 1.5.2 · 2026-12-10
 
 - Con trỏ chuột mới: mũi tên bo tròn, nền sáng viền đậm, bóng mờ nhẹ, vẫn xoay theo hướng di chuyển; ô nhập có con trỏ chữ I riêng, nút bị khóa có mũi tên mờ.

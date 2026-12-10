@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { motion, useSpring } from 'motion/react'
-import { Cursor, CursorProvider, useCursor } from '@animate-ui/react/primitives/cursor'
+import { motion, useMotionValue, useSpring } from 'motion/react'
 import { spring, useTempoTransition } from '@animate-ui/react/utils/motion'
 
 /** Where the drawn cursor is used: a mouse, motion allowed, and the system's own colors not forced. */
@@ -62,7 +61,8 @@ function Beam() {
 function CursorShape() {
   const [look, setLook] = useState<Look>(hidden)
   const layer = useRef<HTMLDivElement>(null)
-  const { cursorX, cursorY } = useCursor()
+  const cursorX = useMotionValue(0)
+  const cursorY = useMotionValue(0)
   const rotation = useSpring(restAngle, useTempoTransition(spring.highlight))
 
   useEffect(() => {
@@ -73,15 +73,23 @@ function CursorShape() {
     let headingX = 0
     let headingY = 0
     let lastPoint: { x: number; y: number } | null = null
+    // The system cursor is hidden by one class set here, not toggled by pointer events: some browsers report the
+    // pointer leaving (relatedTarget null) when the element under it is replaced, which used to bring it back.
+    const root = document.documentElement
+    const own = () => root.classList.toggle('smooth-cursor-on', media.matches && current.shape !== 'hidden')
 
     function show(next: Look) {
       if (current.shape === next.shape && current.pressed === next.pressed && current.dimmed === next.dimmed) return
       current = next
       setLook(next)
     }
-    /** The pointer left the page (another window, a hidden tab): the system cursor is the right one there. */
+    /**
+     * The pointer left the page, the window lost focus or the tab was hidden: hand back to the system cursor, which
+     * must show even if the pointer then rests over the page. The next mouse move takes over again.
+     */
     function hide() {
       lastPoint = null
+      root.classList.remove('smooth-cursor-on')
       show(hidden)
     }
     function turn(x: number, y: number) {
@@ -110,13 +118,11 @@ function CursorShape() {
     }
     function update(event: PointerEvent) {
       if (!media.matches || event.pointerType !== 'mouse') return hide()
+      root.classList.add('smooth-cursor-on')
       // Only the main button presses the arrow; right and middle clicks leave it as it is.
       const pressed = (event.buttons & 1) !== 0
-      // Kanban captures the drag before Animate UI's bubbling pointermove listener.
-      if (pressed || event.type !== 'pointermove') {
-        cursorX.set(event.clientX)
-        cursorY.set(event.clientY)
-      }
+      cursorX.set(event.clientX)
+      cursorY.set(event.clientY)
       lastPoint = { x: event.clientX, y: event.clientY }
       point(event.target, lastPoint.x, lastPoint.y, pressed)
     }
@@ -159,13 +165,9 @@ function CursorShape() {
       },
       listen,
     )
-    window.addEventListener(
-      'pointerout',
-      (event) => {
-        if (!event.relatedTarget) hide()
-      },
-      listen,
-    )
+    // Leaving <html> means leaving the page or entering an iframe; an element replaced under the pointer does not
+    // count, unlike a pointerout with no relatedTarget.
+    root.addEventListener('mouseleave', hide, { passive: true, signal: controller.signal })
     window.addEventListener('blur', hide, { signal: controller.signal })
     document.addEventListener(
       'visibilitychange',
@@ -179,23 +181,24 @@ function CursorShape() {
     media.addEventListener(
       'change',
       () => {
+        own()
         if (!media.matches) hide()
       },
       { signal: controller.signal },
     )
     return () => {
+      root.classList.remove('smooth-cursor-on')
       controller.abort()
       cancelAnimationFrame(releaseFrame)
     }
   }, [cursorX, cursorY, rotation])
 
-  // The Cursor stays mounted while the pointer is on the page, so its `cursor: none` never lifts between shapes.
   return (
     look.shape !== 'hidden' && (
       <div ref={layer} className="smooth-cursor-layer" aria-hidden="true">
-        <Cursor initial={false} style={{ width: 0, height: 0 }}>
+        <motion.div data-slot="cursor" className="fixed top-0 left-0 size-0" style={{ x: cursorX, y: cursorY }}>
           {look.shape === 'text' ? <Beam /> : <Arrow look={look} rotation={rotation} />}
-        </Cursor>
+        </motion.div>
       </div>
     )
   )
@@ -203,10 +206,5 @@ function CursorShape() {
 
 /** The page's own mouse cursor: a rounded arrow that turns the way it moves, and an I-beam over text. */
 export function SmoothCursor() {
-  return createPortal(
-    <CursorProvider global>
-      <CursorShape />
-    </CursorProvider>,
-    document.body,
-  )
+  return createPortal(<CursorShape />, document.body)
 }
