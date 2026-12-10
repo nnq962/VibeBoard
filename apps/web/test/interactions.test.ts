@@ -3,7 +3,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { chromium, type Browser, type Page } from 'playwright'
+import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { buildApp } from '../../api/src/app.ts'
 import { findClippedControls } from './clipping.ts'
 
@@ -21,10 +21,16 @@ after(async () => {
   await app.close()
 })
 
+/** Where a mouse picks a card up: a plain spot in its bottom right corner, clear of the title button. */
+async function grip(card: Locator) {
+  const box = await card.boundingBox()
+  return box && { x: box.x + box.width - 14, y: box.y + box.height - 14, width: 0, height: 0 }
+}
+
 async function dragToLane(page: Page, id: string, target: string) {
   const card = page.locator('[data-task="' + id + '"]')
   await card.hover()
-  const handle = await card.getByRole('button', { name: 'Di chuyển ' + id }).boundingBox()
+  const handle = await grip(card)
   const lane = page.locator('[data-lane="' + target + '"]')
   const dest = await lane.boundingBox()
   assert(handle && dest)
@@ -543,7 +549,7 @@ test('a dropped card settles from where it was let go and never flashes back to 
       }
       requestAnimationFrame(tick)
     }, task.id)
-  const handle = await card.getByRole('button', { name: 'Di chuyển ' + task.id }).boundingBox()
+  const handle = await grip(card)
   const lane = await page.locator('[data-lane="in_progress"]').boundingBox()
   assert(handle && lane)
   const x = handle.x + handle.width / 2,
@@ -1451,7 +1457,7 @@ test('cards can be reordered in a lane and dropped between two cards of another,
   async function dragOnto(id: string, over: string, half: 'top' | 'bottom') {
     const card = page.locator(`[data-task="${id}"]`)
     await card.hover()
-    const handle = await card.getByRole('button', { name: 'Di chuyển ' + id }).boundingBox()
+    const handle = await grip(card)
     const target = await page.locator(`[data-card-slot="${over}"]`).boundingBox()
     assert(handle && target)
     const x = handle.x + handle.width / 2
@@ -1900,8 +1906,6 @@ test('a Kanban card keeps one cursor, the arrow, everywhere but its drag handle'
       )
   cursors.delete('handle')
   assert.deepEqual([...cursors], ['default'])
-  await card.hover()
-  assert.equal(await card.locator('[data-task-handle]').evaluate((el) => getComputedStyle(el).cursor), 'grab')
 })
 
 test('a card pushed again while it is still gliding carries on from where it is, without snapping back', async (t) => {
@@ -2027,4 +2031,46 @@ test('sidebar rows change colour at once on hover and keep it, with no fading hi
   assert.equal(await sidebar.locator('[data-slot="trigger-highlight"]').count(), 0, 'no animated highlight')
   await page.mouse.move(700, 400)
   assert.equal(await painted('Chore'), plain)
+})
+
+test('the drag handle stays hidden from the mouse, and the keyboard reaches it to move a card to the next lane', async (t) => {
+  await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    payload: { id: 'KEYS', name: 'Bàn phím' },
+    headers: { 'x-actor': 'me' },
+  })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/KEYS' }))
+  await app.inject({
+    method: 'POST',
+    url: '/api/projects/KEYS/tasks',
+    payload: { title: 'Bằng phím' },
+    headers: { 'x-actor': 'me' },
+  })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#KEYS')
+  const card = page.locator('[data-task="KEYS-1"]')
+  const handle = card.getByRole('button', { name: 'Di chuyển KEYS-1' })
+  // A mouse over the card does not bring the handle up, and it takes no room.
+  await card.hover()
+  const hidden = (await handle.boundingBox())!
+  assert.ok(hidden.width <= 1 && hidden.height <= 1, 'the handle is out of sight for the mouse')
+
+  // Tab from the title lands on it, and then it shows.
+  await card.locator('.task-title').focus()
+  await page.keyboard.press('Tab')
+  assert.equal(await handle.evaluate((el) => el === document.activeElement), true)
+  const shown = (await handle.boundingBox())!
+  assert.ok(shown.width >= 20 && shown.height >= 20, 'the focused handle is visible')
+
+  // Space picks the card up, arrows carry it over the next lane, Space drops it there.
+  await page.keyboard.press('Space')
+  await page.locator('[data-dnd-dragging]').waitFor()
+  for (let i = 0; i < 40 && !(await page.locator('[data-lane="in_progress"][data-over="true"]').count()); i++)
+    await page.keyboard.press('Shift+ArrowRight')
+  await page.locator('[data-lane="in_progress"][data-over="true"]').waitFor()
+  await page.keyboard.press('Space')
+  await page.locator('[data-lane="in_progress"] [data-task="KEYS-1"]').waitFor()
+  await page.waitForFunction(async () => (await (await fetch('/api/tasks/KEYS-1')).json()).status === 'in_progress')
 })

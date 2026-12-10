@@ -214,7 +214,10 @@ function TaskCard({
           data-task-handle={task.id}
           variant="ghost"
           size="icon-xs"
-          className="cursor-grab touch-none text-muted-foreground active:cursor-grabbing pointer-fine:opacity-0 pointer-fine:group-hover/task:opacity-100 pointer-fine:group-focus-within/task:opacity-100"
+          // A mouse drags the whole card, so with a mouse the handle stays out of sight and out of the layout; it shows
+          // when the keyboard reaches it (Space picks the card up, arrows move it, Space drops it) and on touch screens.
+          // No size transition, so it appears at full size the moment it takes focus.
+          className="cursor-grab touch-none text-muted-foreground transition-[color,background-color,border-color,box-shadow] active:cursor-grabbing pointer-fine:not-focus-visible:sr-only"
           aria-disabled={pending || undefined}
           aria-label={'Di chuyển ' + task.id}
           title="Kéo để sắp xếp hoặc chuyển trạng thái"

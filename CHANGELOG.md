@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.6.9 · 2026-12-10
+
+- Thẻ Kanban không còn nút kéo khi dùng chuột (kéo ở đâu trên thẻ cũng được); nút vẫn hiện khi đi tới bằng phím Tab để kéo bằng bàn phím (Space, phím mũi tên, Space) và trên màn hình cảm ứng.
+
 ## 1.6.8 · 2026-12-10
 
 - Thanh bên dùng màu rê chuột thông thường, đổi ngay khi chuột vào và trở lại ngay khi chuột ra, thay cho vệt sáng động mờ dần và trượt giữa các dòng, vốn trông như nháy hai màu. Bỏ lớp nền phụ của bản 1.6.7.
