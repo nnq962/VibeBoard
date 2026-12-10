@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.6.0 · 2026-12-10
+
+- Phối lại màu theo kiểu Muted Colors: mọi màu (trạng thái, ưu tiên, dự án, nhãn, viền sáng thẻ Agent) dịu hơn với độ bão hòa thấp, độ sáng giữ nguyên; nền, chữ, viền chuyển sang xám ấm; nút chính màu nâu đen ấm. Áp dụng cho cả giao diện sáng và tối, chữ vẫn đạt độ tương phản WCAG AA.
+
 ## 1.5.6 · 2026-12-10
 
 - Sửa lỗi vùng xám quanh "Cách kiểm tra" trong hộp Chờ duyệt nhảy 4px ở cuối khi thu gọn (và ở đầu khi mở): khoảng cách giờ co giãn cùng phần nội dung.
