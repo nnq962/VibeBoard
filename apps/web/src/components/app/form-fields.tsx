@@ -1,10 +1,4 @@
-import {
-  useId,
-  type FocusEventHandler,
-  type InputHTMLAttributes,
-  type ReactNode,
-  type TextareaHTMLAttributes,
-} from 'react'
+import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { Input as BaseInput } from '@/components/ui/input'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { ErrorIcon } from '@/icons'
@@ -178,14 +172,12 @@ export function Choice<K extends string>({
   name,
   error,
   required,
-  onBlur,
 }: FieldProps & {
   name?: string
   value: K
   choices: Record<K, string>
   onChange: (value: K) => void
   icon?: (value: K) => ReactNode
-  onBlur?: FocusEventHandler<HTMLButtonElement>
 }) {
   const items = (Object.keys(choices) as K[]).map((key) => ({ value: key, label: choices[key] }))
   return (
@@ -200,7 +192,7 @@ export function Choice<K extends string>({
             if (next !== null) onChange(next)
           }}
         >
-          <SelectTrigger {...attributes} onBlur={onBlur} aria-required={required} className="w-full text-foreground">
+          <SelectTrigger {...attributes} aria-required={required} className="w-full text-foreground">
             <SelectValue className="min-w-0 items-center gap-2 truncate">
               {icon && (
                 <>

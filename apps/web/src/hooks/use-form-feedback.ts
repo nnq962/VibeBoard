@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type FocusEvent } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 export function fieldMessages(issues: ReadonlyArray<{ path: readonly PropertyKey[]; message: string }>) {
   const messages: Record<string, string> = {}
@@ -9,9 +9,13 @@ export function fieldMessages(issues: ReadonlyArray<{ path: readonly PropertyKey
   return messages
 }
 
+/**
+ * Field errors for a form. Nothing shows while the user is still filling it in, leaving a field included: errors
+ * appear on the first save, the first invalid field takes focus, and from then on each error goes away as soon as
+ * its field is fixed. `report` shows errors the server sent back, until the value they were about changes.
+ */
 export function useFormFeedback<T extends Record<string, string>>(values: T, messages: Record<string, string>) {
   const formRef = useRef<HTMLFormElement>(null)
-  const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [attempt, setAttempt] = useState(0)
   const [remote, setRemote] = useState<Record<string, { value: string; message: string }>>({})
 
@@ -24,17 +28,11 @@ export function useFormFeedback<T extends Record<string, string>>(values: T, mes
     return {
       name,
       error:
-        ((attempt > 0 || touched[name]) && messages[name]) ||
-        (remoteIssue?.value === values[name] ? remoteIssue?.message : undefined),
-      onBlur: (event: FocusEvent<HTMLElement>) => {
-        // Footer actions validate on submit. Showing a blur error first can move the button during the click.
-        const next = event.relatedTarget
-        if (!formRef.current?.contains(next) || next?.matches('[type="submit"]')) return
-        setTouched((previous) => (previous[name] ? previous : { ...previous, [name]: true }))
-      },
+        (attempt > 0 && messages[name]) || (remoteIssue?.value === values[name] ? remoteIssue?.message : undefined),
     }
   }
 
+  /** Call on save: true when the form is valid, otherwise shows every error. */
   function validate() {
     if (!Object.keys(messages).length) return true
     setAttempt((count) => count + 1)
@@ -54,7 +52,6 @@ export function useFormFeedback<T extends Record<string, string>>(values: T, mes
   }
 
   function reset() {
-    setTouched({})
     setAttempt(0)
     setRemote({})
   }

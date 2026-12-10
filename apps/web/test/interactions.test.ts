@@ -700,3 +700,41 @@ test('the API docs read as a page: an outline that follows the reading, and code
   // The guide's placeholder path is replaced by this checkout's.
   assert.equal(await page.getByText('/đường/dẫn/VibeBoard').count(), 0)
 })
+
+test('a form says nothing while it is filled in, shows errors on save, and clears each one as it is fixed', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#VB')
+  await page.getByRole('button', { name: 'Thêm dự án', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Tạo dự án' })
+  const name = dialog.getByRole('textbox', { name: 'Tên dự án' })
+  const code = dialog.getByRole('textbox', { name: 'Mã dự án' })
+  await name.waitFor()
+  // Leaving fields, empty or with a value that is not valid yet, is not a reason to complain.
+  await dialog.getByRole('textbox', { name: 'Mô tả' }).click()
+  await code.fill('1')
+  await dialog.getByRole('textbox', { name: 'Thư mục repo' }).click()
+  await name.click()
+  await page.waitForTimeout(200)
+  assert.equal(await dialog.getByRole('alert').count(), 0)
+  assert.equal(await dialog.locator('[aria-invalid="true"]').count(), 0)
+
+  await dialog.getByRole('button', { name: 'Tạo dự án' }).click()
+  await dialog.getByText('Nhập tên dự án.').waitFor()
+  await dialog.getByText('Bắt đầu mã bằng chữ cái A–Z và chỉ dùng chữ cái hoặc chữ số.').waitFor()
+  assert.equal(await name.evaluate((el) => el === document.activeElement), true)
+  // Fixing a field clears its error at once, without saving again.
+  await name.fill('Mới')
+  await dialog.getByText('Nhập tên dự án.').waitFor({ state: 'detached' })
+  assert.equal(await dialog.getByRole('alert').count(), 1)
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
+  const task = page.getByRole('dialog', { name: 'Thêm công việc' })
+  await task.getByRole('textbox', { name: 'Mô tả' }).click()
+  await task.getByRole('textbox', { name: 'Kết quả thực hiện' }).click()
+  await page.waitForTimeout(200)
+  assert.equal(await task.getByRole('alert').count(), 0)
+  await task.getByRole('button', { name: 'Tạo công việc' }).click()
+  await task.getByText('Nhập tiêu đề công việc.').waitFor()
+})
