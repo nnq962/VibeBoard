@@ -3,8 +3,8 @@ import { Toast as ToastPrimitive } from "@animate-ui/react/primitives/base-ui/to
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
-import { CheckIcon, CloseIcon, ErrorIcon } from "@/icons"
-import { InfoIcon, TriangleAlertIcon, Loader2Icon } from "lucide-react"
+import { MotionIcon, type MotionIconName } from "@/components/app/MotionIcon"
+import { CloseIcon } from "@/icons"
 
 const toast = ToastPrimitive.createToastManager()
 
@@ -21,7 +21,7 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
     <ToastPrimitive.Viewport aria-label="Thông báo"
       data-slot="toast-viewport"
       className={cn(
-        "pointer-events-none fixed inset-x-4 top-[calc(1rem_+_env(safe-area-inset-top,0px))] z-50 mx-auto max-w-sm outline-none",
+        "pointer-events-none fixed inset-x-4 top-[calc(0.75rem_+_env(safe-area-inset-top,0px))] z-50 mx-auto max-w-[22rem] outline-none",
         className
       )}
       {...props}
@@ -35,8 +35,8 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
       data-slot="toast"
       swipeDirection={["up", "right"]}
       className={cn(
-        "group/toast pointer-events-auto absolute inset-x-0 top-0 z-[calc(1000-var(--toast-index))] w-full origin-top rounded-2xl border bg-popover text-popover-foreground shadow-lg will-change-transform outline-none select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))]",
+        "group/toast pointer-events-auto absolute inset-x-0 top-0 z-[calc(1000-var(--toast-index))] w-full origin-top rounded-xl border bg-popover text-popover-foreground shadow-md will-change-transform outline-none select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "[--gap:0.5rem] [--height:var(--toast-frontmost-height,var(--toast-height))]",
         "h-(--height)",
         "after:absolute after:bottom-full after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
         "data-expanded:h-(--toast-height)",
@@ -53,7 +53,7 @@ function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
     <ToastPrimitive.Content
       data-slot="toast-content"
       className={cn(
-        "flex items-center gap-3 overflow-hidden p-4 data-behind:opacity-0 data-expanded:opacity-100",
+        "flex items-start gap-2.5 overflow-hidden py-2.5 pr-2 pl-2.5 data-behind:opacity-0 data-expanded:opacity-100",
         className
       )}
       {...props}
@@ -65,7 +65,7 @@ function ToastTitle({ className, ...props }: ToastPrimitive.Title.Props) {
   return (
     <ToastPrimitive.Title
       data-slot="toast-title"
-      className={cn("text-sm font-medium wrap-anywhere", className)}
+      className={cn("text-[13px] leading-5 font-medium wrap-anywhere", className)}
       {...props}
     />
   )
@@ -78,7 +78,7 @@ function ToastDescription({
   return (
     <ToastPrimitive.Description
       data-slot="toast-description"
-      className={cn("text-sm leading-relaxed wrap-anywhere text-muted-foreground", className)}
+      className={cn("text-xs leading-relaxed wrap-anywhere text-muted-foreground empty:hidden", className)}
       {...props}
     />
   )
@@ -102,7 +102,7 @@ function ToastAction({
 function ToastClose({
   className,
   children,
-  render = <Button variant="ghost" size="icon-sm" />,
+  render = <Button variant="ghost" size="icon-xs" />,
   ...props
 }: ToastPrimitive.Close.Props) {
   return (
@@ -123,49 +123,50 @@ function ToastClose({
   )
 }
 
+// Each kind gets its own tinted tile and animated icon; the progress bar takes the tile's colour.
+const kinds: Record<string, { icon: MotionIconName; tone: string; label: string }> = {
+  success: {
+    icon: "toastSuccess",
+    tone: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
+    label: "Thành công",
+  },
+  error: {
+    icon: "toastError",
+    tone: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300",
+    label: "Lỗi",
+  },
+  warning: {
+    icon: "toastWarning",
+    tone: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
+    label: "Cảnh báo",
+  },
+  info: {
+    icon: "toastInfo",
+    tone: "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300",
+    label: "Thông tin",
+  },
+  loading: {
+    icon: "loading",
+    tone: "bg-muted text-muted-foreground",
+    label: "Đang xử lý",
+  },
+}
+
 function ToastIcon({ type }: { type: string | undefined }) {
-  let icon: React.ReactNode = null
-
-  if (type === "success") {
-    icon = (
-      <CheckIcon className="text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-    )
-  }
-
-  if (type === "info") {
-    icon = (
-      <InfoIcon aria-hidden="true" />
-    )
-  }
-
-  if (type === "warning") {
-    icon = (
-      <TriangleAlertIcon aria-hidden="true" />
-    )
-  }
-
-  if (type === "error") {
-    icon = (
-      <ErrorIcon className="text-destructive" aria-hidden="true" />
-    )
-  }
-
-  if (type === "loading") {
-    icon = (
-      <Loader2Icon className="animate-spin" aria-hidden="true" />
-    )
-  }
-
-  if (!icon) {
-    return null
-  }
-
+  const kind = kinds[type ?? "info"] ?? kinds.info!
   return (
-    <span
-      data-slot="toast-icon"
-      className="shrink-0 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4"
-    >
-      {icon}
+    <span data-slot="toast-icon" data-kind={type ?? "info"} className="shrink-0">
+      <span
+        role="img"
+        aria-label={kind.label}
+        className={cn("grid size-7 place-items-center rounded-full", kind.tone)}
+      >
+        <MotionIcon
+          name={kind.icon}
+          mode={type === "loading" ? "loop" : "once"}
+          className="size-[18px]"
+        />
+      </span>
     </span>
   )
 }
@@ -177,7 +178,7 @@ function ToastList() {
     <Toast key={toastItem.id} toast={toastItem}>
       <ToastContent>
         <ToastIcon type={toastItem.type} />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-1">
           <ToastTitle />
           <ToastDescription className="max-h-[32dvh] overflow-y-auto overscroll-contain" tabIndex={toastItem.description ? 0 : undefined} />
         </div>

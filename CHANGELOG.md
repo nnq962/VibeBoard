@@ -2,6 +2,12 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.6.2 · 2026-12-10
+
+- Trang Chờ tôi duyệt: phần nút Duyệt, Trả lại hiện cùng lúc với thẻ, không còn cao dần lên sau khi mở trang.
+- Toast nhỏ gọn hơn và rõ loại: mỗi loại (thành công, lỗi, cảnh báo, thông tin, đang xử lý) có ô màu và icon động Iconly Pro riêng; thanh thời gian cùng màu.
+- Nền giao diện tối bớt ngả vàng.
+
 ## 1.6.1 · 2026-12-10
 
 - Sửa lỗi thẻ mất viền vài giây khi Agent tạo hoặc chuyển task: hiệu ứng sáng lên giờ vẽ bằng outline bên ngoài thẻ, không còn đè lên viền.

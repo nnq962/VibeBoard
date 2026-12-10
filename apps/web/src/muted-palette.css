@@ -1,7 +1,8 @@
 /*
  * Muted Colors (VIB-24): Tailwind 4.3's palette with the same lightness and hue but lower chroma, so every
  * bg-sky-100, text-rose-800 and so on reads soft and dusty while keeping its contrast. Chroma is scaled to 60% for
- * shades 50-100, 55% for 200-400 and 50% for 500-950. Neutral is a warm greige instead of a cold grey.
+ * shades 50-100, 55% for 200-400 and 50% for 500-950. Neutral is a warm greige instead of a cold grey, with half the
+ * warmth in its darkest shades (800-950), which the dark theme uses for surfaces.
  * Regenerate from node_modules/tailwindcss/theme.css with those factors if Tailwind's palette changes.
  */
 @theme {
@@ -235,7 +236,7 @@
   --color-neutral-500: oklch(55.3% 0.014 70);
   --color-neutral-600: oklch(44.4% 0.012 70);
   --color-neutral-700: oklch(37.4% 0.011 70);
-  --color-neutral-800: oklch(26.8% 0.008 70);
-  --color-neutral-900: oklch(21.6% 0.007 70);
-  --color-neutral-950: oklch(14.7% 0.004 70);
+  --color-neutral-800: oklch(26.8% 0.004 70);
+  --color-neutral-900: oklch(21.6% 0.0035 70);
+  --color-neutral-950: oklch(14.7% 0.002 70);
 }

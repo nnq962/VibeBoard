@@ -1821,3 +1821,48 @@ test('a card an Agent creates or moves keeps its border while it lights up', asy
     'the card still lights up',
   )
 })
+
+test('the inbox shows its buttons with the rest of each item, and a toast names its kind with a tinted animated icon', async (t) => {
+  await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    payload: { id: 'KIND', name: 'Loại thông báo' },
+    headers: { 'x-actor': 'me' },
+  })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/KIND' }))
+  await app.inject({
+    method: 'POST',
+    url: '/api/projects/KIND/tasks',
+    payload: { title: 'Cần duyệt', status: 'review' },
+    headers: { 'x-actor': 'codex' },
+  })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  t.after(() => page.close())
+  // Sample the buttons' box from the first frames on: it must not grow in after the item.
+  await page.addInitScript(() => {
+    const heights: number[] = ((window as unknown as { heights: number[] }).heights = [])
+    const start = performance.now()
+    const tick = () => {
+      const row = document.querySelector('article .action-row')
+      if (row) heights.push(Math.round(row.parentElement!.parentElement!.getBoundingClientRect().height))
+      if (performance.now() - start < 1500) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  await page.goto(origin + '/#review')
+  const item = page.locator('article').filter({ hasText: 'Cần duyệt' })
+  await item.getByRole('button', { name: 'Duyệt', exact: true }).waitFor()
+  await page.waitForTimeout(1600)
+  const heights = await page.evaluate(() => (window as unknown as { heights: number[] }).heights)
+  const settled = heights.at(-1)!
+  assert.ok(
+    heights.filter((h) => h !== settled).length <= 2,
+    `the buttons grew in: ${[...new Set(heights)].join(' → ')}`,
+  )
+
+  await item.getByRole('button', { name: 'Duyệt', exact: true }).click()
+  const toast = page.locator('[data-slot="toast"]').filter({ hasText: 'Đã duyệt' })
+  await toast.locator('[data-kind="success"]').waitFor()
+  await toast.getByRole('img', { name: 'Thành công' }).waitFor()
+  await toast.locator('[data-motion-icon="toastSuccess"] svg').waitFor()
+})

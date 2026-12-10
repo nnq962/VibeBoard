@@ -133,6 +133,9 @@ function ReviewItem({
   const titleId = useId()
   const ref = useRef<HTMLElement>(null)
   const [returning, setReturning] = useState(false)
+  // AutoHeight measures from 0 on mount and would grow the buttons in after the rest of the item; it only animates
+  // once the owner opens the return form, when the height really changes.
+  const [heightMoves, setHeightMoves] = useState(false)
   const [reason, setReason] = useState('')
   const [fieldError, setFieldError] = useState('')
   const [error, setError] = useState('')
@@ -211,7 +214,11 @@ function ReviewItem({
       )}
       {error && <ActionError title={'Chưa xử lý được ' + task.id} message={error} className="" />}
       {/* AutoHeight clips its overflow to animate the height; 4px of inner room keeps borders and 3px focus rings whole. */}
-      <AutoHeight deps={[returning, fieldError]} className="-m-1 p-1">
+      <AutoHeight
+        deps={[returning, fieldError]}
+        transition={heightMoves ? undefined : { duration: 0 }}
+        className="-m-1 p-1"
+      >
         {returning ? (
           <form noValidate onSubmit={sendBack} className="grid gap-3" aria-busy={busy === 'return'}>
             <Textarea
@@ -249,7 +256,14 @@ function ReviewItem({
           </form>
         ) : (
           <div className="action-row">
-            <Button variant="outline" disabled={!!busy} onClick={() => setReturning(true)}>
+            <Button
+              variant="outline"
+              disabled={!!busy}
+              onClick={() => {
+                setHeightMoves(true)
+                setReturning(true)
+              }}
+            >
               Trả lại
             </Button>
             <Button
