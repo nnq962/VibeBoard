@@ -28,7 +28,7 @@ const instructions = `VibeBoard là bảng công việc chung giữa chủ dự 
 2. Lấy việc: next_task (ưu tiên việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
 3. claim_task trước khi bắt tay vào làm. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới.
 4. Trong lúc làm, add_comment khi cần hỏi chủ dự án hoặc ghi lại quyết định quan trọng.
-5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review.
+5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
 Chỉ chủ dự án được duyệt sang done. Khi một thao tác báo xung đột phiên bản, đọc lại task bằng get_task rồi quyết định có gửi lại hay không.`
 
 const priorityRank: Record<Priority, number> = { high: 0, normal: 1, low: 2 }
@@ -382,7 +382,7 @@ export function createServer({ baseUrl, actor }: Options) {
               (projectId
                 ? `Dùng VibeBoard, dự án ${projectId}.`
                 : 'Dùng VibeBoard. Tìm dự án bằng list_projects với path là thư mục đang làm việc.') +
-              ' Gọi next_task, đọc mô tả và lịch sử, rồi claim_task. Làm việc trong repo của dự án, chạy kiểm tra mà dự án yêu cầu, rồi hand_off với result nêu rõ đã làm gì và cách kiểm tra. Nếu thiếu thông tin, add_comment để hỏi và dừng lại chờ trả lời.',
+              ' Gọi next_task, đọc mô tả và lịch sử, rồi claim_task. Làm việc trong repo của dự án, chạy kiểm tra mà dự án yêu cầu, rồi hand_off với result nêu rõ đã làm gì và verify ghi cách kiểm tra, cả hai viết bằng Markdown. Nếu thiếu thông tin, add_comment để hỏi và dừng lại chờ trả lời.',
           },
         },
       ],
