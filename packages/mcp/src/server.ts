@@ -19,7 +19,7 @@ import {
   type TaskEvent,
 } from '@vibeboard/contracts'
 import packageJson from '../package.json' with { type: 'json' }
-import { createClient, VibeBoardError, type ClientOptions } from './client.ts'
+import { createClient, feedbackText, VibeBoardError, type ClientOptions } from './client.ts'
 
 export type Options = ClientOptions
 
@@ -28,7 +28,7 @@ const instructions = `VibeBoard là bảng công việc chung giữa chủ dự 
 2. Lấy việc: next_task (ưu tiên việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
 3. claim_task trước khi bắt tay vào làm. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới.
 4. Trong lúc làm, add_comment khi cần hỏi chủ dự án hoặc ghi lại quyết định quan trọng.
-5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
+5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
 Chỉ chủ dự án được duyệt sang done. Khi một thao tác báo xung đột phiên bản, đọc lại task bằng get_task rồi quyết định có gửi lại hay không.`
 
 const priorityRank: Record<Priority, number> = { high: 0, normal: 1, low: 2 }
@@ -77,9 +77,28 @@ function text(value: unknown, note?: string): CallToolResult {
 }
 
 export function createServer({ baseUrl, actor }: Options) {
-  const { call, withHistory, change } = createClient({ baseUrl, actor })
+  const { call, withHistory, change, unread } = createClient({ baseUrl, actor })
 
   const server = new McpServer({ name: 'vibeboard', version: packageJson.version }, { instructions })
+
+  /** Refuses to put a task up for review while the owner has said something this session has not read. */
+  async function requireRead(id: string) {
+    const feedback = await unread(id)
+    if (feedback.length)
+      throw new VibeBoardError(
+        `${id} có góp ý của chủ dự án mà bạn chưa đọc, nên chưa chuyển sang review:\n\n${feedbackText(feedback)}\n\n` +
+          `Gọi get_task để đọc lại task, xử lý góp ý rồi bàn giao lại.`,
+        409,
+      )
+  }
+
+  /** Tells the Agent early about unread feedback. The write already succeeded, so failing to look is not an error. */
+  async function feedbackNote(id: string) {
+    const feedback = await unread(id).catch(() => [])
+    return feedback.length
+      ? `Chủ dự án có góp ý mới trên ${id} mà bạn chưa đọc (gọi get_task để đọc lại task):\n${feedbackText(feedback)}`
+      : undefined
+  }
 
   function tool<Shape extends z.ZodRawShape>(
     name: string,
@@ -323,7 +342,11 @@ export function createServer({ baseUrl, actor }: Options) {
         comment: z.string().max(taskLimits.comment).optional().describe('Lời nhắn lưu vào lịch sử cùng thay đổi'),
       },
     },
-    async ({ id, expectedVersion, ...changes }) => text(brief(await change(id, changes, expectedVersion))),
+    async ({ id, expectedVersion, ...changes }) => {
+      if (changes.status === 'review') await requireRead(id)
+      const task = await change(id, changes, expectedVersion)
+      return text(brief(task), await feedbackNote(id))
+    },
   )
 
   tool(
@@ -331,7 +354,7 @@ export function createServer({ baseUrl, actor }: Options) {
     {
       title: 'Bàn giao để duyệt',
       description:
-        'Làm xong: ghi kết quả, các bước để chủ dự án tự kiểm tra, rồi chuyển task sang review để chủ dự án duyệt.',
+        'Làm xong: ghi kết quả, các bước để chủ dự án tự kiểm tra, rồi chuyển task sang review để chủ dự án duyệt. Bị từ chối khi chủ dự án có góp ý mà bạn chưa đọc; khi đó gọi get_task, xử lý góp ý rồi bàn giao lại.',
       inputSchema: {
         id: taskId,
         result: z
@@ -350,7 +373,10 @@ export function createServer({ baseUrl, actor }: Options) {
       },
     },
     async ({ id, result, verify, comment }) => {
-      const task = await change(id, { status: 'review', result, verify, comment })
+      // The version is read before the check, so an owner edit that lands in between is a conflict, not lost.
+      const { version } = await call<Task>('/tasks/' + id)
+      await requireRead(id)
+      const task = await change(id, { status: 'review', result, verify, comment }, version)
       return text(brief(task), `${id} đã chuyển sang review. Chủ dự án sẽ duyệt hoặc trả lại kèm góp ý.`)
     },
   )
@@ -362,7 +388,10 @@ export function createServer({ baseUrl, actor }: Options) {
       description: 'Gửi câu hỏi hoặc ghi chú vào lịch sử task mà không đổi task.',
       inputSchema: { id: taskId, body: z.string().min(1).max(taskLimits.comment) },
     },
-    async ({ id, body }) => text(await call<TaskEvent>('/tasks/' + id + '/comments', 'POST', { body })),
+    async ({ id, body }) => {
+      const event = await call<TaskEvent>('/tasks/' + id + '/comments', 'POST', { body })
+      return text(event, await feedbackNote(id))
+    },
   )
 
   server.registerPrompt(

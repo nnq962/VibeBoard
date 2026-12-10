@@ -1,4 +1,4 @@
-import { actorHeader, type Task, type TaskEvent } from '@vibeboard/contracts'
+import { actorHeader, ownerActor, type Task, type TaskChange, type TaskEvent } from '@vibeboard/contracts'
 
 export interface ClientOptions {
   /** Where VibeBoard runs, without /api. */
@@ -16,9 +16,32 @@ export class VibeBoardError extends Error {
   }
 }
 
+/** Owner edits that change what is being asked for, so the Agent has to read them like a comment. */
+const requirements = new Map<TaskChange['field'], string>([
+  ['title', 'tiêu đề'],
+  ['description', 'mô tả'],
+  ['verify', 'cách kiểm tra'],
+])
+
+const edited = (event: TaskEvent) => event.changes.flatMap(({ field }) => requirements.get(field) ?? [])
+
+/** Owner feedback as text for the Agent: one line per comment or edit, oldest first. */
+export function feedbackText(events: TaskEvent[]) {
+  return events
+    .map((event) => {
+      const fields = edited(event)
+      const parts = [...(fields.length ? [`(đã sửa ${fields.join(', ')})`] : []), ...(event.body ? [event.body] : [])]
+      return `- ${event.createdAt}: ${parts.join(' ')}`
+    })
+    .join('\n')
+}
+
 /** HTTP client for the VibeBoard API with messages written for an Agent to act on. */
 export function createClient({ baseUrl, actor }: ClientOptions) {
   const root = baseUrl.replace(/\/+$/, '') + '/api'
+
+  /** The newest history entry of each task that this session has been shown. */
+  const read = new Map<string, number>()
 
   async function call<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
     let response: Response
@@ -51,6 +74,7 @@ export function createClient({ baseUrl, actor }: ClientOptions) {
       call<Task>('/tasks/' + id),
       call<TaskEvent[]>('/tasks/' + id + '/events'),
     ])
+    read.set(task.id, Math.max(read.get(task.id) ?? 0, events.at(-1)?.id ?? 0))
     return { task, events }
   }
 
@@ -72,5 +96,16 @@ export function createClient({ baseUrl, actor }: ClientOptions) {
     }
   }
 
-  return { call, withHistory, change }
+  /** What the owner said or asked for on a task since this session last read it. Reading it here does not count. */
+  async function unread(id: string) {
+    const events = await call<TaskEvent[]>('/tasks/' + id + '/events')
+    return events.filter(
+      (event) =>
+        event.actor === ownerActor &&
+        event.id > (read.get(event.taskId) ?? 0) &&
+        (event.body !== '' || edited(event).length > 0),
+    )
+  }
+
+  return { call, withHistory, change, unread }
 }

@@ -239,3 +239,44 @@ test('milestones, labels, due dates and verify through MCP', async (t) => {
   assert.deepEqual(await titles({ q: 'moc dang lam' }), ['PLN-2', 'PLN-3'])
   assert.ok((await call('list_tasks', { dueBefore: '20/12/2026' })).error)
 })
+
+test('work is not handed off over owner feedback the session has not read', async (t) => {
+  const { client, call } = await connect()
+  t.after(() => client.close())
+  await owner('POST', '/api/projects', { id: 'FB', name: 'Góp ý' })
+  await owner('POST', '/api/projects/FB/tasks', { title: 'Nút lưu' })
+  await call('claim_task', { id: 'FB-1' })
+  const status = async () => (await app.inject('/api/tasks/FB-1')).json().status
+  const comment = (body: string) => owner('POST', '/api/tasks/FB-1/comments', { body })
+
+  // A comment made meanwhile is mentioned by the next write and stops the hand-off, however often it is tried.
+  await comment('Đổi sang màu xanh')
+  const noted = await call('add_comment', { id: 'FB-1', body: 'Sắp xong' })
+  assert.equal(noted.error, false)
+  assert.match(noted.text, /góp ý mới[^]*Đổi sang màu xanh/)
+  assert.match((await call('update_task', { id: 'FB-1', priority: 'low' })).text, /Đổi sang màu xanh/)
+  for (let i = 0; i < 2; i++) {
+    const refused = await call('hand_off', { id: 'FB-1', result: 'Xong' })
+    assert.equal(refused.error, true)
+    assert.match(refused.text, /Đổi sang màu xanh[^]*get_task/)
+  }
+  // Moving it to review by hand is no way around.
+  assert.equal((await call('update_task', { id: 'FB-1', status: 'review' })).error, true)
+  assert.equal(await status(), 'in_progress')
+
+  // An edited request counts too.
+  await call('get_task', { id: 'FB-1' })
+  await owner('PATCH', '/api/tasks/FB-1', { description: 'Cả nút hủy' })
+  assert.match((await call('hand_off', { id: 'FB-1', result: 'Xong' })).text, /đã sửa mô tả/)
+
+  // Once read, it goes through, and the Agent's own comments never hold it up.
+  await call('get_task', { id: 'FB-1' })
+  await call('add_comment', { id: 'FB-1', body: 'Đã đọc' })
+  assert.equal((await call('hand_off', { id: 'FB-1', result: 'Xong' })).error, false)
+  assert.equal(await status(), 'review')
+
+  // Another session has read nothing yet.
+  const other = await connect()
+  t.after(() => other.client.close())
+  assert.equal((await other.call('hand_off', { id: 'FB-1', result: 'Xong' })).error, true)
+})

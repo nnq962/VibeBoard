@@ -15,7 +15,7 @@ Nếu công cụ Agent hỗ trợ MCP, dùng server `vibeboard` thay cho các l�
 | `list_tasks` | Danh sách rút gọn theo dự án, trạng thái, người phụ trách, `updatedSince`, `milestone`, `label`, `dueBefore`, `q` |
 | `claim_task` | Nhận việc: giao cho agent và chuyển sang in_progress |
 | `update_task` | Sửa trường của task, kể cả `milestone`, `labels`, `dueDate`, `verify`, kèm `comment` nếu cần |
-| `hand_off` | Ghi `result` và `verify`, rồi chuyển sang review |
+| `hand_off` | Ghi `result` và `verify`, rồi chuyển sang review; bị từ chối khi chủ dự án có góp ý mà phiên này chưa đọc (gọi `get_task` rồi bàn giao lại) |
 | `add_comment` | Hỏi hoặc ghi chú mà không đổi task |
 | `create_task`, `create_project` | Tạo task hoặc dự án mới |
 

@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.7.0 · 2026-12-11
+
+- Agent không bàn giao được task khi bạn vừa bình luận, trả lại kèm góp ý hoặc sửa yêu cầu mà Agent chưa đọc. MCP server trả về đúng góp ý đó, và nhắc sớm ngay khi Agent cập nhật hay bình luận trên task.
+
 ## 1.6.9 · 2026-12-10
 
 - Thẻ Kanban không còn nút kéo khi dùng chuột (kéo ở đâu trên thẻ cũng được); nút vẫn hiện khi đi tới bằng phím Tab để kéo bằng bàn phím (Space, phím mũi tên, Space) và trên màn hình cảm ứng.
