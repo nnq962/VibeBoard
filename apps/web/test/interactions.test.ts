@@ -1735,3 +1735,57 @@ test('the discard popover finishes leaving before the parent sheet or dialog sta
     }
   }
 })
+
+test('collapsing "Cách kiểm tra" in the inbox shrinks the grey box smoothly to the end, without a last-frame jump', async (t) => {
+  await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    payload: { id: 'FOLD', name: 'Thu gọn' },
+    headers: { 'x-actor': 'me' },
+  })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/FOLD' }))
+  await app.inject({
+    method: 'POST',
+    url: '/api/projects/FOLD/tasks',
+    payload: { title: 'Gập mở' },
+    headers: { 'x-actor': 'me' },
+  })
+  await app.inject({
+    method: 'PATCH',
+    url: '/api/tasks/FOLD-1',
+    payload: { status: 'review', result: 'Xong.', verify: '1. Mở trang\n2. Bấm nút\n3. Thấy kết quả' },
+    headers: { 'x-actor': 'codex' },
+  })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#review')
+  const item = page.locator('article').filter({ hasText: 'Gập mở' })
+  const trigger = item.getByRole('button', { name: 'Cách kiểm tra', exact: true })
+  await trigger.click()
+  await item.getByText('Thấy kết quả').waitFor()
+  await page.waitForTimeout(1000)
+  // Sample the grey box's height on every frame while it closes.
+  await item.evaluate((article) => {
+    const box = article.querySelector('.rounded-lg.bg-muted\\/60')!
+    const heights: number[] = ((window as unknown as { heights: number[] }).heights = [])
+    const start = performance.now()
+    const tick = () => {
+      heights.push(box.getBoundingClientRect().height)
+      if (performance.now() - start < 1300) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  await trigger.click()
+  await page.waitForTimeout(1400)
+  const heights = await page.evaluate(() => (window as unknown as { heights: number[] }).heights)
+  const steps = heights
+    .slice(1)
+    .map((h, i) => h - heights[i]!)
+    .filter((d) => Math.abs(d) > 0.05)
+  assert.ok(steps.length > 3, 'the box animates')
+  assert.ok(
+    steps.every((d) => d < 0),
+    'it only shrinks',
+  )
+  assert.ok(Math.abs(steps.at(-1)!) <= 2, `the last frame moves ${steps.at(-1)}px`)
+})

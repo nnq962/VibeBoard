@@ -82,7 +82,9 @@ function InboxText({
     )
 
   return (
-    <Collapsible.Root open={expanded} onOpenChange={setExpanded} render={<section />} className="grid min-w-0 gap-1">
+    // No gap on the root: the space above the text lives inside the panel, so it grows and shrinks with it instead of
+    // appearing and vanishing in one frame when the panel mounts and unmounts.
+    <Collapsible.Root open={expanded} onOpenChange={setExpanded} render={<section />} className="grid min-w-0">
       <div className="flex items-center justify-between gap-2">
         <Collapsible.Trigger className="group flex min-h-8 flex-1 items-center gap-2 rounded text-left text-xs font-medium hover:text-foreground">
           <LowIcon className="size-3.5 group-aria-expanded:rotate-180 motion-safe:transition-transform motion-safe:duration-350" />
@@ -91,7 +93,7 @@ function InboxText({
         {copy}
       </div>
       <Collapsible.Panel className="-mx-1">
-        <div className="px-1 pb-1">{body}</div>
+        <div className="px-1 pt-1 pb-1">{body}</div>
       </Collapsible.Panel>
     </Collapsible.Root>
   )

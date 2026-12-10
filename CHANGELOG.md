@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.5.6 · 2026-12-10
+
+- Sửa lỗi vùng xám quanh "Cách kiểm tra" trong hộp Chờ duyệt nhảy 4px ở cuối khi thu gọn (và ở đầu khi mở): khoảng cách giờ co giãn cùng phần nội dung.
+
 ## 1.5.5 · 2026-12-10
 
 - Bố cục cân đối: nội dung Chờ tôi duyệt rộng bằng hàng tiêu đề (tới mép nút Thêm công việc); trang Tài liệu API có tiêu đề cùng dáng các trang khác và cột chữ khít với mục lục. Mép trái, phải của mọi trang thẳng hàng ở màn hình rộng, vừa và điện thoại.
