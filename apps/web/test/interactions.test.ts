@@ -763,3 +763,49 @@ test('names in the task history sit on the same baseline as the words next to th
   )
   assert(gaps.length >= 2 && gaps.every((gap) => gap < 0.5), 'baseline gaps: ' + gaps.join(' '))
 })
+
+test('copying from the Agent guide keeps the dialog still, and only a refused copy explains itself', async (t) => {
+  for (const allowed of [true, false]) {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 900 },
+      permissions: allowed ? ['clipboard-read', 'clipboard-write'] : [],
+    })
+    t.after(() => context.close())
+    const page = await context.newPage()
+    await page.goto(origin + '/#VB')
+    await page.getByRole('button', { name: 'Hướng dẫn Agent' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Hướng dẫn Agent' })
+    await dialog.getByText('Cài MCP cho Claude Code').waitFor()
+    // Let the opening animation settle before measuring.
+    await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)))
+    await page.waitForTimeout(800)
+    if (!allowed)
+      await page.evaluate(() => {
+        navigator.clipboard.writeText = () => Promise.reject(new DOMException('denied', 'NotAllowedError'))
+      })
+    await page.evaluate(() => {
+      const box = document.querySelector('[role="dialog"]')!
+      const heights = new Set([Math.round(box.getBoundingClientRect().height)])
+      Object.assign(window, { dialogHeights: heights })
+      const t0 = performance.now()
+      const tick = () => {
+        heights.add(Math.round(box.getBoundingClientRect().height))
+        if (performance.now() - t0 < 1200) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await dialog.getByRole('button', { name: 'Sao chép lệnh' }).click()
+    await page.waitForTimeout(1300)
+    const heights = await page.evaluate(() => [...(window as unknown as { dialogHeights: Set<number> }).dialogHeights])
+    const hint = dialog.getByText('Trình duyệt chặn sao chép. Hãy chọn đoạn văn bản để sao chép thủ công.')
+    if (allowed) {
+      assert.deepEqual(heights.length, 1, 'dialog heights: ' + heights.join(', '))
+      await dialog.getByRole('button', { name: 'Đã sao chép' }).waitFor()
+      assert.equal(await hint.count(), 0)
+      assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^claude mcp add /)
+    } else {
+      await hint.waitFor()
+      assert.equal(await dialog.getByRole('button', { name: 'Đã sao chép' }).count(), 0)
+    }
+  }
+})

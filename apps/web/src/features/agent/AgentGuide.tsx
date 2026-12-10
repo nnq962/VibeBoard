@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CopyButton, CopyButtonIcon } from '@animate-ui/react/primitives/buttons/copy'
 import type { Project } from '@vibeboard/contracts'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
@@ -14,18 +14,33 @@ interface AgentSetup {
 
 const quote = (value: string) => (/^[\w@%+=:,./-]+$/.test(value) ? value : "'" + value.replaceAll("'", "'\\''") + "'")
 
+/**
+ * Copies `content`; the button turns into "Đã sao chép" for a while. Only when the browser refuses to write the
+ * clipboard does a hint to copy by hand appear, so a successful copy never changes the dialog's height.
+ */
 function CopyText({ content, label, variant }: { content: string; label: string; variant?: 'outline' }) {
-  const [manualCopy, setManualCopy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const timer = useRef(0)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
   return (
     <>
       <CopyButton
         asChild
         content={content}
+        copied={copied}
         onClick={(event) => {
-          if (!event.currentTarget.hasAttribute('data-copied')) setManualCopy(true)
-        }}
-        onCopiedChange={(copied) => {
-          if (copied) setManualCopy(false)
+          // This component copies itself, to learn whether it worked; the primitive only shows the state.
+          event.preventDefault()
+          navigator.clipboard.writeText(content).then(
+            () => {
+              setFailed(false)
+              setCopied(true)
+              window.clearTimeout(timer.current)
+              timer.current = window.setTimeout(() => setCopied(false), 3000)
+            },
+            () => setFailed(true),
+          )
         }}
       >
         <Button variant={variant} className="group/copy">
@@ -34,9 +49,9 @@ function CopyText({ content, label, variant }: { content: string; label: string;
           <span className="hidden group-data-copied/copy:inline">Đã sao chép</span>
         </Button>
       </CopyButton>
-      {manualCopy && (
+      {failed && (
         <p role="status" className="basis-full text-right text-sm leading-relaxed text-muted-foreground">
-          Bạn cũng có thể chọn đoạn văn bản để sao chép thủ công.
+          Trình duyệt chặn sao chép. Hãy chọn đoạn văn bản để sao chép thủ công.
         </p>
       )}
     </>
