@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { AnimateUIProvider } from '@animate-ui/react/provider'
 import { ThemeProvider } from 'next-themes'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { ToastLifetime } from '@/components/app/ToastLifetime'
 import { Toaster } from '@/components/ui/toast'
 import './app.css'
 import { App } from './App'
@@ -19,8 +18,7 @@ createRoot(document.getElementById('root')!).render(
     >
       <AnimateUIProvider>
         <TooltipProvider>
-          <Toaster timeout={0}>
-            <ToastLifetime />
+          <Toaster progressBar>
             <App />
           </Toaster>
         </TooltipProvider>

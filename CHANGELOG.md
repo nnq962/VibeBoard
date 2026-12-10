@@ -2,6 +2,11 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.4.4 · 2026-12-10
+
+- Bổ sung thanh tiến độ cạnh số công việc đã hoàn tất. Nút **Thêm công việc** trong cột Kanban trống dùng nét đứt ngắn, dài và dày 1,5 px.
+- Toast hiển thị lại thanh đếm ngược của Animate UI. Khi chuyển sang tab hoặc cửa sổ khác, bộ đếm có thể tạm dừng và tiếp tục khi quay lại.
+
 ## 1.4.3 · 2026-12-10
 
 - Tiến độ dự án gộp thành số việc đã hoàn tất trên tổng số, ví dụ **5/6 công việc**. Mỗi mức ưu tiên có một chấm màu, biểu tượng xóa dùng màu đỏ và viền nét đứt ở cột trống dày 2 px.

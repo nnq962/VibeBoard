@@ -1120,6 +1120,10 @@ test('filters by milestone, label and due date live in the URL and come back whe
   await page.locator('[data-task="FLT-3"]').waitFor()
   const heading = page.locator('header').filter({ has: page.getByRole('heading', { name: 'Bộ lọc', exact: true }) })
   await heading.getByText('1/3', { exact: true }).waitFor()
+  const progress = heading.getByRole('progressbar', { name: 'Tiến độ hoàn tất' })
+  assert.equal(await progress.getAttribute('aria-valuenow'), '1')
+  assert.equal(await progress.getAttribute('aria-valuemax'), '3')
+  assert.match((await progress.getAttribute('aria-valuetext')) ?? '', /33\s*%/)
 
   await page.getByRole('button', { name: /Bộ lọc/ }).click()
   const menu = page.getByRole('dialog', { name: 'Bộ lọc công việc' })
@@ -1132,6 +1136,9 @@ test('filters by milestone, label and due date live in the URL and come back whe
   await page.locator('[data-task="FLT-1"]').waitFor({ state: 'detached' })
   assert.deepEqual(await shown(), ['FLT-2'])
   await heading.getByText('Hiển thị 1/3', { exact: true }).waitFor()
+  // The one visible task is open. The bar still represents the whole project.
+  assert.equal(await progress.getAttribute('aria-valuenow'), '1')
+  assert.equal(await progress.getAttribute('aria-valuemax'), '3')
   await menu.getByRole('button', { name: 'Xong' }).click()
   assert.equal(new URL(page.url()).search, '?m=1.1&l=ui%2Cbug')
   await page.getByRole('button', { name: 'Bộ lọc 2', exact: true }).waitFor()

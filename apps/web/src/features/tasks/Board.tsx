@@ -307,10 +307,23 @@ function Lane({
         {!tasks.length && (
           <Button
             variant="ghost"
-            className="h-12 border-2 border-dashed border-input text-muted-foreground"
+            className="relative h-12 border-0 text-muted-foreground"
             aria-label={'Tạo công việc trong cột ' + statusNames[status]}
             onClick={() => onAdd(status)}
           >
+            <svg
+              aria-hidden="true"
+              focusable="false"
+              className="absolute inset-0 size-full text-input group-focus-visible/button:text-ring"
+            >
+              <rect
+                className="lane-add-outline"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeDasharray="1.5 2"
+              />
+            </svg>
             <AddIcon />
             Thêm công việc
           </Button>
