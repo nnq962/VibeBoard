@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "vibeboard": {
-      "command": "node",
-      "args": ["packages/mcp/src/index.ts"],
+      "command": "/opt/homebrew/bin/node",
+      "args": ["/Users/quyetnguyen/Projects/VibeBoard/packages/mcp/src/index.ts"],
       "env": { "VIBEBOARD_ACTOR": "claude" }
     }
   }
