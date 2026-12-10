@@ -10,7 +10,6 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/compone
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Board } from './Board'
-import { UsagePanel } from './UsagePanel'
 import { TaskList, type TaskSort } from './TaskList'
 import { ProjectEditor, TaskEditor } from './Editors'
 import { AgentGuide, Navigation, ProjectHeader, WorkspaceBar } from './Navigation'
@@ -20,7 +19,7 @@ import { Choice } from './ui/controls'
 import { api, messageOf, useWorkspace } from './workspace'
 import { AddIcon, BoardIcon, CheckIcon, CloseIcon, FilterIcon, FolderIcon, ListIcon, ReviewIcon, SearchIcon } from './icons'
 
-type Panel = { kind: 'task'; task?: Task; status: Status } | { kind: 'project'; project?: Project } | { kind: 'guide' } | { kind: 'usage' }
+type Panel = { kind: 'task'; task?: Task; status: Status } | { kind: 'project'; project?: Project } | { kind: 'guide' }
 interface PanelSession { panel: Panel; open: boolean; serial: number; returnTo: HTMLElement | null }
 interface Filters { assignee: Assignee | 'all'; priority: Priority | 'all' }
 const emptyFilters: Filters = { assignee: 'all', priority: 'all' }
@@ -164,8 +163,7 @@ export function App() {
         document.getElementById('workspace-content')?.focus()
       }}>Đến bảng công việc</a>
       <Navigation projects={projects} scope={scope} reviewCount={allTasks.filter(task => task.status === 'review').length}
-        onSelect={navigate} onCreate={from => show({ kind: 'project' }, from)} onGuide={from => show({ kind: 'guide' }, from)}
-        onUsage={from => show({ kind: 'usage' }, from)} />
+        onSelect={navigate} onCreate={from => show({ kind: 'project' }, from)} onGuide={from => show({ kind: 'guide' }, from)} />
       <SidebarInset className="min-w-0">
         <WorkspaceBar project={project} />
         <div id="workspace-content" tabIndex={-1} className="workspace-content w-full min-w-0 p-4 pt-6 outline-none sm:p-6 sm:pt-8 xl:p-8 xl:pt-9">
@@ -201,7 +199,6 @@ export function App() {
           await refresh(); navigate(id ?? 'all'); setNotice({ text: id ? 'Đã lưu dự án.' : 'Đã xóa dự án.' })
         }} />}
         {panel?.kind === 'guide' && <AgentGuide project={project} onClose={closePanel} />}
-        {panel?.kind === 'usage' && <UsagePanel open={session.open} onClose={closePanel} />}
       </OverlayHost>}
       <div role="status" aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 z-40 max-w-[calc(100%-2rem)]">
         {notice && <Alert role="presentation" variant={notice.error ? 'destructive' : 'default'} className="pointer-events-auto flex w-fit items-center gap-2 bg-popover py-2 shadow-sm">

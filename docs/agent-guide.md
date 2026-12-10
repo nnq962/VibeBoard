@@ -49,7 +49,6 @@ Trong quy trình mặc định, Agent bàn giao ở `review`. Chủ dự án đ�
 | Phương thức | Đường dẫn sau /api | Tác dụng |
 | --- | --- | --- |
 | GET | /health | Kiểm tra dịch vụ và phiên bản |
-| GET | /agent-usage | Hạn mức còn lại và thời điểm đặt lại của từng công cụ trên máy |
 | GET | /projects | Danh sách dự án, mã và repoPath |
 | POST | /projects | Tạo dự án với id và name |
 | GET, PATCH, DELETE | /projects/:id | Đọc, sửa hoặc xóa dự án cùng toàn bộ task |

@@ -5,7 +5,6 @@ import fastifyStatic from '@fastify/static'
 import { ZodError } from 'zod'
 import { createProject, createTask, taskQuery, updateProject, updateTask } from '@vibeboard/contracts'
 import { openStore, StoreError } from './store.ts'
-import { createUsageReader } from './usage/index.ts'
 
 interface Options {
   database?: string
@@ -22,7 +21,6 @@ const guide = new URL('../../../docs/agent-guide.md', import.meta.url)
 export function buildApp({ database = defaultDb, seedDemo = true, serveWeb = true }: Options = {}) {
   const app = Fastify({ bodyLimit: 1024 * 1024 })
   const store = openStore(database, seedDemo)
-  const agentUsage = createUsageReader()
   app.addHook('onClose', () => store.close())
   app.addHook('onRequest', async (request, reply) => {
     if (!loopback.has(request.hostname))
@@ -45,10 +43,6 @@ export function buildApp({ database = defaultDb, seedDemo = true, serveWeb = tru
   })
 
   app.get('/api/health', async () => ({ status: 'ok', version: '1.0.0' }))
-  app.get<{ Querystring: { refresh?: string } }>('/api/agent-usage', request => {
-    if (request.headers['sec-fetch-site'] === 'cross-site') throw new StoreError(403, 'Nguồn yêu cầu không hợp lệ.')
-    return agentUsage(request.query.refresh === '1')
-  })
   app.get('/api/guide', async (_request, reply) =>
     reply.type('text/plain; charset=utf-8').send(readFileSync(guide, 'utf8')),
   )
