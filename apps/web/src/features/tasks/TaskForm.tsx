@@ -11,12 +11,12 @@ import {
 } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
 import { EditorActions } from '@/components/app/EditorActions'
+import { LabelPicker } from '@/components/app/LabelPicker'
 import { Choice, Input, Textarea } from '@/components/app/form-fields'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
 import {
   OwnerMark,
   PriorityMark,
-  ProjectSwatch,
   StatusMark,
   assigneeNames,
   priorityNames,
@@ -50,44 +50,6 @@ function initialValues(status: Status, milestone: string | null, task?: Task): T
 }
 
 /** The project's labels as toggle buttons; pressed ones are on the task. */
-function LabelPicker({
-  labels,
-  value,
-  onChange,
-}: {
-  labels: Label[]
-  value: string[]
-  onChange: (names: string[]) => void
-}) {
-  return (
-    <fieldset className="grid gap-1.5">
-      <legend className="mb-1.5 text-sm font-medium">Nhãn</legend>
-      <div className="flex flex-wrap gap-1.5">
-        {labels.map((label) => {
-          const on = value.includes(label.name)
-          return (
-            <button
-              key={label.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => onChange(on ? value.filter((name) => name !== label.name) : [...value, label.name])}
-              className={
-                'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ' +
-                (on
-                  ? 'border-foreground/40 bg-muted font-medium text-foreground'
-                  : 'text-muted-foreground hover:bg-muted')
-              }
-            >
-              <ProjectSwatch color={label.color} />
-              {label.name}
-            </button>
-          )
-        })}
-      </div>
-    </fieldset>
-  )
-}
-
 /** Create a task, or edit `task` as it was when the form opened. */
 export function TaskForm({
   task,

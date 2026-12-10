@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { nameKey } from '@vibeboard/contracts'
+import { nameKey, taskMatches } from '@vibeboard/contracts'
 import type {
   ActivityEvent,
   Handoff,
@@ -309,11 +309,31 @@ export function openStore(filename: string, seedDemo = true) {
       clauses.push('t.updatedAt > ?')
       values.push(new Date(filters.updatedSince).toISOString())
     }
+    if (filters.milestone !== undefined) {
+      if (filters.milestone.toLowerCase() === 'none') clauses.push('t.milestoneId IS NULL')
+      else {
+        clauses.push('m.nameKey = ?')
+        values.push(nameKey(filters.milestone))
+      }
+    }
+    if (filters.label?.length) {
+      clauses.push(
+        `EXISTS (SELECT 1 FROM task_labels tl JOIN labels l ON l.id = tl.labelId
+        WHERE tl.taskId = t.id AND l.nameKey IN (${filters.label.map(() => '?').join(', ')}))`,
+      )
+      values.push(...filters.label.map(nameKey))
+    }
+    if (filters.dueBefore !== undefined) {
+      clauses.push('t.dueDate IS NOT NULL AND t.dueDate <= ?')
+      values.push(filters.dueBefore)
+    }
     const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : ''
-    return db
+    const found = db
       .prepare(taskSelect + where + ' ORDER BY t.rowid DESC')
       .all(...values)
       .map(asTask)
+    // Accent-insensitive words are matched here rather than in SQL, the same way the board does.
+    return filters.q ? found.filter((task) => taskMatches(task, filters.q!)) : found
   }
   return {
     project,

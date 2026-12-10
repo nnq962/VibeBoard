@@ -18,12 +18,13 @@ import { SyncStatus } from '@/features/shell/SyncStatus'
 import { WorkspaceBar } from '@/features/shell/WorkspaceBar'
 import { WorkspaceEmpty, type EmptyKind } from '@/features/shell/WorkspaceEmpty'
 import { Board } from '@/features/tasks/Board'
-import { activeFilterCount, filterTasks, noFilters, type TaskFilters } from '@/features/tasks/filters'
+import { activeFilterCount, filterTasks } from '@/features/tasks/filters'
 import { TaskList, type TaskSort } from '@/features/tasks/TaskList'
 import { ReviewInbox } from '@/features/tasks/ReviewInbox'
 import { TaskPanel } from '@/features/tasks/TaskPanel'
 import { TaskToolbar } from '@/features/tasks/TaskToolbar'
 import { useHashScope } from '@/hooks/use-hash-scope'
+import { useUrlFilters } from '@/hooks/use-url-filters'
 import { useWorkspace } from '@/hooks/use-workspace'
 import { BoardIcon, ErrorIcon, ListIcon } from '@/icons'
 import { messageOf } from '@/lib/api'
@@ -41,14 +42,9 @@ export function App() {
   const { workspace, refresh, connectionError, failures, syncedAt, moveTask, moves } = useWorkspace()
   const [view, setView] = useState('board')
   const [sort, setSort] = useState<TaskSort>(null)
-  const [search, setSearch] = useState('')
-  const [filters, setFilters] = useState<TaskFilters>(noFilters)
+  const { search, filters, setSearch, setFilters, reset: resetSearch } = useUrlFilters()
   const [session, setSession] = useState<PanelSession | null>(null)
 
-  function resetSearch() {
-    setSearch('')
-    setFilters(noFilters)
-  }
   function closePanel() {
     setSession((prev) => (prev?.open ? { ...prev, open: false } : prev))
   }
@@ -118,6 +114,8 @@ export function App() {
       filters={filters}
       onFiltersChange={setFilters}
       shortcut={!session?.open}
+      milestones={(workspace?.milestones ?? []).filter((m) => !project || m.projectId === project.id)}
+      labels={(workspace?.labels ?? []).filter((l) => !project || l.projectId === project.id)}
     />
   )
   const emptyKind: EmptyKind | undefined = !projects.length

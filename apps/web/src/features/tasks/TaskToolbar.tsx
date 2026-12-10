@@ -7,9 +7,45 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { CloseIcon, FilterIcon, SearchIcon } from '@/icons'
-import { activeFilterCount, noFilters, type TaskFilters } from './filters'
+import { nameKey, type Label, type Milestone } from '@vibeboard/contracts'
+import { LabelPicker } from '@/components/app/LabelPicker'
+import { activeFilterCount, noFilters, type DueFilter, type TaskFilters } from './filters'
 
-function FilterMenu({ filters, onChange }: { filters: TaskFilters; onChange: (next: TaskFilters) => void }) {
+const dueNames: Record<DueFilter, string> = {
+  all: 'Tất cả',
+  overdue: 'Quá hạn',
+  week: 'Trong 7 ngày tới',
+  none: 'Không có hạn',
+}
+
+/** One entry per name, case ignored: the "all projects" view lists names shared by several projects once. */
+function uniqueByName<T extends { name: string }>(items: T[]) {
+  const seen = new Set<string>()
+  return items.filter((item) => !seen.has(nameKey(item.name)) && seen.add(nameKey(item.name)))
+}
+
+function FilterMenu({
+  filters,
+  onChange,
+  milestones,
+  labels,
+}: {
+  filters: TaskFilters
+  onChange: (next: TaskFilters) => void
+  milestones: Milestone[]
+  labels: Label[]
+}) {
+  const milestoneNames = uniqueByName(milestones).map((m) => m.name)
+  // A milestone from the URL that this view does not have still shows, so it can be seen and cleared.
+  if (filters.milestone !== 'all' && filters.milestone !== 'none' && !milestoneNames.includes(filters.milestone))
+    milestoneNames.push(filters.milestone)
+  const milestoneChoices: Record<string, string> = {
+    all: 'Tất cả',
+    none: 'Không có mốc',
+    ...Object.fromEntries(milestoneNames.map((name) => ['=' + name, name])),
+  }
+  const milestoneValue =
+    filters.milestone === 'all' || filters.milestone === 'none' ? filters.milestone : '=' + filters.milestone
   const [open, setOpen] = useState(false)
   const count = activeFilterCount(filters)
   return (
@@ -40,6 +76,25 @@ function FilterMenu({ filters, onChange }: { filters: TaskFilters; onChange: (ne
           icon={(priority) => priority !== 'all' && <PriorityMark priority={priority} />}
           onChange={(priority) => onChange({ ...filters, priority })}
         />
+        <Choice
+          label="Mốc"
+          value={milestoneValue}
+          choices={milestoneChoices}
+          onChange={(value) => onChange({ ...filters, milestone: value.startsWith('=') ? value.slice(1) : value })}
+        />
+        <Choice
+          label="Hạn chót"
+          value={filters.due}
+          choices={dueNames}
+          onChange={(due) => onChange({ ...filters, due })}
+        />
+        {labels.length > 0 && (
+          <LabelPicker
+            labels={uniqueByName(labels)}
+            value={filters.labels}
+            onChange={(names) => onChange({ ...filters, labels: names })}
+          />
+        )}
         <div className="flex justify-between gap-2">
           <Button size="sm" variant="ghost" disabled={!count} onClick={() => onChange(noFilters)}>
             Xóa bộ lọc
@@ -60,7 +115,11 @@ export function TaskToolbar({
   filters,
   onFiltersChange,
   shortcut,
+  milestones,
+  labels,
 }: {
+  milestones: Milestone[]
+  labels: Label[]
   search: string
   onSearchChange: (value: string) => void
   filters: TaskFilters
@@ -115,7 +174,7 @@ export function TaskToolbar({
           )}
         </InputGroupAddon>
       </InputGroup>
-      <FilterMenu filters={filters} onChange={onFiltersChange} />
+      <FilterMenu filters={filters} onChange={onFiltersChange} milestones={milestones} labels={labels} />
     </div>
   )
 }

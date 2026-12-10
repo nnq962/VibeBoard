@@ -48,6 +48,31 @@ export const createComment = z.strictObject({
   body: commentBody.min(1, 'Nhập nội dung bình luận.'),
 })
 
+/** Drops Vietnamese diacritics so "Đăng nhập" can be matched or turned into an ASCII code. */
+export function stripDiacritics(text: string) {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, (letter) => (letter === 'đ' ? 'd' : 'D'))
+}
+
+/** Lowercase, accent-free form used to compare a search term with task text: "dang nhap" finds "Đăng nhập". */
+export function searchable(text: string) {
+  return stripDiacritics(text).toLocaleLowerCase('vi')
+}
+
+/** Whether a task's id, title, description, milestone or labels contain the term, accents and case ignored. */
+export function taskMatches(
+  task: { id: string; title: string; description: string; milestone: string | null; labels: string[] },
+  term: string,
+) {
+  const wanted = searchable(term.trim())
+  if (!wanted) return true
+  return searchable([task.id, task.title, task.description, task.milestone ?? '', ...task.labels].join(' ')).includes(
+    wanted,
+  )
+}
+
 /** Lowercase form of a milestone or label name: names are unique in a project whatever their case. */
 export function nameKey(name: string) {
   return name.trim().toLocaleLowerCase('vi')
@@ -182,6 +207,17 @@ export const taskQuery = z.strictObject({
   status: z.enum(statuses).optional(),
   assignee: z.enum(assignees).optional(),
   updatedSince: z.iso.datetime({ error: 'updatedSince cần dạng ISO 8601, ví dụ 2026-12-10T08:00:00.000Z.' }).optional(),
+  /** A milestone name, or "none" for tasks without one. */
+  milestone: z.string().trim().min(1).optional(),
+  /** Label names, repeated (label=ui&label=bug): tasks with at least one of them. */
+  label: z
+    .union([z.string().trim().min(1), z.array(z.string().trim().min(1))])
+    .transform((value) => (Array.isArray(value) ? value : [value]))
+    .optional(),
+  /** Tasks due on or before this day. */
+  dueBefore: isoDate.optional(),
+  /** Words to find in the id, title, description, milestone or labels, accents ignored. */
+  q: z.string().max(200).optional(),
 })
 
 export type Status = (typeof statuses)[number]
