@@ -8,9 +8,11 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/toast'
 import { AgentGuide } from '@/features/agent/AgentGuide'
+import { AgentStatus } from '@/features/agent/AgentStatus'
 import { ProjectForm } from '@/features/projects/ProjectForm'
 import { ProjectHeader } from '@/features/projects/ProjectHeader'
 import { Sidebar } from '@/features/shell/Sidebar'
+import { SyncStatus } from '@/features/shell/SyncStatus'
 import { WorkspaceBar } from '@/features/shell/WorkspaceBar'
 import { WorkspaceEmpty, type EmptyKind } from '@/features/shell/WorkspaceEmpty'
 import { Board } from '@/features/tasks/Board'
@@ -33,7 +35,7 @@ interface PanelSession {
 }
 
 export function App() {
-  const { workspace, refresh, connectionError, moveTask, moves } = useWorkspace()
+  const { workspace, refresh, connectionError, failures, syncedAt, moveTask, moves } = useWorkspace()
   const [view, setView] = useState('board')
   const [sort, setSort] = useState<TaskSort>(null)
   const [search, setSearch] = useState('')
@@ -80,6 +82,11 @@ export function App() {
   }
   function openTask(task: Task, trigger: HTMLElement | null) {
     show({ kind: 'task', task, status: task.status }, trigger)
+  }
+  function openTaskById(id: string, trigger: HTMLElement | null) {
+    const task = allTasks.find((item) => item.id === id)
+    if (task) openTask(task, trigger)
+    else toast.add({ type: 'error', title: 'Công việc ' + id + ' đã bị xóa.' })
   }
   async function move(task: Task, status: Status) {
     try {
@@ -143,13 +150,29 @@ export function App() {
         onGuide={(from) => show({ kind: 'guide' }, from)}
       />
       <SidebarInset className="min-w-0">
-        <WorkspaceBar project={project} />
+        <WorkspaceBar
+          project={project}
+          status={
+            <>
+              {workspace && (
+                <AgentStatus
+                  agents={workspace.agents}
+                  activity={workspace.activity}
+                  tasks={allTasks}
+                  onOpenTask={openTaskById}
+                  onGuide={(from) => show({ kind: 'guide' }, from)}
+                />
+              )}
+              <SyncStatus syncedAt={syncedAt} error={connectionError} onRetry={() => void refresh()} />
+            </>
+          }
+        />
         <div
           id="workspace-content"
           tabIndex={-1}
           className="workspace-content w-full min-w-0 p-4 pt-6 outline-none sm:p-6 sm:pt-8 xl:p-8 xl:pt-9"
         >
-          {connectionError && (
+          {connectionError && (!workspace || failures >= 3) && (
             <Alert variant="destructive" className="mb-4">
               <ErrorIcon />
               <AlertTitle>

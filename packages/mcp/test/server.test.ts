@@ -3,6 +3,8 @@ import { after, before, test } from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { buildApp } from '../../../apps/api/src/app.ts'
+import { createClient } from '../src/client.ts'
+import { startPresence } from '../src/presence.ts'
 import { createServer } from '../src/server.ts'
 
 const app = buildApp({ database: ':memory:', seedDemo: false, serveWeb: false })
@@ -111,4 +113,25 @@ test('a board that is not running gives the Agent a clear next step', async (t) 
   const result = await call('list_projects')
   assert.equal(result.error, true)
   assert.match(result.text, /pnpm dev/)
+})
+
+test('an open Agent session shows up on the board and leaves when it stops', async () => {
+  const presence = startPresence(createClient({ baseUrl, actor: 'codex' }), {
+    cwd: '/work/api',
+    clientName: () => 'codex-cli',
+  })
+  assert.equal(await presence.beat(), true)
+  const listed = (await app.inject('/api/agents')).json()
+  assert.deepEqual(
+    listed.map((s: { actor: string; client: string; cwd: string }) => [s.actor, s.client, s.cwd]),
+    [['codex', 'codex-cli', '/work/api']],
+  )
+  await presence.stop()
+  assert.deepEqual((await app.inject('/api/agents')).json(), [])
+  const offline = startPresence(createClient({ baseUrl: 'http://127.0.0.1:9', actor: 'codex' }), {
+    cwd: '',
+    clientName: () => '',
+  })
+  assert.equal(await offline.beat(), false)
+  await offline.stop()
 })

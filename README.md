@@ -24,7 +24,7 @@ Mở [VibeBoard bản build](http://127.0.0.1:4317). Dừng chế độ dev trư
 
 1. Trong thanh bên, chọn **Thêm dự án**, đặt tên và mã để tạo task có mã riêng như `WEB-1`. Bạn có thể điền đường dẫn repo để Agent biết cần làm việc ở đâu.
 2. Chọn **Thêm công việc**, viết mô tả và chọn người phụ trách. Mở thẻ để đọc mô tả và kết quả. Chọn **Chỉnh sửa** để cập nhật nội dung. Kéo giữa các cột để lưu trạng thái mới. Trên bàn phím, bạn cũng có thể mở tiêu đề thẻ và đổi trường **Trạng thái**.
-3. Mở **Hướng dẫn Agent**, sao chép lệnh cài MCP để Claude Code, Codex hoặc Cursor dùng bảng bằng tool, rồi sao chép yêu cầu vào Agent. Bảng đọc lại dữ liệu sau mỗi bốn giây khi tab hiển thị và khi quay lại tab.
+3. Mở **Hướng dẫn Agent**, sao chép lệnh cài MCP để Claude Code, Codex hoặc Cursor dùng bảng bằng tool, rồi sao chép yêu cầu vào Agent. Bảng đọc lại dữ liệu sau mỗi bốn giây khi tab hiển thị và khi quay lại tab. Header cho biết Agent nào đang kết nối qua MCP, đang làm task nào, và bảng đã đồng bộ hay mất kết nối; bấm vào để xem hoạt động gần đây.
 4. Chọn **Chờ tôi duyệt** để xem công việc chờ kiểm tra của mọi dự án. Chọn **Duyệt hoàn tất** trong chi tiết hoặc kéo thẻ trên bảng Kanban. Nếu cần sửa, viết góp ý và chọn **Trả lại để sửa**; Agent đọc góp ý trong lịch sử task. Chỉ bạn được chuyển task sang Hoàn tất.
 
 Lần khởi tạo đầu có một dự án mẫu gồm bảy task. Các dự án bạn tự tạo luôn bắt đầu trống. Bạn có thể xóa mẫu trong **Cài đặt dự án**. Để tạo DB mới hoàn toàn trống, đặt `VIBEBOARD_DEMO=0` trước lần chạy đầu tiên.

@@ -279,3 +279,45 @@ test('the owner reads the Agent hand-off and sends it back with a reason at 320p
     changes: [{ field: 'status', from: 'review', to: 'in_progress' }],
   })
 })
+
+test('the header shows which Agent is connected and what it works on, and opens its tasks', async (t) => {
+  const agent = { 'x-actor': 'claude' }
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'LIVE', name: 'Trực tiếp' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/LIVE' }))
+  await app.inject({ method: 'POST', url: '/api/projects/LIVE/tasks', payload: { title: 'Viết trang giới thiệu' } })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#LIVE')
+  const status = page.getByRole('button', { name: /^Trạng thái Agent/ })
+  await page.getByRole('button', { name: 'Đã đồng bộ. Bấm để làm mới.' }).waitFor()
+
+  const sessionId = '5d3f7a2c-1b4e-4c8a-9f60-2a7e1c9b0d44'
+  await app.inject({
+    method: 'POST',
+    url: '/api/agents/heartbeat',
+    payload: { sessionId, client: 'claude-code', cwd: '/work/site' },
+    headers: agent,
+  })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/agents/' + sessionId }))
+  await app.inject({
+    method: 'PATCH',
+    url: '/api/tasks/LIVE-1',
+    payload: { status: 'in_progress', assignee: 'agent' },
+    headers: agent,
+  })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.getByRole('button', { name: 'Trạng thái Agent: claude đang làm LIVE-1' }).waitFor()
+
+  await status.click()
+  const panel = page.getByRole('dialog', { name: 'Agent' })
+  await panel.getByText('claude-code').waitFor()
+  await panel.getByText('site').waitFor()
+  await panel.getByRole('button', { name: /chuyển từ Cần làm sang Đang làm/ }).click()
+  await page.getByRole('dialog', { name: 'Viết trang giới thiệu' }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog', { name: 'Viết trang giới thiệu' }).waitFor({ state: 'hidden' })
+
+  await app.inject({ method: 'DELETE', url: '/api/agents/' + sessionId })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.getByRole('button', { name: /^Trạng thái Agent: claude hoạt động/ }).waitFor()
+})

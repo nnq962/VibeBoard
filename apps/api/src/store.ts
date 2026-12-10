@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type {
+  ActivityEvent,
   Project,
   ProjectInput,
   ProjectPatch,
@@ -147,6 +148,15 @@ export function openStore(filename: string, seedDemo = true) {
     close: () => db.close(),
     addProject: (p: ProjectInput) => transaction(() => insertProject(p)),
     addTask: (id: string, t: TaskInput, actor: string) => transaction(() => insertTask(id, t, actor)),
+    recentEvents(limit: number) {
+      return db
+        .prepare(
+          `SELECT e.*, t.title AS taskTitle, t.projectId FROM task_events e JOIN tasks t ON t.id = e.taskId
+          ORDER BY e.id DESC LIMIT ?`,
+        )
+        .all(limit)
+        .map((row) => asEvent(row) as ActivityEvent)
+    },
     events(id: string) {
       task(id)
       return db.prepare('SELECT * FROM task_events WHERE taskId = ? ORDER BY id').all(id).map(asEvent)

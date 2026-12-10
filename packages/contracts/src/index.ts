@@ -29,6 +29,19 @@ const commentBody = z
   .string({ error: 'Nhập nội dung bình luận.' })
   .trim()
   .max(taskLimits.comment, 'Bình luận tối đa 8.000 ký tự.')
+/** MCP servers report every this many seconds; a session missing 2.5 beats is treated as gone. */
+export const agentHeartbeatSeconds = 30
+
+export const agentHeartbeat = z.strictObject({
+  sessionId: z.uuid({ error: 'sessionId cần là UUID.' }),
+  client: z.string().trim().max(80, 'Tên công cụ tối đa 80 ký tự.').default(''),
+  cwd: z.string().trim().max(projectLimits.repoPath, 'Đường dẫn thư mục tối đa 1.024 ký tự.').default(''),
+})
+
+export const activityQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+})
+
 export const createComment = z.strictObject({
   body: commentBody.min(1, 'Nhập nội dung bình luận.'),
 })
@@ -143,7 +156,28 @@ export interface TaskEvent {
   createdAt: string
 }
 
+/** An MCP server that reported in recently: one per open Agent session. */
+export interface AgentSession {
+  sessionId: string
+  actor: string
+  /** The Agent tool, e.g. claude-code, as the MCP client names itself. */
+  client: string
+  /** Folder the Agent session runs in. */
+  cwd: string
+  connectedAt: string
+  lastSeen: string
+}
+
+/** A task event with enough of its task to show it outside the task. */
+export interface ActivityEvent extends TaskEvent {
+  taskTitle: string
+  projectId: string
+}
+
 export interface Workspace {
   projects: Project[]
   tasks: Task[]
+  agents: AgentSession[]
+  /** Latest events across all tasks, newest first. */
+  activity: ActivityEvent[]
 }

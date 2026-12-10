@@ -18,6 +18,8 @@ Nếu công cụ Agent hỗ trợ MCP, dùng server `vibeboard` thay cho các l�
 | `add_comment` | Hỏi hoặc ghi chú mà không đổi task |
 | `create_task`, `create_project` | Tạo task hoặc dự án mới |
 
+Khi công cụ Agent mở phiên, MCP server báo về bảng mỗi 30 giây kèm tên Agent, tên công cụ và thư mục đang làm. Header của bảng hiện Agent nào đang kết nối và đang làm task nào; phiên biến mất khi công cụ đóng hoặc sau 75 giây không báo.
+
 Prompt `work_next` gói cả quy trình: tìm dự án, nhận việc, làm và bàn giao. MCP không có tool xóa; việc xóa chỉ làm trên bảng.
 
 Thay `/đường/dẫn/VibeBoard` bằng thư mục của bản clone. Hộp thoại **Hướng dẫn Agent** trên bảng hiện sẵn lệnh cho Claude Code với đường dẫn đúng.
@@ -114,9 +116,13 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 | GET, PATCH, DELETE | /tasks/:id | Đọc, cập nhật hoặc xóa một task |
 | GET | /tasks/:id/events | Lịch sử task: tạo, thay đổi và bình luận, cũ nhất trước |
 | POST | /tasks/:id/comments | Thêm bình luận với `body` |
-| GET | /workspace | Ảnh chụp hiện tại của tất cả dự án và task |
+| GET | /workspace | Ảnh chụp hiện tại: dự án, task, Agent đang kết nối và 20 hoạt động mới nhất |
 | GET | /guide | Đọc hướng dẫn này |
 | GET | /agent-setup | Địa chỉ API và lệnh chạy MCP server trên máy này |
+| GET | /agents | Các phiên Agent đang kết nối qua MCP |
+| POST | /agents/heartbeat | Báo phiên đang mở: `sessionId` (UUID), `client`, `cwd`; MCP server tự gọi |
+| DELETE | /agents/:sessionId | Báo phiên đã đóng |
+| GET | /events | Hoạt động mới nhất trên mọi task, kèm `taskTitle` và `projectId`; `limit` 1–100, mặc định 20 |
 
 - Mã dự án dài 1–8 ký tự, bắt đầu bằng chữ cái, phần còn lại là chữ cái hoặc chữ số. VibeBoard chuẩn hóa thành chữ hoa. Có thể thêm `description`, `repoPath` và `color` (`neutral` mặc định, `violet`, `blue`, `teal`, `orange`, `rose`).
 - Task cần `title`. Các trường tùy chọn gồm `description`, `result`, `status` (`todo`, `in_progress`, `review`, `done`), `assignee` (`unassigned`, `me`, `agent`) và `priority` (`low`, `normal`, `high`).

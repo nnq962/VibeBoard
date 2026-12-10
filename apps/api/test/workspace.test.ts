@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { buildApp } from '../src/app.ts'
+import { createPresence } from '../src/presence.ts'
 
 test('an empty project returns a Vietnamese issue for every required field in one response', async (t) => {
   const app = buildApp({ database: ':memory:', seedDemo: false, serveWeb: false })
@@ -178,4 +179,55 @@ test('a database from version 1.0.0 is upgraded in place and keeps its tasks', a
     await app.close()
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('MCP sessions report in, leave, and expire; the workspace carries them with recent activity', async (t) => {
+  const app = buildApp({ database: ':memory:', seedDemo: false, serveWeb: false })
+  t.after(() => app.close())
+  const sessionId = '0b9a3a1e-6f7c-4d55-9a57-3f0f6b2e8c11'
+  const beat = (payload: object, actor = 'claude') =>
+    app.inject({ method: 'POST', url: '/api/agents/heartbeat', payload, headers: { 'x-actor': actor } })
+  const first = await beat({ sessionId, client: 'claude-code', cwd: '/work/web' })
+  assert.equal(first.statusCode, 200)
+  assert.equal(first.json().actor, 'claude')
+  const again = (await beat({ sessionId })).json()
+  assert.equal(again.connectedAt, first.json().connectedAt)
+  assert.equal((await beat({ sessionId: 'nope' })).statusCode, 400)
+  assert.deepEqual(
+    (await app.inject('/api/agents')).json().map((s: { sessionId: string }) => s.sessionId),
+    [sessionId],
+  )
+
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'A', name: 'Activity' } })
+  await app.inject({ method: 'POST', url: '/api/projects/A/tasks', payload: { title: 'First' } })
+  await app.inject({ method: 'POST', url: '/api/tasks/A-1/comments', payload: { body: 'Hi' } })
+  const activity = (await app.inject('/api/events?limit=1')).json()
+  assert.deepEqual(
+    activity.map((e: { kind: string; taskTitle: string; projectId: string }) => [e.kind, e.taskTitle, e.projectId]),
+    [['comment', 'First', 'A']],
+  )
+  assert.equal((await app.inject('/api/events?limit=0')).statusCode, 400)
+  const workspace = (await app.inject('/api/workspace')).json()
+  assert.equal(workspace.agents.length, 1)
+  assert.equal(workspace.activity.length, 2)
+
+  assert.equal((await app.inject({ method: 'DELETE', url: '/api/agents/' + sessionId })).statusCode, 204)
+  assert.deepEqual((await app.inject('/api/agents')).json(), [])
+})
+
+test('a session that stops reporting drops off after its time-to-live', () => {
+  let time = Date.parse('2026-12-10T08:00:00Z')
+  const presence = createPresence(75_000, () => time)
+  presence.beat({ sessionId: 's1', client: '', cwd: '' }, 'claude')
+  time += 60_000
+  presence.beat({ sessionId: 's2', client: '', cwd: '' }, 'codex')
+  assert.deepEqual(
+    presence.list().map((s) => s.actor),
+    ['claude', 'codex'],
+  )
+  time += 20_000
+  assert.deepEqual(
+    presence.list().map((s) => s.actor),
+    ['codex'],
+  )
 })

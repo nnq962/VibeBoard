@@ -1,12 +1,12 @@
+import type { ReactNode } from 'react'
 import type { Project } from '@vibeboard/contracts'
 import { ThemeToggle } from '@/components/app/ThemeToggle'
 import { Separator } from '@/components/ui/separator'
 import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 import { FolderIcon, ListIcon } from '@/icons'
-import { version } from '../../../package.json'
 
-/** Top bar: sidebar toggle, breadcrumb for the current scope and the theme switch. */
-export function WorkspaceBar({ project }: { project?: Project }) {
+/** Top bar: sidebar toggle, breadcrumb for the current scope, `status` (Agents, sync) and the theme switch. */
+export function WorkspaceBar({ project, status }: { project?: Project; status?: ReactNode }) {
   const { isMobile, state, openMobile } = useSidebar()
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
@@ -29,10 +29,8 @@ export function WorkspaceBar({ project }: { project?: Project }) {
           </>
         )}
       </div>
-      <div className="ml-auto flex shrink-0 items-center gap-2">
-        <span className="font-mono text-xs text-muted-foreground md:hidden" title="Phiên bản web">
-          v{version}
-        </span>
+      <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
+        {status}
         <ThemeToggle />
       </div>
     </header>

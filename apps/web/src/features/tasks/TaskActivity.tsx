@@ -1,50 +1,15 @@
 import { useCallback, useRef, useState, type FormEvent } from 'react'
-import { taskLimits, type Task, type TaskChange, type TaskEvent } from '@vibeboard/contracts'
+import { taskLimits, type Task, type TaskEvent } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
+import { ActorName } from '@/components/app/ActorName'
+import { eventSummary } from '@/components/app/event-summary'
 import { Textarea } from '@/components/app/form-fields'
-import { assigneeNames, priorityNames, statusNames } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
 import { usePolling } from '@/hooks/use-polling'
-import { AgentIcon, UserIcon } from '@/icons'
 import { api, messageOf } from '@/lib/api'
 
 const time = new Intl.DateTimeFormat('vi', { dateStyle: 'short', timeStyle: 'short' })
-const actorNames: Record<string, string> = { me: 'Tôi', agent: 'Agent', vibeboard: 'VibeBoard' }
-
-function describe(change: TaskChange) {
-  switch (change.field) {
-    case 'status':
-      return `chuyển từ ${statusNames[change.from as Task['status']]} sang ${statusNames[change.to as Task['status']]}`
-    case 'assignee':
-      return `giao cho ${assigneeNames[change.to as Task['assignee']]}`
-    case 'priority':
-      return `đổi ưu tiên sang ${priorityNames[change.to as Task['priority']]}`
-    case 'title':
-      return 'đổi tiêu đề'
-    case 'description':
-      return 'sửa mô tả'
-    case 'result':
-      return 'cập nhật kết quả'
-  }
-}
-
-function summary(event: TaskEvent) {
-  if (event.kind === 'created') return 'đã tạo công việc'
-  if (event.kind === 'comment') return 'đã bình luận'
-  return 'đã ' + event.changes.map(describe).join(', ')
-}
-
-export function ActorName({ actor }: { actor: string }) {
-  const Icon = actor === 'me' ? UserIcon : AgentIcon
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
-      <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="truncate">{actorNames[actor] ?? actor}</span>
-    </span>
-  )
-}
-
 /** History of a task plus a box to comment or, while it waits for review, send it back with a reason. */
 export function TaskActivity({
   task,
@@ -138,7 +103,7 @@ export function TaskActivity({
             <li key={event.id} data-kind={event.kind}>
               <div className="activity-meta">
                 <ActorName actor={event.actor} />
-                <span className="min-w-0 text-muted-foreground">{summary(event)}</span>
+                <span className="min-w-0 text-muted-foreground">{eventSummary(event)}</span>
                 <time
                   className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums"
                   dateTime={event.createdAt}

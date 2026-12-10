@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import type { Task } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
+import { ActorName } from '@/components/app/ActorName'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
 import { Owner, PriorityTag, StatusTag } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import { CheckIcon } from '@/icons'
 import { api, messageOf } from '@/lib/api'
-import { ActorName, TaskActivity } from './TaskActivity'
+import { TaskActivity } from './TaskActivity'
 import { TaskConflict } from './TaskConflict'
 
 /** Read-only drawer for a task: properties, description, result, history and, while in review, approval. */

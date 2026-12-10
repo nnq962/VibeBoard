@@ -4,8 +4,11 @@ import Fastify, { type FastifyRequest } from 'fastify'
 import fastifyStatic from '@fastify/static'
 import { ZodError } from 'zod'
 import {
+  activityQuery,
   actor,
   actorHeader,
+  agentHeartbeat,
+  agentHeartbeatSeconds,
   createComment,
   createProject,
   createTask,
@@ -17,12 +20,15 @@ import {
   updateTask,
 } from '@vibeboard/contracts'
 import packageJson from '../package.json' with { type: 'json' }
+import { createPresence } from './presence.ts'
 import { openStore, StoreError } from './store.ts'
 
 interface Options {
   database?: string
   seedDemo?: boolean
   serveWeb?: boolean
+  /** How long an Agent session stays listed without a heartbeat. */
+  agentTtlMs?: number
 }
 
 type ById = { Params: { id: string } }
@@ -49,9 +55,15 @@ function approvalGuard(status: Status | undefined, actor: string) {
   return actor
 }
 
-export function buildApp({ database = defaultDb, seedDemo = true, serveWeb = true }: Options = {}) {
+export function buildApp({
+  database = defaultDb,
+  seedDemo = true,
+  serveWeb = true,
+  agentTtlMs = agentHeartbeatSeconds * 2500,
+}: Options = {}) {
   const app = Fastify({ bodyLimit: 1024 * 1024 })
   const store = openStore(database, seedDemo)
+  const presence = createPresence(agentTtlMs)
   app.addHook('onClose', () => store.close())
   app.addHook('onRequest', async (request, reply) => {
     if (!loopback.has(request.hostname)) throw new StoreError(403, 'VibeBoard chỉ phục vụ trên máy cục bộ.')
@@ -80,7 +92,21 @@ export function buildApp({ database = defaultDb, seedDemo = true, serveWeb = tru
     apiUrl: 'http://127.0.0.1:' + request.socket.localPort,
     mcpCommand: ['node', mcpEntry],
   }))
-  app.get('/api/workspace', async () => ({ projects: store.projects(), tasks: store.tasks() }))
+  app.get('/api/workspace', async () => ({
+    projects: store.projects(),
+    tasks: store.tasks(),
+    agents: presence.list(),
+    activity: store.recentEvents(20),
+  }))
+  app.get('/api/agents', async () => presence.list())
+  app.post('/api/agents/heartbeat', async (request) =>
+    presence.beat(agentHeartbeat.parse(request.body), actorOf(request)),
+  )
+  app.delete<{ Params: { sessionId: string } }>('/api/agents/:sessionId', async (request, reply) => {
+    presence.leave(request.params.sessionId)
+    return reply.code(204).send()
+  })
+  app.get('/api/events', async (request) => store.recentEvents(activityQuery.parse(request.query).limit))
   app.get('/api/projects', async () => store.projects())
   app.post('/api/projects', async (request, reply) =>
     reply.code(201).send(store.addProject(createProject.parse(request.body))),

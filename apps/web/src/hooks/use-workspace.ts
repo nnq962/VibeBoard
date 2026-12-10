@@ -8,6 +8,9 @@ export function useWorkspace() {
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [moves, setMoves] = useState<ReadonlyMap<string, { status: Status; version: number }>>(new Map())
   const [connectionError, setConnectionError] = useState('')
+  const [syncedAt, setSyncedAt] = useState<Date>()
+  // Failed reads in a row, so a single dropped poll can be told apart from a board that is down.
+  const [failures, setFailures] = useState(0)
   // Only the newest read may update state, so a slow response cannot undo a later one.
   const latest = useRef(0)
   const refresh = useCallback(async () => {
@@ -17,9 +20,14 @@ export function useWorkspace() {
       if (sequence === latest.current) {
         setWorkspace(data)
         setConnectionError('')
+        setSyncedAt(new Date())
+        setFailures(0)
       }
     } catch (error) {
-      if (sequence === latest.current) setConnectionError(messageOf(error))
+      if (sequence === latest.current) {
+        setConnectionError(messageOf(error))
+        setFailures((count) => count + 1)
+      }
     }
   }, [])
   usePolling(refresh)
@@ -56,5 +64,5 @@ export function useWorkspace() {
           }),
         }
       : workspace
-  return { workspace: visible, refresh, connectionError, moveTask, moves }
+  return { workspace: visible, refresh, connectionError, failures, syncedAt, moveTask, moves }
 }
