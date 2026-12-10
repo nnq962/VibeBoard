@@ -49,6 +49,15 @@ async function pressedAt(page: Page, x: number, y: number) {
   )
 }
 
+/** The page's own I-beam is drawn over a text field, and the system cursor stays hidden there. */
+async function textAt(page: Page, x: number, y: number) {
+  await page.locator('[data-smooth-cursor="text"]').waitFor()
+  assert.equal(
+    await page.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y)!).cursor, { x, y }),
+    'none',
+  )
+}
+
 async function nativeAt(page: Page, x: number, y: number) {
   await page.waitForFunction(
     ({ x, y }) => {
@@ -117,12 +126,41 @@ test('the mouse arrow turns without missing a button and stays custom throughout
   await title.hover()
   const input = await center(title)
   await page.mouse.move(input.x, input.y)
-  await nativeAt(page, input.x, input.y)
+  await textAt(page, input.x, input.y)
+  // Selecting text keeps the I-beam, and typing never brings the system cursor back.
   await page.mouse.down()
-  await nativeAt(page, input.x, input.y)
+  await textAt(page, input.x, input.y)
   await page.mouse.up()
+  await page.keyboard.type('abc')
+  await textAt(page, input.x, input.y)
+  await title.fill('')
   await page.keyboard.press('Escape')
   await form.waitFor({ state: 'hidden' })
+
+  // Keys and a right click leave the arrow where it is.
+  await page.mouse.move(bx, by)
+  await tipAt(page, bx, by, 0.1)
+  await page.keyboard.press('/')
+  await page.keyboard.press('Escape')
+  await tipAt(page, bx, by, 0.1)
+  await page.mouse.click(bx, by, { button: 'right' })
+  await tipAt(page, bx, by, 0.1)
+  await page.keyboard.press('Escape')
+
+  // A disabled control gets a dimmed arrow, still the page's own.
+  await page.evaluate(() => {
+    const off = document.createElement('button')
+    off.id = 'off'
+    off.disabled = true
+    off.textContent = 'Không dùng được'
+    off.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:50'
+    document.body.append(off)
+  })
+  const off = await center(page.locator('#off'))
+  await page.mouse.move(off.x, off.y)
+  await page.locator('[data-smooth-cursor="arrow"][data-dimmed]').waitFor()
+  await tipAt(page, off.x, off.y, 0.1)
+  await page.evaluate(() => document.getElementById('off')?.remove())
 
   const handle = page.getByRole('button', { name: 'Di chuyển PTR-1' })
   await page.locator('[data-task="PTR-1"]').hover()

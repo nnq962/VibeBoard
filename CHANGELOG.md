@@ -2,6 +2,11 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.5.2 · 2026-12-10
+
+- Con trỏ chuột mới: mũi tên bo tròn, nền sáng viền đậm, bóng mờ nhẹ, vẫn xoay theo hướng di chuyển; ô nhập có con trỏ chữ I riêng, nút bị khóa có mũi tên mờ.
+- Sửa lỗi thỉnh thoảng hiện lại chuột của máy: nhấn phím, nhấp chuột phải hay trỏ vào ô nhập không còn đổi về chuột máy; con trỏ chỉ nhường chỗ khi chuột rời trang, tab bị ẩn hoặc trong iframe.
+
 ## 1.5.1 · 2026-12-10
 
 - Mũi tên dùng Cursor của Animate UI, thu nhẹ khi nhấn chuột trái và bám đúng điểm thả khi kéo thẻ Kanban.

@@ -155,8 +155,24 @@ textarea,
   .smooth-cursor-layer::backdrop {
     @apply pointer-events-none bg-transparent;
   }
+  /* The drawn mouse cursor (components/app/SmoothCursor.tsx): a light arrow with a dark rim and a soft shadow. */
   [data-smooth-cursor] {
-    @apply block overflow-visible fill-neutral-900 stroke-white dark:fill-neutral-100 dark:stroke-neutral-900;
+    @apply block overflow-visible;
+    filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.28)) drop-shadow(0 3px 6px rgb(0 0 0 / 0.14));
+  }
+  [data-smooth-cursor='arrow'],
+  [data-smooth-cursor='pressed'] {
+    @apply fill-white stroke-neutral-900 dark:fill-neutral-50 dark:stroke-neutral-950;
+  }
+  .smooth-cursor-halo {
+    @apply fill-none stroke-white;
+    stroke-width: 3.6px;
+    stroke-linecap: round;
+  }
+  .smooth-cursor-beam {
+    @apply fill-none stroke-neutral-900;
+    stroke-width: 1.6px;
+    stroke-linecap: round;
   }
   .skip-link {
     @apply sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-background focus:p-2;

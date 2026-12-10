@@ -4,65 +4,114 @@ import { motion, useSpring } from 'motion/react'
 import { Cursor, CursorProvider, useCursor } from '@animate-ui/react/primitives/cursor'
 import { spring, useTempoTransition } from '@animate-ui/react/utils/motion'
 
+/** Where the drawn cursor is used: a mouse, motion allowed, and the system's own colors not forced. */
 const mouseEnvironment =
   '(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) and (forced-colors: none)'
-const nativeTarget =
-  'input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], :disabled, [aria-disabled=true], iframe, .cursor-text, [data-slot=sidebar-rail]'
+/** Places that take typing: the cursor becomes an I-beam there. */
+const textTarget =
+  'input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=range], [type=color], [type=file]), textarea, [contenteditable]:not([contenteditable=false]), [role=textbox], .cursor-text'
+/** Controls that do nothing now: the arrow shows dimmed. */
+const disabledTarget = ':disabled, [aria-disabled=true]'
+/** An embedded page draws its own cursor. */
+const frameTarget = 'iframe'
+/** The arrow leans left at rest, like the system's. */
 const restAngle = -32
-type Mode = 'native' | 'arrow' | 'pressed'
 
-function CursorArrow() {
-  const [mode, setMode] = useState<Mode>('native')
+type Shape = 'hidden' | 'arrow' | 'text'
+interface Look {
+  shape: Shape
+  pressed: boolean
+  dimmed: boolean
+}
+const hidden: Look = { shape: 'hidden', pressed: false, dimmed: false }
+
+/** A rounded arrow, tip at (0, 0) pointing up; the spring turns it towards where the mouse is heading. */
+function Arrow({ look, rotation }: { look: Look; rotation: ReturnType<typeof useSpring> }) {
+  const timing = useTempoTransition(spring.highlight)
+  return (
+    <motion.svg
+      data-smooth-cursor={look.pressed ? 'pressed' : 'arrow'}
+      data-dimmed={look.dimmed || undefined}
+      width="24"
+      height="24"
+      focusable="false"
+      style={{ rotate: rotation, originX: '0px', originY: '0px' }}
+      animate={{ scale: look.pressed ? 0.86 : 1, opacity: look.dimmed ? 0.55 : 1 }}
+      transition={timing}
+    >
+      <path
+        d="M0 0 L7.6 18.2 Q8.2 19.8 6.6 19.2 L0 16.4 L-6.6 19.2 Q-8.2 19.8 -7.6 18.2 Z"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </motion.svg>
+  )
+}
+
+/** An I-beam centred on the pointer, drawn twice so it reads on light and dark text alike. */
+function Beam() {
+  const shape = 'M-3.5 -9.5 Q0 -9 0 -6.5 V6.5 Q0 9 -3.5 9.5 M3.5 -9.5 Q0 -9 0 -6.5 M0 6.5 Q0 9 3.5 9.5'
+  return (
+    <svg data-smooth-cursor="text" width="24" height="24" focusable="false" className="overflow-visible">
+      <path d={shape} className="smooth-cursor-halo" />
+      <path d={shape} className="smooth-cursor-beam" />
+    </svg>
+  )
+}
+
+function CursorShape() {
+  const [look, setLook] = useState<Look>(hidden)
   const layer = useRef<HTMLDivElement>(null)
   const { cursorX, cursorY } = useCursor()
-  const timing = useTempoTransition(spring.highlight)
-  const rotation = useSpring(restAngle, timing)
+  const rotation = useSpring(restAngle, useTempoTransition(spring.highlight))
 
   useEffect(() => {
     const media = window.matchMedia(mouseEnvironment)
     const controller = new AbortController()
     const listen = { capture: true, passive: true, signal: controller.signal }
-    let current: Mode = 'native'
+    let current = hidden
     let headingX = 0
     let headingY = 0
     let lastPoint: { x: number; y: number } | null = null
 
-    function change(next: Mode) {
-      if (current === next) return
+    function show(next: Look) {
+      if (current.shape === next.shape && current.pressed === next.pressed && current.dimmed === next.dimmed) return
       current = next
-      setMode(next)
+      setLook(next)
     }
-    function reset() {
+    /** The pointer left the page (another window, a hidden tab): the system cursor is the right one there. */
+    function hide() {
       lastPoint = null
-      change('native')
+      show(hidden)
+    }
+    function turn(x: number, y: number) {
+      const dx = x - headingX
+      const dy = y - headingY
+      if (Math.hypot(dx, dy) < 2) return
+      const direction = (Math.atan2(dy, dx) * 180) / Math.PI + 90
+      const angle = rotation.get()
+      rotation.set(angle + ((((direction - angle) % 360) + 540) % 360) - 180)
+      headingX = x
+      headingY = y
     }
     function point(target: EventTarget | null, x: number, y: number, pressed: boolean) {
-      // Keep the cursor chosen at press time throughout pointer capture or text selection.
-      if ((!pressed || current !== 'pressed') && (!(target instanceof Element) || target.closest(nativeTarget))) {
-        change('native')
-        return
-      }
-      if (current === 'native') {
+      const element = target instanceof Element ? target : null
+      if (element?.closest(frameTarget)) return hide()
+      if (current.shape === 'hidden') {
         headingX = x
         headingY = y
         rotation.jump(restAngle)
       }
-      const dx = x - headingX
-      const dy = y - headingY
-      if (Math.hypot(dx, dy) >= 2) {
-        const direction = (Math.atan2(dy, dx) * 180) / Math.PI + 90
-        const angle = rotation.get()
-        const turn = ((((direction - angle) % 360) + 540) % 360) - 180
-        rotation.set(angle + turn)
-        headingX = x
-        headingY = y
-      }
-      change(pressed ? 'pressed' : 'arrow')
+      // A press keeps the shape it started with: selecting text stays an I-beam, a drag stays an arrow.
+      const shape =
+        pressed && current.pressed ? current.shape : element?.closest(textTarget) ? 'text' : ('arrow' as const)
+      if (shape === 'arrow') turn(x, y)
+      show({ shape, pressed, dimmed: shape === 'arrow' && !pressed && Boolean(element?.closest(disabledTarget)) })
     }
     function update(event: PointerEvent) {
-      if (!media.matches || event.pointerType !== 'mouse' || (event.buttons & ~1) !== 0) return reset()
+      if (!media.matches || event.pointerType !== 'mouse') return hide()
+      // Only the main button presses the arrow; right and middle clicks leave it as it is.
       const pressed = (event.buttons & 1) !== 0
-      if (pressed && current === 'native' && event.type !== 'pointerdown') return
       // Kanban captures the drag before Animate UI's bubbling pointermove listener.
       if (pressed || event.type !== 'pointermove') {
         cursorX.set(event.clientX)
@@ -72,7 +121,7 @@ function CursorArrow() {
       point(event.target, lastPoint.x, lastPoint.y, pressed)
     }
     function refresh() {
-      if (lastPoint && current !== 'pressed') {
+      if (lastPoint && !current.pressed) {
         const { x, y } = lastPoint
         point(document.elementFromPoint(x, y), x, y, false)
       }
@@ -101,23 +150,36 @@ function CursorArrow() {
     window.addEventListener('pointermove', update, listen)
     window.addEventListener('pointerdown', update, listen)
     window.addEventListener('pointerup', release, listen)
-    window.addEventListener('pointercancel', reset, listen)
+    // A cancelled press (the system took the pointer) ends the press, not the cursor.
     window.addEventListener(
-      'pointerout',
-      (event) => {
-        if (!event.relatedTarget) reset()
+      'pointercancel',
+      () => {
+        layer.current?.removeAttribute('popover')
+        if (current.pressed) show({ ...current, pressed: false })
       },
       listen,
     )
-    window.addEventListener('keydown', reset, listen)
-    window.addEventListener('blur', reset, { signal: controller.signal })
-    document.addEventListener('visibilitychange', reset, listen)
+    window.addEventListener(
+      'pointerout',
+      (event) => {
+        if (!event.relatedTarget) hide()
+      },
+      listen,
+    )
+    window.addEventListener('blur', hide, { signal: controller.signal })
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.hidden) hide()
+      },
+      listen,
+    )
     document.addEventListener('scroll', refresh, listen)
     document.addEventListener('toggle', raiseAboveDrag, listen)
     media.addEventListener(
       'change',
       () => {
-        if (!media.matches) reset()
+        if (!media.matches) hide()
       },
       { signal: controller.signal },
     )
@@ -127,31 +189,23 @@ function CursorArrow() {
     }
   }, [cursorX, cursorY, rotation])
 
+  // The Cursor stays mounted while the pointer is on the page, so its `cursor: none` never lifts between shapes.
   return (
-    mode !== 'native' && (
+    look.shape !== 'hidden' && (
       <div ref={layer} className="smooth-cursor-layer" aria-hidden="true">
         <Cursor initial={false} style={{ width: 0, height: 0 }}>
-          <motion.svg
-            data-smooth-cursor={mode}
-            width="24"
-            height="24"
-            focusable="false"
-            style={{ rotate: rotation, originX: '0px', originY: '0px' }}
-            animate={{ scale: mode === 'pressed' ? 0.86 : 1 }}
-            transition={timing}
-          >
-            <path d="M0 0 L6.3 17 L0 13.6 L-6.3 17 Z" strokeWidth="1.5" strokeLinejoin="round" />
-          </motion.svg>
+          {look.shape === 'text' ? <Beam /> : <Arrow look={look} rotation={rotation} />}
         </Cursor>
       </div>
     )
   )
 }
 
+/** The page's own mouse cursor: a rounded arrow that turns the way it moves, and an I-beam over text. */
 export function SmoothCursor() {
   return createPortal(
     <CursorProvider global>
-      <CursorArrow />
+      <CursorShape />
     </CursorProvider>,
     document.body,
   )
