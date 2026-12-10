@@ -422,3 +422,21 @@ test('a card an Agent changes moves lane, names the Agent, lights up briefly and
   await returned.waitFor()
   assert.equal(await returned.getAttribute('title'), 'Lý do: Thiếu bản đồ.')
 })
+
+test('the four lanes stay in one row and scroll sideways when the board is narrow', async (t) => {
+  for (const [width, scrolls] of [
+    [1024, true],
+    [1440, false],
+  ] as const) {
+    const page = await browser.newPage({ viewport: { width, height: 800 } })
+    t.after(() => page.close())
+    await page.goto(origin + '/#VB')
+    await page.locator('[data-lane="done"]').waitFor()
+    const tops = await page
+      .locator('[data-lane]')
+      .evaluateAll((lanes) => lanes.map((lane) => (lane as HTMLElement).offsetTop))
+    assert.equal(new Set(tops).size, 1, width + 'px: lanes share a row')
+    const overflow = await page.locator('.board-grid').evaluate((board) => board.scrollWidth > board.clientWidth + 1)
+    assert.equal(overflow, scrolls, width + 'px: board scrolls sideways = ' + scrolls)
+  }
+})

@@ -3,7 +3,7 @@ import type { ProjectInput, TaskInput } from '@vibeboard/contracts'
 
 export const demoProject: ProjectInput = {
   id: 'VB',
-  name: 'VibeBoard',
+  name: 'Dự án mẫu',
   color: defaultProjectColor,
   repoPath: '',
   description: 'Không gian mẫu để lên kế hoạch, giao việc cho Agent và duyệt bản phát hành đầu tiên.',

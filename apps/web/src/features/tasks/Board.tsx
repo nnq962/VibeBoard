@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import { DragDropProvider, KeyboardSensor, PointerSensor, useDraggable, useDroppable } from '@dnd-kit/react'
 import { Feedback } from '@dnd-kit/dom'
 import { LayoutGroup, motion, type Transition } from 'motion/react'
+import { ScrollFade } from '@animate-ui/react/primitives/effects/scroll-fade'
 import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number'
 import { ReducedMotionConfig, spring, useTempoTransition } from '@animate-ui/react/utils/motion'
 import { statuses, type Handoff, type Status, type Task } from '@vibeboard/contracts'
@@ -257,7 +258,8 @@ export function Board({ tasks, moves, returns, onOpen, onAdd, onMove }: BoardPro
     >
       <ReducedMotionConfig>
         <LayoutGroup>
-          <div ref={board} className="board-grid">
+          {/* The edges fade where more lanes are hidden off to the side. */}
+          <ScrollFade ref={board} orientation="horizontal" size={40} shrink={0} blur={0} className="board-grid">
             {statuses.map((status) => (
               <Lane
                 key={status}
@@ -274,7 +276,7 @@ export function Board({ tasks, moves, returns, onOpen, onAdd, onMove }: BoardPro
                 }}
               />
             ))}
-          </div>
+          </ScrollFade>
         </LayoutGroup>
       </ReducedMotionConfig>
     </DragDropProvider>

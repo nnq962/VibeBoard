@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { HighIcon, LowIcon, SortIcon } from '@/icons'
-import { Owner, PriorityTag, StatusTag, assigneeNames } from '@/components/app/presentation'
+import { Owner, PriorityTag, StatusTag, assigneeNames, priorityNames } from '@/components/app/presentation'
 
 const columns = [
   { value: 'id', label: 'Mã' },
@@ -207,10 +207,15 @@ export function TaskList({ tasks, sort, onSort, onOpen }: TaskListProps) {
               {!compact && (
                 <>
                   <TableCell className="pr-5">
-                    <Owner assignee={task.assignee} />
+                    <Owner assignee={task.assignee} actor={task.updatedBy} />
                   </TableCell>
                   <TableCell>
-                    <PriorityTag priority={task.priority} />
+                    {/* Normal is the default, so only the exceptions get a tag; screen readers still hear it. */}
+                    {task.priority === 'normal' ? (
+                      <span className="sr-only">{priorityNames.normal}</span>
+                    ) : (
+                      <PriorityTag priority={task.priority} />
+                    )}
                   </TableCell>
                 </>
               )}

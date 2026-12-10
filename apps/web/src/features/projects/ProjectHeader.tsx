@@ -31,16 +31,23 @@ export function ProjectHeader({
         <h1 className="text-[1.85rem] leading-tight font-semibold tracking-tight wrap-anywhere sm:text-[2rem]">
           {title}
         </h1>
-        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted-foreground">
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <span role="status" className="tabular-nums">
             {filteredCount === undefined ? total : `Hiển thị ${filteredCount}/${total}`} công việc
           </span>
           {!review && total > 0 && (
-            <>
-              <span aria-hidden>·</span>
-              <Progress value={done} max={total} className="w-12" aria-label="Tiến độ hoàn tất" />
-              <span>{done} hoàn tất</span>
-            </>
+            // The bar and its count wrap as one, so the count never lands on a line by itself.
+            <span className="inline-flex items-center gap-2.5 whitespace-nowrap">
+              <Progress
+                value={done}
+                max={total}
+                className="w-24 [&_[data-slot=progress-indicator]]:bg-emerald-500 [&_[data-slot=progress-track]]:h-1.5"
+                aria-label="Tiến độ hoàn tất"
+              />
+              <span className="tabular-nums">
+                {done}/{total} hoàn tất
+              </span>
+            </span>
           )}
         </div>
       </div>

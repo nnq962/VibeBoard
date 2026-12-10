@@ -156,16 +156,16 @@ textarea,
   .task-toolbar {
     @apply mb-5 flex flex-wrap items-center gap-3;
   }
+  /* Four lanes side by side, left to right. Below 15rem a lane the board scrolls sideways rather than wrapping. */
   .board-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(15rem, 1fr));
     gap: 0.75rem;
     min-height: clamp(22rem, 54svh, 38rem);
-  }
-  @container workspace (max-width: 52rem) {
-    .board-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    overscroll-behavior-x: contain;
+    padding: 1px 1px 0.75rem;
   }
   @container workspace (max-width: 35rem) {
     .task-toolbar {
@@ -177,14 +177,11 @@ textarea,
     .task-tools [data-slot='input-group'] {
       @apply w-auto flex-1;
     }
+    /* On a phone one lane fills most of the width and the next one peeks in. */
     .board-grid {
       grid-template-columns: none;
       grid-auto-flow: column;
       grid-auto-columns: 87%;
-      overflow-x: auto;
-      scroll-snap-type: x proximity;
-      overscroll-behavior-x: contain;
-      padding: 1px 1px 0.75rem;
       min-height: 20rem;
     }
   }
