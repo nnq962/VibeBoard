@@ -1,41 +1,83 @@
+import { AgentIcon } from '@/icons'
 import { cn } from '@/lib/utils'
 
-// Full class names, so Tailwind keeps them. Light fill with dark text, the other way round in dark mode.
-const palette = [
-  'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200',
-  'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200',
-  'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
-  'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
-  'bg-pink-100 text-pink-800 dark:bg-pink-950 dark:text-pink-200',
-  'bg-lime-100 text-lime-800 dark:bg-lime-950 dark:text-lime-200',
-  'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200',
-  'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
+const logos = import.meta.glob<string>('../../assets/agents/*.svg', {
+  eager: true,
+  query: '?no-inline',
+  import: 'default',
+})
+
+const tones = {
+  orange: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200',
+  sky: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
+  violet: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
+  teal: 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200',
+  neutral: 'bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100',
+} as const
+
+/** Match MCP actor names, including CLI and vendor aliases. Custom names keep a consistent fallback color. */
+const brands = [
+  {
+    logo: 'claudecode-color',
+    tone: 'orange',
+    aliases: ['claude', 'claudecode', 'claudecli', 'anthropicclaude', 'claudedesktop'],
+  },
+  { logo: 'codex-color', tone: 'sky', aliases: ['codex', 'codexcli', 'codexdesktop', 'openaicodex'] },
+  { logo: 'cursor', tone: 'neutral', aliases: ['cursor', 'cursoragent', 'cursorcli'] },
+  { logo: 'githubcopilot', tone: 'violet', aliases: ['githubcopilot', 'copilot', 'copilotcli', 'githubcopilotcli'] },
+  { logo: 'copilot-color', tone: 'sky', aliases: ['microsoftcopilot'] },
+  { logo: 'gemini-color', tone: 'sky', aliases: ['gemini', 'googlegemini'] },
+  { logo: 'geminicli-color', tone: 'sky', aliases: ['geminicli', 'googlegeminicli'] },
+  { logo: 'windsurf', tone: 'teal', aliases: ['windsurf', 'windsurfcascade', 'cascade'] },
+  { logo: 'cline', tone: 'neutral', aliases: ['cline', 'clinecli'] },
+  { logo: 'roocode', tone: 'neutral', aliases: ['roo', 'roocode', 'roocline'] },
+  { logo: 'opencode', tone: 'neutral', aliases: ['opencode', 'opencodecli'] },
+  { logo: 'kiro-color', tone: 'violet', aliases: ['kiro', 'kirocli'] },
+  { logo: 'amp-color', tone: 'orange', aliases: ['amp', 'ampcli', 'sourcegraphamp'] },
+  { logo: 'openhands-color', tone: 'orange', aliases: ['openhands', 'openhandscli'] },
+  { logo: 'antigravity-color', tone: 'sky', aliases: ['antigravity', 'googleantigravity'] },
+  { logo: 'devin-color', tone: 'sky', aliases: ['devin', 'devinai'] },
+  { logo: 'trae-color', tone: 'teal', aliases: ['trae', 'traeide'] },
 ] as const
+const fallbackTones = Object.values(tones)
+const byActor = new Map<string, (typeof brands)[number]>(
+  brands.flatMap((brand) => brand.aliases.map((alias) => [alias, brand] as const)),
+)
 
-// Common Agents get colors far apart from each other; any other name gets one from its letters.
-const known: Record<string, number> = { claude: 0, codex: 1, cursor: 2, gemini: 3, copilot: 4, windsurf: 5 }
-
-/** The same color for an Agent's name everywhere on the board. */
-export function agentTone(actor: string) {
-  const key = actor.toLowerCase()
+function fallbackTone(actor: string) {
   let hash = 0
-  for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-  return palette[known[key] ?? hash % palette.length]!
+  for (const char of actor) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return fallbackTones[hash % fallbackTones.length]
 }
 
-/** A round mark with the Agent's initial in its color, so several Agents tell apart at a glance. */
+/** Logos are bundled with the board and the actor's adjacent label supplies the accessible name. */
 export function AgentAvatar({ actor, className }: { actor: string; className?: string }) {
+  const key = actor
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '')
+  const brand = byActor.get(key)
   return (
     <span
       aria-hidden
       data-agent-avatar={actor}
       className={cn(
-        'inline-grid size-5 shrink-0 place-items-center rounded-full text-[10px] leading-none font-semibold uppercase select-none',
-        agentTone(actor),
+        'inline-grid size-5 shrink-0 place-items-center rounded-full select-none',
+        brand ? tones[brand.tone] : fallbackTone(key),
         className,
       )}
     >
-      {[...actor.trim()][0] ?? '?'}
+      {brand ? (
+        <img
+          alt=""
+          draggable={false}
+          data-agent-logo={brand.logo}
+          src={logos['../../assets/agents/' + brand.logo + '.svg']}
+          className={cn('size-3/4 object-contain', !brand.logo.endsWith('-color') && 'dark:invert')}
+        />
+      ) : (
+        <AgentIcon className="size-3/4" />
+      )}
     </span>
   )
 }

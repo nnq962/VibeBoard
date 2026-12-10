@@ -2,6 +2,12 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.4.1 · 2026-12-10
+
+- Toast tiếp tục tính thời gian khi rời cửa sổ hoặc tab. Popover xác nhận bỏ bản nháp mở ngay phía trên nút Hủy.
+- Avatar dùng logo SVG của 17 công cụ Agent, có biểu tượng robot cho tên tự đặt.
+- Tiêu đề dự án dùng nền trang, số công việc hiện dạng chữ. Thả thẻ giữa các cột Kanban không còn làm tiêu đề ở cột khác nhảy dòng do thanh cuộn dọc tạm thời.
+
 ## 1.4.0 · 2026-12-10
 
 - Thông báo hoạt động Agent theo người dùng khi chuyển màn hình. Có thể bật thông báo hệ thống cho lúc đang ở tab hoặc ứng dụng khác.

@@ -1,11 +1,17 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { DocsIcon } from '@/icons'
 
-/** Swap the editor's actions in place when closing a draft. Keep the form mounted and restore focus when editing resumes. */
-export function useDiscardGuard(dirty: boolean, onClose: () => void, formRef: RefObject<HTMLFormElement | null>) {
+/** Anchor every request to discard a draft to its cancel button. Keep the form mounted and restore focus when editing resumes. */
+export function useDiscardGuard(
+  dirty: boolean,
+  onClose: () => void,
+  formRef: RefObject<HTMLFormElement | null>,
+  busy: boolean,
+) {
   const [asking, setAsking] = useState(false)
-  const heading = useId()
+  const triggerId = useId()
   const keep = useRef<HTMLButtonElement>(null)
   const returnTo = useRef<HTMLElement | null>(null)
 
@@ -17,8 +23,7 @@ export function useDiscardGuard(dirty: boolean, onClose: () => void, formRef: Re
   }, [dirty])
 
   useLayoutEffect(() => {
-    if (asking) keep.current?.focus({ preventScroll: true })
-    else if (returnTo.current) {
+    if (!asking && returnTo.current) {
       returnTo.current.focus()
       returnTo.current = null
     }
@@ -38,28 +43,57 @@ export function useDiscardGuard(dirty: boolean, onClose: () => void, formRef: Re
     setAsking(true)
   }
 
-  const confirmation = asking && (
-    <div role="group" aria-labelledby={heading} className="@container w-full">
-      <div className="flex flex-col gap-3 @min-[30rem]:flex-row @min-[30rem]:items-center @min-[30rem]:justify-between">
+  const cancelButton = (
+    <Popover
+      open={asking}
+      triggerId={triggerId}
+      onOpenChange={(next) => {
+        if (next) requestClose()
+        else setAsking(false)
+      }}
+    >
+      <PopoverTrigger
+        id={triggerId}
+        disabled={busy}
+        render={<Button type="button" variant="outline" className="aria-expanded:bg-muted" />}
+      >
+        Hủy
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        sideOffset={8}
+        initialFocus={keep}
+        finalFocus={false}
+        inert={!asking}
+        aria-hidden={!asking || undefined}
+        className="w-64 max-w-[calc(100vw-1rem)] gap-3.5 rounded-xl p-3.5 shadow-lg"
+      >
         <div className="flex items-center gap-2.5">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-300">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-amber-500/10 text-amber-800 dark:text-amber-300">
             <DocsIcon className="size-4" />
           </span>
-          <p id={heading} className="text-sm font-medium text-foreground">
-            Bỏ thay đổi chưa lưu?
-          </p>
+          <PopoverTitle className="font-semibold">Bỏ thay đổi chưa lưu?</PopoverTitle>
         </div>
-        <div className="grid grid-cols-2 gap-2 @min-[30rem]:flex">
-          <Button ref={keep} type="button" className="min-h-10" onClick={() => setAsking(false)}>
+        <div className="grid grid-cols-2 gap-2">
+          <Button ref={keep} type="button" variant="outline" className="min-h-9" onClick={() => setAsking(false)}>
             Tiếp tục sửa
           </Button>
-          <Button type="button" variant="outline" className="min-h-10 text-destructive" onClick={onClose}>
+          <Button
+            type="button"
+            variant="destructive"
+            className="min-h-9"
+            onClick={() => {
+              returnTo.current = null
+              setAsking(false)
+              onClose()
+            }}
+          >
             Bỏ thay đổi
           </Button>
         </div>
-      </div>
-    </div>
+      </PopoverContent>
+    </Popover>
   )
 
-  return { requestClose, asking, confirmation }
+  return { requestClose, asking, cancelButton }
 }

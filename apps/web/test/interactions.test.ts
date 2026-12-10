@@ -315,8 +315,8 @@ test('the header shows which Agent is connected and what it works on, and opens 
   })
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('button', { name: 'Trạng thái Agent: claude đang làm LIVE-1' }).waitFor()
-  // Animated icons: sparks in the header and the working mark on the card the connected Agent is on.
-  await status.locator('[data-motion-icon="sparks"] svg').waitFor()
+  // The header identifies the connected Agent while its card keeps the animated working mark.
+  await status.locator('[data-agent-logo="claudecode-color"]').waitFor()
   await page.locator('[data-task="LIVE-1"] [data-motion-icon="agentWorking"] svg').waitFor()
   assert.equal(await page.locator('[data-task="LIVE-1"]').getByText('claude đang làm').count(), 1)
   // The card it works on stands out with a light running round its edge; no other card does.
@@ -751,7 +751,7 @@ test('a form says nothing while it is filled in, shows errors on save, and clear
   assert.equal(await dialog.getByRole('alert').count(), 1)
   // The form holds unsaved input, so closing asks first.
   await page.keyboard.press('Escape')
-  await page.getByRole('group', { name: 'Bỏ thay đổi chưa lưu?' }).getByRole('button', { name: 'Bỏ thay đổi' }).click()
+  await page.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' }).getByRole('button', { name: 'Bỏ thay đổi' }).click()
   await dialog.waitFor({ state: 'hidden' })
 
   await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
@@ -1132,7 +1132,7 @@ test('several Agents show apart: one row per Agent with all its sessions, busy o
   await page.goto(origin + '/#MANY')
   const status = page.getByRole('button', { name: 'Trạng thái Agent: 4 Agent · 2 đang làm' })
   await status.waitFor()
-  assert.equal(await status.locator('[data-agent-avatar]').count(), 3) // three initials, then +1
+  assert.equal(await status.locator('[data-agent-avatar]').count(), 3) // three logos, then +1
   await status.getByText('+1').waitFor()
 
   await status.click()
@@ -1146,6 +1146,10 @@ test('several Agents show apart: one row per Agent with all its sessions, busy o
     'zeta',
   ])
   const claude = rows.filter({ has: page.locator('[data-agent-avatar="claude"]') }).first()
+  assert.equal(await claude.locator('img').getAttribute('data-agent-logo'), 'claudecode-color')
+  assert.equal(await rows.nth(1).locator('img').getAttribute('data-agent-logo'), 'codex-color')
+  assert.equal(await rows.nth(2).locator('img').getAttribute('data-agent-logo'), 'cursor')
+  await rows.last().locator('[data-agent-avatar="zeta"] svg').waitFor()
   const disclosure = claude.getByRole('button', { name: '2 phiên của claude' })
   assert.equal(await disclosure.getAttribute('aria-expanded'), 'false')
   await rows.last().getByText('Chờ việc').waitFor()
@@ -1371,7 +1375,7 @@ test('a form with unsaved input asks before closing; an untouched one closes at 
   t.after(() => page.close())
   await page.goto(origin + '/#VB')
   const form = page.getByRole('dialog', { name: 'Thêm công việc' })
-  const ask = page.getByRole('group', { name: 'Bỏ thay đổi chưa lưu?' })
+  const ask = page.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' })
 
   // Untouched: Escape closes without asking.
   await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
@@ -1385,7 +1389,16 @@ test('a form with unsaved input asks before closing; an untouched one closes at 
   await form.getByRole('textbox', { name: 'Tiêu đề' }).fill('Việc đang nhập dở')
   await page.keyboard.press('Escape')
   await ask.waitFor()
-  assert.equal(await form.getByRole('group', { name: 'Bỏ thay đổi chưa lưu?' }).count(), 1)
+  const cancel = form.getByRole('button', { name: 'Hủy', exact: true })
+  await cancel.waitFor()
+  await page.waitForFunction(() => {
+    const trigger = document.querySelector('[data-slot="popover-trigger"][aria-expanded=true]')
+    const popup = document.querySelector('[data-slot="popover-content"][data-side="top"]')
+    if (!trigger || !popup) return false
+    const anchor = trigger.getBoundingClientRect()
+    const box = popup.getBoundingClientRect()
+    return box.bottom <= anchor.top && box.left <= anchor.right && box.right >= anchor.left
+  })
   assert.equal(await page.getByRole('alertdialog').count(), 0)
   assert.equal(
     await ask.getByRole('button', { name: 'Tiếp tục sửa' }).evaluate((el) => el === document.activeElement),
@@ -1458,4 +1471,61 @@ test('a sparse task keeps the latest four events visible and older history reach
   await detail.getByRole('button', { name: 'Thu gọn lịch sử' }).click()
   await more.waitFor()
   assert.equal(await detail.locator('.activity-list li').count(), 4)
+})
+
+test('dropping the bottom card of a tall lane preserves title wrapping in untouched lanes', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'WRAP', name: 'Chiều rộng cột' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/WRAP' }))
+  const add = (title: string, status: string) =>
+    app.inject({ method: 'POST', url: '/api/projects/WRAP/tasks', payload: { title, status } })
+  await add('Thẻ ở cuối cột', 'in_progress')
+  await add('Theo dõi cập nhật công việc mới', 'todo')
+  for (let i = 0; i < 5; i++) await add('Công việc đang thực hiện số ' + i, 'in_progress')
+
+  // Headless Chrome normally hides scrollbars, masking the transient loss of column width.
+  const classic = await chromium.launch({
+    channel: 'chrome',
+    ignoreDefaultArgs: ['--hide-scrollbars'],
+    args: ['--disable-features=OverlayScrollbar'],
+  })
+  t.after(() => classic.close())
+  const page = await classic.newPage({ viewport: { width: 1402, height: 850 }, reducedMotion: 'no-preference' })
+  await page.goto(origin + '/#WRAP')
+  const task = page.locator('[data-task="WRAP-1"]')
+  await task.waitFor()
+  await page.addStyleTag({ content: '.board-grid::-webkit-scrollbar { width: 16px; height: 12px; }' })
+  await page.evaluate(() => document.fonts.ready)
+  await task.scrollIntoViewIfNeeded()
+  const title = page.locator('[data-task="WRAP-2"] .task-title')
+  const geometry = await title.evaluateHandle((el) => {
+    const lane = el.closest<HTMLElement>('[data-lane]')!
+    const initial = [lane.clientWidth, el.clientHeight]
+    const changes: number[][] = []
+    const observer = new ResizeObserver(() => {
+      if (lane.clientWidth !== initial[0] || el.clientHeight !== initial[1])
+        changes.push([lane.clientWidth, el.clientHeight])
+    })
+    observer.observe(lane)
+    observer.observe(el)
+    return { changes, observer }
+  })
+
+  const from = (await task.boundingBox())!
+  const target = page.locator('[data-lane="done"]')
+  const dest = (await target.boundingBox())!
+  await page.mouse.move(from.x + 32, from.y + 25)
+  await page.mouse.down()
+  await page.mouse.move(from.x + 48, from.y + 25, { steps: 4 })
+  await page.locator('[data-dnd-dragging]').waitFor()
+  await page.mouse.move(dest.x + 80, Math.min(800, dest.y + dest.height - 5), { steps: 16 })
+  await page.locator('[data-lane="done"][data-over="true"]').waitFor()
+  await page.mouse.up()
+  const landed = target.locator('[data-card-slot="WRAP-1"]')
+  await landed.waitFor()
+  await landed.evaluate((slot) => Promise.allSettled(slot.getAnimations().map((animation) => animation.finished)))
+  const changes = await geometry.evaluate(({ changes, observer }) => {
+    observer.disconnect()
+    return changes
+  })
+  assert.deepEqual(changes, [], 'the width of Cần làm and the height of its title stay fixed')
 })

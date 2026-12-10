@@ -105,7 +105,7 @@ export function ProjectForm({
       setBusy(false)
     }
   }
-  const guard = useDiscardGuard(JSON.stringify(draft) !== opened, onClose, feedback.formRef)
+  const guard = useDiscardGuard(JSON.stringify(draft) !== opened, onClose, feedback.formRef, busy)
   const close = (reason?: string) => {
     if (!busy) guard.requestClose(reason)
   }
@@ -117,29 +117,28 @@ export function ProjectForm({
       onClose={close}
       busy={busy}
       footer={
-        guard.confirmation || (
-          <EditorActions
-            formId={formId}
-            saveLabel={project ? 'Lưu thay đổi' : 'Tạo dự án'}
-            busy={busy}
-            error={error}
-            onClose={() => close()}
-            confirming={confirmDelete}
-            setConfirming={(next) => {
-              setError('')
-              setConfirmDelete(next)
-            }}
-            deletion={
-              project
-                ? {
-                    label: 'Xóa dự án',
-                    question: 'Xóa dự án ' + project.id + ' và toàn bộ công việc?',
-                    onConfirm: remove,
-                  }
-                : undefined
-            }
-          />
-        )
+        <EditorActions
+          formId={formId}
+          saveLabel={project ? 'Lưu thay đổi' : 'Tạo dự án'}
+          busy={busy}
+          error={error}
+          cancelButton={guard.cancelButton}
+          deciding={guard.asking}
+          confirming={confirmDelete}
+          setConfirming={(next) => {
+            setError('')
+            setConfirmDelete(next)
+          }}
+          deletion={
+            project
+              ? {
+                  label: 'Xóa dự án',
+                  question: 'Xóa dự án ' + project.id + ' và toàn bộ công việc?',
+                  onConfirm: remove,
+                }
+              : undefined
+          }
+        />
       }
     >
       {!confirmDelete && error && <ActionError title="Chưa lưu được thay đổi" message={error} />}

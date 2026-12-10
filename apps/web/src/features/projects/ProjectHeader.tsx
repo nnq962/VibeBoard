@@ -29,18 +29,18 @@ export function ProjectHeader({
   const Icon = review ? ReviewIcon : BoardIcon
   const emblem = 'hidden size-12 shrink-0 place-items-center rounded-xl sm:inline-grid [&_svg]:size-6!'
   return (
-    <header className="project-banner">
+    <header className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
         {project ? (
           <ProjectMark color={project.color} className={emblem} />
         ) : (
-          <span className={emblem + ' bg-white/10 text-teal-100'}>
+          <span className={emblem + ' bg-muted text-muted-foreground'}>
             <Icon />
           </span>
         )}
         <div className="min-w-0">
           <h1 className="text-2xl leading-tight font-semibold tracking-tight wrap-anywhere sm:text-3xl">{title}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-300 sm:text-sm">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:text-sm">
             <span role="status" className="tabular-nums">
               {filteredCount === undefined ? total : `Hiển thị ${filteredCount}/${total}`} công việc
             </span>
@@ -49,7 +49,7 @@ export function ProjectHeader({
                 <Progress
                   value={done}
                   max={total}
-                  className="w-14 [&_[data-slot=progress-indicator]]:bg-teal-300 [&_[data-slot=progress-track]]:bg-white/20"
+                  className="w-14 [&_[data-slot=progress-indicator]]:bg-emerald-600 dark:[&_[data-slot=progress-indicator]]:bg-emerald-400"
                   aria-label="Tiến độ hoàn tất"
                 />
                 <span className="tabular-nums">{done} hoàn tất</span>
@@ -60,19 +60,12 @@ export function ProjectHeader({
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {project && (
-          <Button
-            className="banner-secondary"
-            variant="ghost"
-            size="icon"
-            title="Cài đặt dự án"
-            aria-label="Cài đặt dự án"
-            onClick={onSettings}
-          >
+          <Button variant="outline" size="icon" title="Cài đặt dự án" aria-label="Cài đặt dự án" onClick={onSettings}>
             <SettingsIcon />
           </Button>
         )}
         {canAdd && (
-          <Button className="bg-white text-zinc-950 hover:bg-zinc-100" onClick={onAdd} aria-label="Thêm công việc">
+          <Button onClick={onAdd} aria-label="Thêm công việc">
             <AddIcon />
             <span className="sm:hidden">Thêm</span>
             <span className="hidden sm:inline">Thêm công việc</span>

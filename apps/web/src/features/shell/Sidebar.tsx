@@ -1,7 +1,7 @@
 import { type MouseEvent } from 'react'
 import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number'
 import type { Project } from '@vibeboard/contracts'
-import { ProjectMark, statusTones } from '@/components/app/presentation'
+import { ProjectMark } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import {
   Sidebar as SidebarRoot,
@@ -21,7 +21,6 @@ import {
 } from '@/components/ui/sidebar'
 import { AddIcon, CloseIcon, DocsIcon, GuideIcon, ListIcon, ReviewIcon } from '@/icons'
 import { MotionIcon } from '@/components/app/MotionIcon'
-import { cn } from '@/lib/utils'
 import { version } from '../../../package.json'
 
 interface NavProps {
@@ -107,7 +106,7 @@ export function Sidebar({ projects, scope, reviewCount, onSelect, onCreate, onGu
                     </SidebarMenuButton>
                     {id === 'review' && reviewCount > 0 && (
                       <SidebarMenuBadge
-                        className={cn('rounded-md px-1.5', statusTones.review)}
+                        className="text-muted-foreground"
                         aria-label={reviewCount + ' công việc chờ duyệt'}
                       >
                         <SlidingNumber number={reviewCount} initiallyStable />

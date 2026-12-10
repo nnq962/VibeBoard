@@ -259,7 +259,7 @@ function Lane({
         <SlidingNumber
           number={tasks.length}
           initiallyStable
-          className="rounded-md bg-background px-1.5 text-xs font-medium text-muted-foreground tabular-nums ring-1 ring-border"
+          className="text-xs font-medium text-muted-foreground tabular-nums"
         />
         {tasks.length > 0 && (
           <Button

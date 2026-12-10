@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import type { ActivityEvent, AgentSession, Task } from '@vibeboard/contracts'
 import { ActorName, isAgent } from '@/components/app/ActorName'
 import { AgentAvatar } from '@/components/app/AgentAvatar'
-import { MotionIcon } from '@/components/app/MotionIcon'
 import { eventSummary } from '@/components/app/event-summary'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
@@ -32,7 +31,7 @@ function groupAgents(agents: AgentSession[], tasks: Task[]): AgentGroup[] {
     .toSorted((a, b) => Number(!a.task) - Number(!b.task) || a.actor.localeCompare(b.actor))
 }
 
-/** Up to three overlapping initials, then "+n". */
+/** Up to three overlapping Agent logos, then "+n". */
 function AvatarStack({ groups }: { groups: AgentGroup[] }) {
   const shown = groups.slice(0, 3)
   return (
@@ -102,7 +101,7 @@ export function AgentStatus({
         aria-label={'Trạng thái Agent: ' + label}
       >
         {single ? (
-          <MotionIcon name="sparks" mode="loop" className="size-4 text-emerald-600 dark:text-emerald-400" />
+          <AgentAvatar actor={single.actor} />
         ) : online ? (
           <AvatarStack groups={groups} />
         ) : (

@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type ReactNode } from 'react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,7 +24,8 @@ export interface DeleteAction {
 export function EditorActions({
   formId,
   saveLabel,
-  onClose,
+  cancelButton,
+  deciding,
   busy,
   disabled,
   deletion,
@@ -34,7 +35,8 @@ export function EditorActions({
 }: {
   formId: string
   saveLabel: string
-  onClose: () => void
+  cancelButton: ReactNode
+  deciding: boolean
   busy: boolean
   disabled?: boolean
   deletion?: DeleteAction
@@ -57,7 +59,7 @@ export function EditorActions({
             render={<Button variant="ghost" size="icon" className="mr-auto" />}
             aria-label={deletion.label}
             title={deletion.label}
-            disabled={busy}
+            disabled={busy || deciding}
           >
             <TrashIcon />
           </AlertDialogTrigger>
@@ -89,10 +91,8 @@ export function EditorActions({
           </AlertDialogContent>
         </AlertDialog>
       )}
-      <Button variant="outline" disabled={busy} onClick={onClose}>
-        Hủy
-      </Button>
-      <Button type="submit" form={formId} disabled={busy || disabled}>
+      {cancelButton}
+      <Button type="submit" form={formId} disabled={busy || disabled || deciding}>
         {busy ? 'Đang lưu…' : saveLabel}
       </Button>
     </div>

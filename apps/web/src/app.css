@@ -153,26 +153,6 @@ textarea,
   .workspace-content {
     container: workspace / inline-size;
   }
-  .project-banner {
-    @apply relative isolate flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-zinc-800 px-4 py-5 text-white sm:px-6 sm:py-7;
-    background: linear-gradient(108deg, #1c2225 18%, #253033 75%, #243d3a);
-  }
-  .project-banner::before {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    pointer-events: none;
-    background-image: radial-gradient(rgb(222 247 240 / 18%) 1px, transparent 1px);
-    background-size: 9px 9px;
-    mask-image: linear-gradient(105deg, transparent 32%, black);
-  }
-  .project-banner .banner-secondary {
-    @apply bg-white/10 text-white ring-1 ring-white/20 hover:bg-white/20 hover:text-white;
-  }
-  .project-banner button:focus-visible {
-    @apply ring-2 ring-white ring-offset-2 ring-offset-zinc-800;
-  }
   .task-toolbar {
     @apply mb-5 flex flex-wrap items-center gap-3;
   }
@@ -186,6 +166,10 @@ textarea,
     gap: 0.75rem;
     min-height: clamp(22rem, 54svh, 38rem);
     overflow-x: auto;
+    /* The page handles vertical scrolling. A card gliding below a shrinking lane must not
+       introduce a vertical scrollbar here and rewrap titles across all four columns. */
+    overflow-y: hidden;
+    scroll-padding-inline: 1px;
     scroll-snap-type: x proximity;
     overscroll-behavior-x: contain;
     padding: 1px 1px 0.75rem;
