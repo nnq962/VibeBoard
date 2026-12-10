@@ -897,3 +897,31 @@ test('labels are managed in project settings, picked in the task form, and shown
   assert.equal(await card.locator('[aria-label^="Nhãn:"] > span').count(), 4) // three chips and "+1"
   assert.deepEqual((await app.inject('/api/tasks/LAB-1')).json().labels, ['api', 'bug', 'tài liệu', 'ui'])
 })
+
+test('due dates show on cards, overdue only while the task is not done', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'DUE', name: 'Hạn chót' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/DUE' }))
+  const me = { 'x-actor': 'me' }
+  await app.inject({ method: 'POST', url: '/api/projects/DUE/tasks', payload: { title: 'Trễ', dueDate: '2020-01-02' } })
+  await app.inject({
+    method: 'POST',
+    url: '/api/projects/DUE/tasks',
+    payload: { title: 'Xong rồi', dueDate: '2020-01-02', status: 'done' },
+    headers: me,
+  })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#DUE')
+  await page.locator('[data-task="DUE-1"]').getByText('Quá hạn · 2/1/2020').waitFor()
+  const done = page.locator('[data-task="DUE-2"]')
+  await done.getByText('Hạn 2/1/2020').waitFor()
+  assert.equal(await done.locator('[data-overdue]').count(), 0)
+
+  await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
+  const form = page.getByRole('dialog', { name: 'Thêm công việc' })
+  await form.getByRole('textbox', { name: 'Tiêu đề' }).fill('Có hạn')
+  await form.getByLabel('Hạn chót').fill('2099-03-04')
+  await form.getByRole('button', { name: 'Tạo công việc' }).click()
+  await page.locator('[data-task="DUE-3"]').getByText('Hạn 4/3/2099').waitFor()
+  assert.equal((await app.inject('/api/tasks/DUE-3')).json().dueDate, '2099-03-04')
+})

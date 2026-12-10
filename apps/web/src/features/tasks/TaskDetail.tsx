@@ -3,7 +3,8 @@ import type { Label, Task } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
 import { ActorName } from '@/components/app/ActorName'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
-import { LabelChip, Owner, PriorityTag, StatusTag } from '@/components/app/presentation'
+import { DueTag, LabelChip, Owner, PriorityTag, StatusTag } from '@/components/app/presentation'
+import { isOverdue } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { CheckIcon } from '@/icons'
 import { messageOf } from '@/lib/api'
@@ -99,6 +100,16 @@ export function TaskDetail({
           <div>
             <dt>Mốc</dt>
             <dd className="text-sm">{task.milestone ?? <span className="text-muted-foreground">Không có mốc</span>}</dd>
+          </div>
+          <div>
+            <dt>Hạn chót</dt>
+            <dd>
+              {task.dueDate ? (
+                <DueTag dueDate={task.dueDate} overdue={isOverdue(task)} />
+              ) : (
+                <span className="text-sm text-muted-foreground">Không có hạn</span>
+              )}
+            </dd>
           </div>
           <div>
             <dt>Nhãn</dt>

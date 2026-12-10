@@ -50,6 +50,7 @@ const taskFields = [
   'assignee',
   'milestone',
   'labels',
+  'dueDate',
 ] as const satisfies TaskField[]
 const longFields = new Set<TaskField>(['description', 'result'])
 
@@ -246,7 +247,7 @@ export function openStore(filename: string, seedDemo = true) {
     const now = new Date().toISOString()
     db.prepare(
       `INSERT INTO tasks (id, projectId, title, description, result, status, priority, assignee, milestoneId,
-      createdAt, updatedAt, updatedBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      dueDate, createdAt, updatedAt, updatedBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       projectId,
@@ -257,6 +258,7 @@ export function openStore(filename: string, seedDemo = true) {
       t.priority,
       t.assignee,
       milestoneId(projectId, t.milestone),
+      t.dueDate,
       now,
       now,
       actor,
@@ -472,9 +474,20 @@ export function openStore(filename: string, seedDemo = true) {
             longFields.has(field) ? { field } : { field, from: shown(current[field]), to: shown(t[field]) },
           )
         db.prepare(
-          `UPDATE tasks SET title=?, description=?, result=?, status=?, priority=?, assignee=?,
+          `UPDATE tasks SET title=?, description=?, result=?, status=?, priority=?, assignee=?, dueDate=?,
           updatedAt=?, updatedBy=?, version=version+1 WHERE id=?`,
-        ).run(t.title, t.description, t.result, t.status, t.priority, t.assignee, new Date().toISOString(), actor, id)
+        ).run(
+          t.title,
+          t.description,
+          t.result,
+          t.status,
+          t.priority,
+          t.assignee,
+          t.dueDate,
+          new Date().toISOString(),
+          actor,
+          id,
+        )
         if (nextMilestone !== undefined)
           db.prepare('UPDATE tasks SET milestoneId = ? WHERE id = ?').run(nextMilestone, id)
         if (nextLabels !== undefined) setLabels(id, nextLabels)

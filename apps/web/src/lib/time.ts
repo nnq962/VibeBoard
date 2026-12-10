@@ -15,3 +15,23 @@ export function timeAgo(iso: string, now = Date.now()) {
 export function clockTime(date: Date) {
   return clock.format(date)
 }
+
+/** Today on this computer's calendar, YYYY-MM-DD (not UTC: a task due today is not late at 7 a.m.). */
+export function localToday(now = new Date()) {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+/** Past its due day and not done. A done task is never overdue. */
+export function isOverdue(task: { dueDate: string | null; status: string }, today = localToday()) {
+  return task.dueDate !== null && task.status !== 'done' && task.dueDate < today
+}
+
+const dayMonth = new Intl.DateTimeFormat('vi', { day: 'numeric', month: 'numeric', timeZone: 'UTC' })
+const fullDate = new Intl.DateTimeFormat('vi', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' })
+
+/** "24/12" this year, "5/1/2027" another year. */
+export function shortDate(day: string, today = localToday()) {
+  const date = new Date(day + 'T00:00:00Z')
+  return (day.slice(0, 4) === today.slice(0, 4) ? dayMonth : fullDate).format(date)
+}

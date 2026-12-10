@@ -8,11 +8,19 @@ import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number
 import { spring, toCssTiming, useTempoTransition } from '@animate-ui/react/utils/motion'
 import { statuses, type Handoff, type Label, type Status, type Task } from '@vibeboard/contracts'
 import { isAgent } from '@/components/app/ActorName'
-import { LabelChip, Owner, PriorityTag, ReturnedTag, StatusTag, statusNames } from '@/components/app/presentation'
+import {
+  DueTag,
+  LabelChip,
+  Owner,
+  PriorityTag,
+  ReturnedTag,
+  StatusTag,
+  statusNames,
+} from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AddIcon, DragIcon } from '@/icons'
-import { timeAgo } from '@/lib/time'
+import { isOverdue, timeAgo } from '@/lib/time'
 
 interface BoardProps {
   tasks: Task[]
@@ -28,22 +36,27 @@ interface BoardProps {
   labels: Label[]
 }
 
-/** At most three label chips, then "+n" for the rest. */
+/** At most three label chips, then "+n" for the rest, and the due day. */
 function CardLabels({ task, labels }: { task: Task; labels: Label[] }) {
-  if (!task.labels.length) return null
+  if (!task.labels.length && !task.dueDate) return null
   const color = (name: string) =>
     labels.find((l) => l.projectId === task.projectId && l.name === name)?.color ?? 'neutral'
   const hidden = task.labels.slice(3)
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1" aria-label={'Nhãn: ' + task.labels.join(', ')}>
-      {task.labels.slice(0, 3).map((name) => (
-        <LabelChip key={name} name={name} color={color(name)} />
-      ))}
-      {hidden.length > 0 && (
-        <span className="text-[11px] text-muted-foreground" title={hidden.join(', ')}>
-          +{hidden.length}
+    <div className="flex min-w-0 flex-wrap items-center gap-1">
+      {task.labels.length > 0 && (
+        <span className="flex min-w-0 flex-wrap items-center gap-1" aria-label={'Nhãn: ' + task.labels.join(', ')}>
+          {task.labels.slice(0, 3).map((name) => (
+            <LabelChip key={name} name={name} color={color(name)} />
+          ))}
+          {hidden.length > 0 && (
+            <span className="text-[11px] text-muted-foreground" title={hidden.join(', ')}>
+              +{hidden.length}
+            </span>
+          )}
         </span>
       )}
+      {task.dueDate && <DueTag dueDate={task.dueDate} overdue={isOverdue(task)} />}
     </div>
   )
 }

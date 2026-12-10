@@ -57,7 +57,11 @@ export function nameKey(name: string) {
 export const isoDate = z
   .string({ error: 'Nhập ngày dạng YYYY-MM-DD.' })
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Nhập ngày dạng YYYY-MM-DD.')
-  .refine((value) => new Date(value + 'T00:00:00Z').toISOString().startsWith(value), 'Ngày này không tồn tại.')
+  .refine((value) => {
+    // An impossible month makes an invalid Date; an impossible day rolls over into the next month.
+    const date = new Date(value + 'T00:00:00Z')
+    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
+  }, 'Ngày này không tồn tại.')
 
 const milestoneName = z
   .string({ error: 'Nhập tên mốc.' })
@@ -145,6 +149,8 @@ const taskFields = z.strictObject({
   milestone: milestoneName.nullable(),
   /** Names of the project's labels on the task. */
   labels: z.array(labelName).max(labelLimits.perTask, 'Một công việc có tối đa 20 nhãn.'),
+  /** The day the task is due, YYYY-MM-DD, or null. */
+  dueDate: isoDate.nullable(),
 })
 
 export const createTask = taskFields.extend({
@@ -155,6 +161,7 @@ export const createTask = taskFields.extend({
   assignee: taskFields.shape.assignee.default('unassigned'),
   milestone: taskFields.shape.milestone.default(null),
   labels: taskFields.shape.labels.default([]),
+  dueDate: taskFields.shape.dueDate.default(null),
 })
 export const updateTask = taskFields
   .partial()

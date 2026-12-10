@@ -44,6 +44,7 @@ function initialValues(status: Status, milestone: string | null, task?: Task): T
     assignee: task?.assignee ?? 'unassigned',
     milestone: task ? task.milestone : milestone,
     labels: task?.labels ?? [],
+    dueDate: task?.dueDate ?? null,
   }
 }
 
@@ -133,7 +134,13 @@ export function TaskForm({
   }
   const projectLabels = labels.filter((l) => l.projectId === projectId)
   const feedback = useFormFeedback(
-    { ...values, milestone: values.milestone ?? '', labels: values.labels.join(), projectId },
+    {
+      ...values,
+      milestone: values.milestone ?? '',
+      labels: values.labels.join(),
+      dueDate: values.dueDate ?? '',
+      projectId,
+    },
     messages,
   )
   const { formRef } = feedback
@@ -275,6 +282,13 @@ export function TaskForm({
             onChange={(v) => field('milestone', v === noMilestone ? null : v)}
           />
         )}
+        <Input
+          {...feedback.field('dueDate')}
+          type="date"
+          label="Hạn chót"
+          value={values.dueDate ?? ''}
+          onChange={(v) => field('dueDate', v || null)}
+        />
         {projectLabels.length > 0 && (
           <LabelPicker labels={projectLabels} value={values.labels} onChange={(v) => field('labels', v)} />
         )}

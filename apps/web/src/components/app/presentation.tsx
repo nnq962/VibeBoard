@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
+import { shortDate } from '@/lib/time'
 import { isAgent } from './ActorName'
 import type { Assignee, Priority, ProjectColor, Status } from '@vibeboard/contracts'
 import {
@@ -143,6 +144,23 @@ export function LabelChip({ name, color }: { name: string; color: ProjectColor }
     <span className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md border px-1.5 py-px text-[11px] leading-4 text-muted-foreground">
       <ProjectSwatch color={color} />
       <span className="truncate">{name}</span>
+    </span>
+  )
+}
+
+/** A task's due day on a card or in a list: "Hạn 24/12", or "Quá hạn · 24/12" in the warning color. */
+export function DueTag({ dueDate, overdue }: { dueDate: string; overdue: boolean }) {
+  return (
+    <span
+      data-overdue={overdue || undefined}
+      className={cn(
+        'inline-flex shrink-0 items-center rounded-md px-1.5 py-px text-[11px] leading-4 tabular-nums',
+        overdue ? tones.rose + ' font-medium' : 'text-muted-foreground',
+      )}
+      title={'Hạn chót ' + shortDate(dueDate)}
+    >
+      {overdue ? 'Quá hạn · ' : 'Hạn '}
+      {shortDate(dueDate)}
     </span>
   )
 }

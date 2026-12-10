@@ -30,6 +30,7 @@ export const demoLabels: LabelInput[] = [
 const examples = [
   {
     title: 'Chốt phạm vi bản đầu tiên',
+    dueDate: inDays(3),
     labels: ['docs'],
     milestone: '1.0',
     description: 'Chọn những tính năng cần có cho phiên bản 1.0 và viết tiêu chí nghiệm thu.',
@@ -48,6 +49,7 @@ const examples = [
   },
   {
     title: 'Thiết kế thẻ công việc',
+    dueDate: inDays(-2),
     labels: ['ui'],
     milestone: '1.0',
     description: 'Hiển thị tiêu đề, mức ưu tiên và người phụ trách trên mỗi thẻ.',
@@ -66,6 +68,7 @@ const examples = [
   },
   {
     title: 'Kiểm tra luồng kéo thả',
+    dueDate: inDays(1),
     labels: ['ui', 'bug'],
     milestone: '1.0',
     description: 'Thử kéo thẻ này sang Hoàn tất, tải lại trang và kiểm tra vị trí vừa lưu.',
@@ -84,6 +87,7 @@ const examples = [
   },
   {
     title: 'Khởi tạo cơ sở dữ liệu',
+    dueDate: inDays(-5),
     labels: ['api'],
     milestone: '1.0',
     description: 'Lưu các dự án và công việc trong một tệp SQLite cục bộ.',
