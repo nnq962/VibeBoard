@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 
 /** Animated Iconly Pro icons (Lottie, Light style), copied into src/assets/iconly/motion. */
 const sources = {
+  brand: () => import('@/assets/iconly/motion/layers.json'),
   sparks: () => import('@/assets/iconly/motion/sparks-ai.json'),
   agentWorking: () => import('@/assets/iconly/motion/loading-ai-generate.json'),
   cloudRefresh: () => import('@/assets/iconly/motion/cloud-refresh.json'),

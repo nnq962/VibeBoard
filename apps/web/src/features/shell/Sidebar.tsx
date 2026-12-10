@@ -19,7 +19,8 @@ import {
   SidebarSeparator,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { AddIcon, BrandIcon, CloseIcon, DocsIcon, FolderIcon, GuideIcon, ListIcon, ReviewIcon } from '@/icons'
+import { AddIcon, CloseIcon, DocsIcon, FolderIcon, GuideIcon, ListIcon, ReviewIcon } from '@/icons'
+import { MotionIcon } from '@/components/app/MotionIcon'
 import { cn } from '@/lib/utils'
 import { version } from '../../../package.json'
 
@@ -62,7 +63,7 @@ export function Sidebar({ projects, scope, reviewCount, onSelect, onCreate, onGu
               render={<a href="#all" aria-label="VibeBoard, tất cả công việc" onClick={(e) => follow(e, 'all')} />}
             >
               <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                <BrandIcon className="size-5!" />
+                <MotionIcon name="brand" mode="loop" className="size-5" />
               </div>
               <span className="grid text-left leading-tight">
                 <span className="text-base font-semibold tracking-tight">VibeBoard</span>
