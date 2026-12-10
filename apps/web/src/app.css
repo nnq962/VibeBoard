@@ -150,6 +150,22 @@ textarea,
 }
 
 @layer components {
+  /* Animate UI's sidebar highlight clears a hovered item's own background and, with no earlier highlight to slide from,
+     fades its copy in from nothing: the selected item blinked its background off and back on. This layer under its
+     content keeps it painted throughout, in the same colour, and leaves the sliding highlight between items as it is. */
+  [data-sidebar='menu-button'][data-active]:not([data-active='false']) {
+    position: relative;
+    isolation: isolate;
+  }
+  [data-sidebar='menu-button'][data-active]:not([data-active='false'])::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background-color: var(--sidebar-accent);
+    pointer-events: none;
+  }
   .skip-link {
     @apply sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-background focus:p-2;
   }

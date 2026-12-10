@@ -1990,3 +1990,28 @@ test('a Kanban lane header keeps its height whether the lane is empty or not', a
   )
   assert.equal(new Set(await heights()).size, 1)
 })
+
+test('hovering the selected sidebar item keeps its background, and other items still get the hover highlight', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#VB')
+  await page.locator('[data-task="VB-1"]').waitFor()
+  const item = page.getByRole('link', { name: 'Dự án mẫu' }).first()
+  const box = (await item.boundingBox())!
+  // What is painted at one point of the selected item, read from the screen itself.
+  const painted = async () =>
+    (
+      await page.screenshot({ clip: { x: box.x + box.width - 30, y: box.y + box.height / 2, width: 1, height: 1 } })
+    ).toString('base64')
+  await page.mouse.move(700, 400)
+  await page.waitForTimeout(300)
+  const rest = await painted()
+  await page.mouse.move(box.x + 40, box.y + box.height / 2)
+  for (let i = 0; i < 6; i++) {
+    assert.equal(await painted(), rest, `frame ${i} of the hover blinked the selected item`)
+    await page.waitForTimeout(25)
+  }
+  // Another item still lights up under the pointer.
+  await page.getByRole('link', { name: 'Chờ tôi duyệt' }).first().hover()
+  await page.locator('[data-slot="sidebar"] [data-slot="trigger-highlight"]').waitFor()
+})

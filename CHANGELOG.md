@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.6.7 · 2026-12-10
+
+- Sửa lỗi mục đang chọn ở thanh bên nháy màu khi rê chuột lên: nền của nó giữ nguyên trong lúc vệt sáng hiện dần.
+
 ## 1.6.6 · 2026-12-10
 
 - Tiêu đề cột Kanban cao bằng nhau dù cột trống hay có task (trước đây cột có task cao hơn 3px vì nút thêm).
