@@ -128,6 +128,9 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 | POST | /attachments?name=… | Tải ảnh lên (nội dung là chính ảnh PNG, JPEG, WebP hoặc GIF, tối đa 10 MB); trả về `id` để chèn `![tên](/api/attachments/<id>)` vào mô tả, kết quả hoặc bình luận |
 | GET | /attachments/:id | Đọc một ảnh |
 | GET | /workspace | Ảnh chụp hiện tại: dự án, task, Agent đang kết nối, 20 hoạt động mới nhất, lần bàn giao của mỗi task đang chờ duyệt, câu hỏi chưa được trả lời (`questions`) và lý do của mỗi task vừa bị trả lại |
+| GET | /storage | Dung lượng đang dùng (byte): dữ liệu, ảnh, bản sao lưu, từng dự án, và số ngày giữ công việc đã xong (`retentionDays`) |
+| PATCH | /storage | Đặt `retentionDays` (30, 90, 180, 365, hoặc `null` để giữ mãi); chỉ chủ bảng |
+| GET, DELETE | /storage/finished?days=…&projectId=… | Đếm, hoặc xóa hẳn công việc đã xong không đổi gì trong số ngày đó; chỉ chủ bảng được xóa |
 | GET | /guide | Đọc hướng dẫn này |
 | GET | /agent-setup | Địa chỉ API và lệnh chạy MCP server trên máy này |
 | GET | /agents | Các phiên Agent đang kết nối qua MCP |

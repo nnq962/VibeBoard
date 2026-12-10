@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.12.0 · 2026-12-11
+
+- Mục Dung lượng ở cuối thanh bên cho biết bảng đang dùng bao nhiêu ổ cứng, từng dự án chiếm bao nhiêu, và xóa được công việc đã xong theo dự án và thời gian. Có thể bật tự động xóa sau 30, 90, 180 hoặc 365 ngày; mặc định giữ mãi.
+
 ## 1.11.0 · 2026-12-11
 
 - Đính ảnh vào mô tả, kết quả và bình luận: dán, kéo thả hoặc bấm "Thêm ảnh". Agent xem được ảnh khi mở task và gửi lại ảnh kết quả khi bàn giao. Ảnh đi theo khi xuất, nhập dự án và bị xóa cùng task.

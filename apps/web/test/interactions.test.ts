@@ -2172,3 +2172,55 @@ test('images pasted, dropped or chosen go into a task and its comments and show 
   await page.waitForTimeout(200)
   assert.equal(await comment.inputValue(), '')
 })
+
+test('the storage panel shows what takes up space and clears finished tasks after asking', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'STO', name: 'Kho' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/STO' }))
+  for (const [title, status] of [
+    ['Xong rồi', 'done'],
+    ['Chưa xong', 'todo'],
+  ])
+    await app.inject({
+      method: 'POST',
+      url: '/api/projects/STO/tasks',
+      payload: { title, status },
+      headers: { 'x-actor': 'me' },
+    })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#STO')
+  await page.locator('[data-task="STO-1"]').waitFor()
+  await page.getByRole('button', { name: 'Dung lượng' }).click()
+  const panel = page.getByRole('dialog', { name: 'Dung lượng' })
+  await panel.getByText('1/2 đã xong').waitFor()
+  assert.deepEqual(await findClippedControls(page, '[role=dialog]'), [])
+  const pick = async (label: string, option: string) => {
+    await panel.getByRole('combobox', { name: label, exact: true }).click()
+    await page.getByRole('option', { name: option, exact: true }).click()
+  }
+  await pick('Trong', 'Kho')
+  await panel.getByText('Không có công việc nào để dọn.').waitFor()
+  const clean = panel.getByRole('button', { name: 'Xóa công việc đã xong' })
+  assert.equal(await clean.isDisabled(), true)
+  await pick('Công việc', 'Mọi công việc đã xong')
+  await panel.getByText(/^1 công việc, khoảng/).waitFor()
+  await clean.click()
+  const confirm = page.getByRole('alertdialog')
+  await confirm.getByRole('button', { name: 'Giữ lại' }).click()
+  assert.equal((await app.inject('/api/tasks/STO-1')).statusCode, 200)
+  await clean.click()
+  await confirm.getByRole('button', { name: 'Xác nhận xóa' }).click()
+  await panel.getByText('0/1 đã xong').waitFor()
+  assert.equal((await app.inject('/api/tasks/STO-1')).statusCode, 404)
+  assert.equal((await app.inject('/api/tasks/STO-2')).statusCode, 200)
+
+  // Deleting on its own is off until it is confirmed.
+  await pick('Xóa công việc đã xong', 'Sau 365 ngày')
+  await panel.getByText('Chưa có công việc nào xong hơn 365 ngày').waitFor()
+  assert.equal((await app.inject('/api/storage')).json().retentionDays, null)
+  await panel.getByRole('button', { name: 'Bật tự động xóa' }).click()
+  await panel.getByRole('button', { name: 'Bật tự động xóa' }).waitFor({ state: 'detached' })
+  assert.equal((await app.inject('/api/storage')).json().retentionDays, 365)
+  await pick('Xóa công việc đã xong', 'Giữ mãi')
+  await page.waitForFunction(async () => (await (await fetch('/api/storage')).json()).retentionDays === null)
+})

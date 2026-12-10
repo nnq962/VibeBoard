@@ -26,6 +26,7 @@ import copyUrl from './assets/iconly/light/Copy 1 - 25505.svg?url'
 import guideUrl from './assets/iconly/light/Book - 56801.svg?url'
 import docsUrl from './assets/iconly/light/Document 3 lines - 25503.svg?url'
 import downloadUrl from './assets/iconly/light/Download - 38888.svg?url'
+import storageUrl from './assets/iconly/light/Database - 5236.svg?url'
 import uploadUrl from './assets/iconly/light/Upload - 38935.svg?url'
 
 export interface IconlyProps extends SVGProps<SVGSVGElement> {
@@ -81,4 +82,5 @@ export const CopyIcon = fromIconly(copyUrl)
 export const GuideIcon = fromIconly(guideUrl)
 export const DocsIcon = fromIconly(docsUrl)
 export const DownloadIcon = fromIconly(downloadUrl)
+export const StorageIcon = fromIconly(storageUrl)
 export const UploadIcon = fromIconly(uploadUrl)

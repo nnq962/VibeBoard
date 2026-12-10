@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
   attachmentIds,
@@ -14,6 +14,7 @@ import {
 import type {
   ActivityEvent,
   Attachment,
+  Finished,
   FollowUp,
   Handoff,
   ImageType,
@@ -30,6 +31,7 @@ import type {
   ProjectInput,
   ProjectPatch,
   Question,
+  StorageReport,
   Task,
   TaskChange,
   TaskEvent,
@@ -50,6 +52,10 @@ function imageType(data: Buffer): ImageType | undefined {
   if (/^GIF8[79]a/.test(data.toString('latin1', 0, 6))) return 'image/gif'
   if (data.toString('latin1', 0, 4) === 'RIFF' && data.toString('latin1', 8, 12) === 'WEBP') return 'image/webp'
   return undefined
+}
+
+function fileSize(path: string) {
+  return statSync(path, { throwIfNoEntry: false })?.size ?? 0
 }
 
 export class StoreError extends Error {
@@ -309,6 +315,23 @@ export function openStore(filename: string, seedDemo = true) {
   }
 
   /** `imported` keeps a task's times and history from an export instead of starting them now. */
+  // What a task takes up: its text, its history and its images, in bytes.
+  const taskBytes = `(
+    octet_length(t.title) + octet_length(t.description) + octet_length(t.result) + octet_length(t.verify)
+    + coalesce((SELECT sum(octet_length(body) + octet_length(changes)) FROM task_events WHERE taskId = t.id), 0)
+    + coalesce((SELECT sum(length(data)) FROM attachments WHERE taskId = t.id), 0)
+  )`
+  const finishedWhere = `t.status = 'done' AND t.updatedAt <= ? AND (? = '' OR t.projectId = ?)
+    AND NOT EXISTS (SELECT 1 FROM task_events WHERE taskId = t.id AND createdAt > ?)`
+  function finishedValues(days: number, projectId = '') {
+    const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
+    return [cutoff, projectId, projectId, cutoff]
+  }
+  function retentionDays() {
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'retentionDays'").get()
+    return row ? Number(row.value) : null
+  }
+
   function insertAttachment(name: string, data: Buffer): Attachment {
     const type = imageType(data)
     if (!type) throw new StoreError(400, 'Chỉ nhận ảnh PNG, JPEG, WebP hoặc GIF.')
@@ -536,6 +559,71 @@ export function openStore(filename: string, seedDemo = true) {
         updateClaim(created, true, actor, sessionId)
         return created
       }),
+    storage(): StorageReport {
+      const folder = join(dirname(filename), 'backups')
+      const inMemory = filename === ':memory:'
+      const pages = db.prepare('SELECT page_count * page_size AS bytes FROM pragma_page_count, pragma_page_size').get()!
+      return {
+        database: inMemory
+          ? Number(pages.bytes)
+          : ['', '-wal', '-shm'].reduce((total, suffix) => total + fileSize(filename + suffix), 0),
+        backups:
+          inMemory || !statSync(folder, { throwIfNoEntry: false })?.isDirectory()
+            ? 0
+            : readdirSync(folder).reduce((total, name) => total + fileSize(join(folder, name)), 0),
+        images: db
+          .prepare('SELECT count(*) AS count, coalesce(sum(length(data)), 0) AS bytes FROM attachments')
+          .get() as unknown as StorageReport['images'],
+        projects: db
+          .prepare(
+            `SELECT p.id, count(t.id) AS tasks, coalesce(sum(t.status = 'done'), 0) AS done,
+              coalesce(sum(${taskBytes}), 0) AS bytes
+            FROM projects p LEFT JOIN tasks t ON t.projectId = p.id GROUP BY p.id ORDER BY bytes DESC, p.id`,
+          )
+          .all() as unknown as StorageReport['projects'],
+        retentionDays: retentionDays(),
+      }
+    },
+    setRetention(days: number | null) {
+      if (days === null) db.prepare("DELETE FROM settings WHERE key = 'retentionDays'").run()
+      else db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('retentionDays', ?)").run(String(days))
+    },
+    retentionDays,
+    /** Finished tasks nobody changed or wrote on for `days` days. */
+    finished(days: number, projectId?: string): Finished {
+      return db
+        .prepare(
+          `SELECT count(*) AS tasks, coalesce(sum(${taskBytes}), 0) AS bytes FROM tasks t WHERE ${finishedWhere}`,
+        )
+        .get(...finishedValues(days, projectId)) as unknown as Finished
+    },
+    /** Deletes those tasks, and images no text shows any more, and gives the space back to the disk. */
+    deleteFinished(days: number, projectId?: string): Finished {
+      const deleted = transaction(() => {
+        const found = this.finished(days, projectId)
+        db.prepare(`DELETE FROM tasks AS t WHERE ${finishedWhere}`).run(...finishedValues(days, projectId))
+        const shown = new Set(
+          db
+            .prepare(
+              `SELECT description || char(10) || result || char(10) || verify AS text FROM tasks
+              WHERE description || result || verify LIKE '%/api/attachments/%'
+              UNION ALL SELECT body FROM task_events WHERE body LIKE '%/api/attachments/%'`,
+            )
+            .all()
+            .flatMap((row) => attachmentIds(row.text as string)),
+        )
+        // One not saved with a task yet may still be in a form someone is filling in.
+        for (const { id } of db.prepare('SELECT id FROM attachments WHERE taskId IS NOT NULL').all())
+          if (!shown.has(id as string)) db.prepare('DELETE FROM attachments WHERE id = ?').run(id!)
+        return found
+      })
+      try {
+        db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);')
+      } catch {
+        // Another program has the database open; the space is reused, only the file stays as large as it was.
+      }
+      return deleted
+    },
     addAttachment: insertAttachment,
     attachment(id: string) {
       const row = db.prepare('SELECT type, data FROM attachments WHERE id = ?').get(id)

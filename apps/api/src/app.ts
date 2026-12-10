@@ -16,6 +16,7 @@ import {
   createProject,
   createTask,
   defaultActor,
+  finishedQuery,
   imageLimits,
   imageTypes,
   ownerActor,
@@ -26,6 +27,7 @@ import {
   updateLabel,
   updateMilestone,
   updateProject,
+  updateStorage,
   updateTask,
 } from '@vibeboard/contracts'
 import packageJson from '../package.json' with { type: 'json' }
@@ -106,7 +108,32 @@ export function buildApp({
     )
   }
 
-  app.addHook('onClose', () => store.close())
+  // Finished tasks the owner chose not to keep: cleared when the board starts, then a few times a day.
+  function clearFinished() {
+    const days = store.retentionDays()
+    if (days !== null && store.finished(days).tasks) store.deleteFinished(days)
+  }
+  clearFinished()
+  const clearing = setInterval(
+    () => {
+      try {
+        clearFinished()
+      } catch (error) {
+        app.log.error(error)
+      }
+    },
+    6 * 60 * 60 * 1000,
+  )
+  clearing.unref()
+  function ownerOnly(request: FastifyRequest) {
+    if (actorOf(request) !== ownerActor)
+      throw new StoreError(403, 'Chỉ chủ bảng được dọn dẹp dữ liệu. Agent không dùng được thao tác này.')
+  }
+
+  app.addHook('onClose', () => {
+    clearInterval(clearing)
+    store.close()
+  })
   app.addHook('onRequest', async (request, reply) => {
     if (!loopback.has(request.hostname)) throw new StoreError(403, 'VibeBoard chỉ phục vụ trên máy cục bộ.')
     if (!request.url.startsWith('/api/')) return
@@ -156,6 +183,22 @@ export function buildApp({
     presence.leave(request.params.sessionId)
     store.releaseClaims(request.params.sessionId)
     return reply.code(204).send()
+  })
+  app.get('/api/storage', async () => store.storage())
+  app.patch('/api/storage', async (request) => {
+    ownerOnly(request)
+    store.setRetention(updateStorage.parse(request.body).retentionDays)
+    clearFinished()
+    return store.storage()
+  })
+  app.get('/api/storage/finished', async (request) => {
+    const { days, projectId } = finishedQuery.parse(request.query)
+    return store.finished(days, projectId)
+  })
+  app.delete('/api/storage/finished', async (request) => {
+    ownerOnly(request)
+    const { days, projectId } = finishedQuery.parse(request.query)
+    return store.deleteFinished(days, projectId)
   })
   app.get('/api/follow-ups', async (request) =>
     store.followUps().filter((item) => !heldElsewhere(item.taskId, request)),

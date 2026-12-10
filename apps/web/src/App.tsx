@@ -15,6 +15,7 @@ import { ProjectForm } from '@/features/projects/ProjectForm'
 import { ProjectHeader } from '@/features/projects/ProjectHeader'
 import { Sidebar } from '@/features/shell/Sidebar'
 import { SyncStatus } from '@/features/shell/SyncStatus'
+import { StoragePanel } from '@/features/shell/StoragePanel'
 import { WorkspaceBar } from '@/features/shell/WorkspaceBar'
 import { WorkspaceEmpty, type EmptyKind } from '@/features/shell/WorkspaceEmpty'
 import { Board } from '@/features/tasks/Board'
@@ -30,7 +31,11 @@ import { useWorkspace } from '@/hooks/use-workspace'
 import { BoardIcon, ErrorIcon, ListIcon } from '@/icons'
 import { messageOf } from '@/lib/api'
 
-type Panel = { kind: 'task'; task?: Task; status: Status } | { kind: 'project'; project?: Project } | { kind: 'guide' }
+type Panel =
+  | { kind: 'task'; task?: Task; status: Status }
+  | { kind: 'project'; project?: Project }
+  | { kind: 'guide' }
+  | { kind: 'storage' }
 /** `serial` remounts the panel for each opening; `returnTo` gets focus back when it closes. */
 interface PanelSession {
   panel: Panel
@@ -161,6 +166,7 @@ export function App() {
         onSelect={navigate}
         onCreate={(from) => show({ kind: 'project' }, from)}
         onGuide={(from) => show({ kind: 'guide' }, from)}
+        onStorage={(from) => show({ kind: 'storage' }, from)}
       />
       <SidebarInset className="min-w-0">
         <WorkspaceBar
@@ -359,6 +365,7 @@ export function App() {
               }}
             />
           )}
+          {panel?.kind === 'storage' && <StoragePanel projects={projects} onChanged={refresh} onClose={closePanel} />}
           {panel?.kind === 'guide' && <AgentGuide project={project} onClose={closePanel} />}
         </OverlayHost>
       )}

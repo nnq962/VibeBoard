@@ -19,7 +19,7 @@ import {
   SidebarSeparator,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { AddIcon, CloseIcon, DocsIcon, GuideIcon, ListIcon, ReviewIcon } from '@/icons'
+import { AddIcon, CloseIcon, DocsIcon, GuideIcon, ListIcon, ReviewIcon, StorageIcon } from '@/icons'
 import { MotionIcon } from '@/components/app/MotionIcon'
 import { version } from '../../../package.json'
 
@@ -31,9 +31,19 @@ interface NavProps {
   onSelect: (scope: string) => void
   onCreate: (from: HTMLElement | null) => void
   onGuide: (from: HTMLElement | null) => void
+  onStorage: (from: HTMLElement | null) => void
 }
 
-export function Sidebar({ projects, scope, reviewCount, questionCount, onSelect, onCreate, onGuide }: NavProps) {
+export function Sidebar({
+  projects,
+  scope,
+  reviewCount,
+  questionCount,
+  onSelect,
+  onCreate,
+  onGuide,
+  onStorage,
+}: NavProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   function follow(event: MouseEvent<HTMLAnchorElement>, id: string) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -190,6 +200,12 @@ export function Sidebar({ projects, scope, reviewCount, questionCount, onSelect,
             >
               <DocsIcon />
               <span>Tài liệu API</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip="Dung lượng" aria-label="Dung lượng" onClick={(e) => launch(e, onStorage)}>
+              <StorageIcon />
+              <span>Dung lượng</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

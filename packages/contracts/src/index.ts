@@ -54,6 +54,18 @@ export const createComment = z.strictObject({
   question: z.boolean().default(false),
 })
 
+/** How many days a finished task may be kept before it is deleted on its own. */
+export const retentionChoices = [30, 90, 180, 365] as const
+
+/** Finished tasks left alone for `days` days, in one project or all. */
+export const finishedQuery = z.strictObject({
+  days: z.coerce.number().int().min(0).max(3650),
+  projectId: z.string().trim().min(1).optional(),
+})
+export const updateStorage = z.strictObject({
+  retentionDays: z.literal(retentionChoices, { error: 'Chọn 30, 90, 180 hoặc 365 ngày.' }).nullable(),
+})
+
 export const imageTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
 export type ImageType = (typeof imageTypes)[number]
 export const imageLimits = { bytes: 10 * 1024 * 1024, name: 120 } as const
@@ -387,6 +399,24 @@ export interface TaskEvent {
   question: boolean
   changes: TaskChange[]
   createdAt: string
+}
+
+/** Disk space used, in bytes. */
+export interface StorageReport {
+  database: number
+  /** Copies of the database kept next to it. */
+  backups: number
+  images: { count: number; bytes: number }
+  /** What each project's tasks, history and images take up, largest first. */
+  projects: { id: string; tasks: number; done: number; bytes: number }[]
+  /** Finished tasks are deleted after this many days without a change; null keeps them. */
+  retentionDays: number | null
+}
+
+/** Finished tasks that cleaning would delete, or did. */
+export interface Finished {
+  tasks: number
+  bytes: number
 }
 
 /** An uploaded image; the text that shows it holds its Markdown. */

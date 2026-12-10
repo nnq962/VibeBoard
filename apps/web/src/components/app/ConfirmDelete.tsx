@@ -15,15 +15,18 @@ import { TrashIcon } from '@/icons'
 import { messageOf } from '@/lib/api'
 import { ActionError } from './ActionError'
 
-/** An icon button that deletes after the user confirms; the dialog stays open with the error if it fails. */
+/** A button, an icon unless `trigger` says otherwise, that deletes after the user confirms; the dialog stays open with the error if it fails. */
 export function ConfirmDelete({
   label,
   question,
+  trigger,
   onConfirm,
 }: {
   /** Names the action and the dialog, e.g. "Xóa mốc 1.1". */
   label: string
   question: string
+  /** Text of the button, in place of the icon. */
+  trigger?: { text: string; disabled?: boolean }
   onConfirm: () => Promise<void>
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -54,11 +57,18 @@ export function ConfirmDelete({
       }}
     >
       <AlertDialogTrigger
-        render={<Button variant="destructive" size="icon-sm" className="bg-transparent dark:bg-transparent" />}
-        aria-label={label}
-        title={label}
+        render={
+          trigger ? (
+            <Button variant="destructive" disabled={trigger.disabled} />
+          ) : (
+            <Button variant="destructive" size="icon-sm" className="bg-transparent dark:bg-transparent" />
+          )
+        }
+        aria-label={trigger ? undefined : label}
+        title={trigger ? undefined : label}
       >
         <TrashIcon />
+        {trigger?.text}
       </AlertDialogTrigger>
       <AlertDialogContent initialFocus={cancelRef} inert={!open} aria-hidden={!open || undefined}>
         <AlertDialogHeader>
