@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { MotionIcon } from '@/components/app/MotionIcon'
 import type { Project, Status, Task } from '@vibeboard/contracts'
 import { OverlayHost } from '@/components/app/OverlayLayout'
 import { statusNames } from '@/components/app/presentation'
@@ -189,7 +190,8 @@ export function App() {
           )}
           {!workspace ? (
             !connectionError && (
-              <p role="status" className="text-sm text-muted-foreground">
+              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                <MotionIcon name="loading" mode="loop" className="size-4" />
                 Đang tải công việc…
               </p>
             )
@@ -255,6 +257,7 @@ export function App() {
                         tasks={tasks}
                         moves={moves}
                         returns={workspace.returns}
+                        connected={new Set(workspace.agents.map((agent) => agent.actor))}
                         onOpen={openTask}
                         onMove={move}
                         onAdd={addTask}

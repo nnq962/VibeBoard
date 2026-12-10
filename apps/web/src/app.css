@@ -255,3 +255,16 @@ textarea,
       0 0 0 6px transparent;
   }
 }
+
+/* Animated Iconly icons (components/app/MotionIcon.tsx): the Lottie strokes are black, drawn here in the text color. */
+.motion-icon svg {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+.motion-icon [stroke='rgb(0,0,0)'] {
+  stroke: currentColor;
+}
+.motion-icon [fill='rgb(0,0,0)'] {
+  fill: currentColor;
+}

@@ -312,6 +312,10 @@ test('the header shows which Agent is connected and what it works on, and opens 
   })
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('button', { name: 'Trạng thái Agent: claude đang làm LIVE-1' }).waitFor()
+  // Animated icons: sparks in the header and the working mark on the card the connected Agent is on.
+  await status.locator('[data-motion-icon="sparks"] svg').waitFor()
+  await page.locator('[data-task="LIVE-1"] [data-motion-icon="agentWorking"] svg').waitFor()
+  assert.equal(await page.locator('[data-task="LIVE-1"]').getByText('claude đang làm').count(), 1)
 
   await status.click()
   const panel = page.getByRole('dialog', { name: 'Agent' })

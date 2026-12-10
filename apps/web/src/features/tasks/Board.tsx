@@ -1,4 +1,5 @@
 // Drag behavior adapted from the Astryx Kanban template. See apps/web/licenses/kanban-drag.txt.
+import { MotionIcon } from '@/components/app/MotionIcon'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { DragDropProvider, KeyboardSensor, PointerSensor, useDraggable, useDroppable } from '@dnd-kit/react'
 import { Feedback } from '@dnd-kit/dom'
@@ -21,6 +22,8 @@ interface BoardProps {
   moves: ReadonlyMap<string, unknown>
   /** Tasks the owner sent back from review, with the reason. */
   returns: Handoff[]
+  /** Names of the Agents connected through MCP right now. */
+  connected: ReadonlySet<string>
 }
 
 /** How long a card stays highlighted after an Agent changed it. Matches the task-flash animation in app.css. */
@@ -85,8 +88,15 @@ function TaskCard({
   pending,
   returned,
   flash,
+  working,
   onOpen,
-}: Pick<BoardProps, 'onOpen'> & { task: Task; pending: boolean; returned?: Handoff; flash: boolean }) {
+}: Pick<BoardProps, 'onOpen'> & {
+  task: Task
+  pending: boolean
+  returned?: Handoff
+  flash: boolean
+  working: boolean
+}) {
   const { ref, handleRef, isDragging } = useDraggable({ id: task.id, disabled: pending, plugins: feedback })
   return (
     <Card
@@ -127,6 +137,12 @@ function TaskCard({
       </CardHeader>
       <CardContent className="mt-auto flex items-center gap-2">
         <Owner assignee={task.assignee} actor={task.updatedBy} />
+        {working && (
+          <span title={task.updatedBy + ' đang làm'} className="inline-flex text-sky-600 dark:text-sky-400">
+            <MotionIcon name="agentWorking" mode="loop" className="size-3.5" />
+            <span className="sr-only">{task.updatedBy} đang làm</span>
+          </span>
+        )}
         <time
           dateTime={task.updatedAt}
           title={'Cập nhật ' + new Date(task.updatedAt).toLocaleString('vi')}
@@ -160,6 +176,7 @@ function Lane({
   dragging,
   returns,
   flashing,
+  connected,
   onAdd,
   onOpen,
 }: Pick<BoardProps, 'tasks' | 'moves' | 'onAdd' | 'onOpen'> & {
@@ -167,6 +184,7 @@ function Lane({
   dragging: boolean
   returns: ReadonlyMap<string, Handoff>
   flashing: ReadonlySet<string>
+  connected: ReadonlySet<string>
 }) {
   const { ref, isDropTarget } = useDroppable({ id: status })
   return (
@@ -210,6 +228,7 @@ function Lane({
               pending={moves.has(task.id)}
               returned={returns.get(task.id)}
               flash={flashing.has(task.id)}
+              working={task.status === 'in_progress' && connected.has(task.updatedBy)}
               onOpen={onOpen}
             />
           </div>
@@ -230,7 +249,7 @@ function Lane({
   )
 }
 
-export function Board({ tasks, moves, returns, onOpen, onAdd, onMove }: BoardProps) {
+export function Board({ tasks, moves, returns, connected, onOpen, onAdd, onMove }: BoardProps) {
   const [dragging, setDragging] = useState(false)
   const flashing = useAgentChanges(tasks)
   const move = useTempoTransition(spring.reflow)
@@ -356,6 +375,7 @@ export function Board({ tasks, moves, returns, onOpen, onAdd, onMove }: BoardPro
             moves={moves}
             dragging={dragging}
             returns={returnedTasks}
+            connected={connected}
             flashing={flashing}
             onAdd={onAdd}
             onOpen={(task, trigger) => {

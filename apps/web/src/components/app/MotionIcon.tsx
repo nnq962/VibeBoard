@@ -1,0 +1,122 @@
+import { useEffect, useEffectEvent, useRef } from 'react'
+import type { AnimationItem } from 'lottie-web'
+import { cn } from '@/lib/utils'
+
+/** Animated Iconly Pro icons (Lottie, Light style), copied into src/assets/iconly/motion. */
+const sources = {
+  sparks: () => import('@/assets/iconly/motion/sparks-ai.json'),
+  agentWorking: () => import('@/assets/iconly/motion/loading-ai-generate.json'),
+  cloudRefresh: () => import('@/assets/iconly/motion/cloud-refresh.json'),
+  loading: () => import('@/assets/iconly/motion/loading-circle.json'),
+  celebrate: () => import('@/assets/iconly/motion/celebration-stars.json'),
+} as const
+
+export type MotionIconName = keyof typeof sources
+
+/**
+ * - `loop`: plays on repeat, for work that is going on right now.
+ * - `once`: plays one time when it appears and again whenever `replay` changes.
+ * - `hover`: plays one time when the pointer enters the closest button or link around it, or the icon itself.
+ * - `still`: shows the first frame.
+ * Under reduced motion every mode shows the first frame, and a loop pauses while the icon is off screen.
+ */
+export type MotionIconMode = 'loop' | 'once' | 'hover' | 'still'
+
+// The light player renders SVG without expressions, which is all these icons use. Loaded once, on first use.
+let player: Promise<typeof import('lottie-web/build/player/lottie_light').default> | undefined
+const loadPlayer = () => (player ??= import('lottie-web/build/player/lottie_light').then((module) => module.default))
+const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+export function MotionIcon({
+  name,
+  mode = 'still',
+  replay,
+  className,
+}: {
+  name: MotionIconName
+  mode?: MotionIconMode
+  /** With mode `once`, a new value plays the icon again. */
+  replay?: unknown
+  className?: string
+}) {
+  const host = useRef<HTMLSpanElement>(null)
+  const item = useRef<AnimationItem | null>(null)
+
+  function playOnce() {
+    if (!item.current || reduced()) return
+    item.current.loop = false
+    item.current.goToAndPlay(0, true)
+  }
+  // Puts the animation in the state `mode` asks for; `fresh` is true right after it loaded.
+  const apply = useEffectEvent((fresh: boolean) => {
+    const animation = item.current
+    if (!animation) return
+    if (reduced() || mode === 'still' || mode === 'hover') {
+      animation.loop = false
+      animation.goToAndStop(0, true)
+    } else if (mode === 'loop') {
+      animation.loop = true
+      animation.play()
+    } else if (fresh) playOnce()
+  })
+  const restart = useEffectEvent(() => {
+    if (mode === 'once') playOnce()
+  })
+
+  // Load the player and the icon, then keep the animation for the other effects to drive.
+  useEffect(() => {
+    let cancelled = false
+    void Promise.all([loadPlayer(), sources[name]()]).then(([lottie, data]) => {
+      if (cancelled || !host.current) return
+      item.current = lottie.loadAnimation({
+        container: host.current,
+        renderer: 'svg',
+        loop: false,
+        autoplay: false,
+        // Each icon gets its own copy: the player mutates the data it is given.
+        animationData: structuredClone(data.default),
+        rendererSettings: { preserveAspectRatio: 'xMidYMid meet' },
+      })
+      item.current.addEventListener('DOMLoaded', () => apply(true))
+    })
+    return () => {
+      cancelled = true
+      item.current?.destroy()
+      item.current = null
+    }
+  }, [name])
+
+  useEffect(() => apply(false), [mode])
+  // A new replay value plays a `once` icon again.
+  useEffect(() => restart(), [replay])
+
+  // Hover: play once when the pointer enters the control the icon sits in.
+  useEffect(() => {
+    if (mode !== 'hover' || !host.current) return
+    const target = host.current.closest<HTMLElement>('button, a') ?? host.current
+    const play = () => playOnce()
+    target.addEventListener('pointerenter', play)
+    return () => target.removeEventListener('pointerenter', play)
+  }, [mode])
+
+  // A loop off screen or in a hidden tab only costs battery.
+  useEffect(() => {
+    if (mode !== 'loop' || !host.current) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!item.current || reduced()) return
+      if (entry?.isIntersecting && !document.hidden) item.current.play()
+      else item.current.pause()
+    })
+    observer.observe(host.current)
+    return () => observer.disconnect()
+  }, [mode])
+
+  return (
+    <span
+      ref={host}
+      aria-hidden
+      data-motion-icon={name}
+      className={cn('motion-icon inline-block shrink-0', className)}
+    />
+  )
+}

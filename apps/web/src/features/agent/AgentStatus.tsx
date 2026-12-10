@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ActivityEvent, AgentSession, Task } from '@vibeboard/contracts'
 import { ActorName, isAgent } from '@/components/app/ActorName'
+import { MotionIcon } from '@/components/app/MotionIcon'
 import { eventSummary } from '@/components/app/event-summary'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
@@ -53,6 +54,7 @@ export function AgentStatus({
   const trigger = useRef<HTMLButtonElement>(null)
   const recent = activity.filter((event) => isAgent(event.actor)).slice(0, 6)
   const online = agents.length > 0
+  const working = agents.some((agent) => currentTask(agent.actor, tasks))
   const single = agents.length === 1 ? agents[0] : undefined
   const singleTask = single && currentTask(single.actor, tasks)
   const label = single
@@ -77,7 +79,15 @@ export function AgentStatus({
         render={<Button variant="ghost" size="sm" className="max-w-64 min-w-0 gap-2 px-2 text-muted-foreground" />}
         aria-label={'Trạng thái Agent: ' + label}
       >
-        <StatusDot online={online} />
+        {online ? (
+          <MotionIcon
+            name="sparks"
+            mode={working ? 'loop' : 'still'}
+            className="size-4 text-emerald-600 dark:text-emerald-400"
+          />
+        ) : (
+          <StatusDot online={false} />
+        )}
         <span className={cn('hidden truncate sm:inline', online && 'text-foreground')}>{label}</span>
       </PopoverTrigger>
       <PopoverContent

@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button'
+import { MotionIcon } from '@/components/app/MotionIcon'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { CheckIcon, ErrorIcon } from '@/icons'
+import { ErrorIcon } from '@/icons'
 import { clockTime } from '@/lib/time'
 
 /** Whether the board is up to date with the server. Clicking it refreshes now. */
@@ -37,7 +38,7 @@ export function SyncStatus({ syncedAt, error, onRetry }: { syncedAt?: Date; erro
           }
           aria-label="Đã đồng bộ. Bấm để làm mới."
         >
-          <CheckIcon className="size-4" />
+          <MotionIcon name="cloudRefresh" mode="hover" className="size-4" />
           <span className="hidden lg:inline">Đã đồng bộ</span>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end">

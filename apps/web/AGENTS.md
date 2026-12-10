@@ -31,6 +31,8 @@ src/
 
 ## Component và mẫu tương tác
 
+Biểu tượng động là Lottie của Iconly Pro (kiểu Light) trong `src/assets/iconly/motion`, hiển thị qua `MotionIcon` (`components/app/MotionIcon.tsx`): `loop` cho việc đang diễn ra, `once` cho một khoảnh khắc, `hover` cho nút. Nét đen của icon được vẽ bằng màu chữ, nên đặt màu bằng class `text-*`. Thêm icon mới bằng cách chép file JSON từ bộ Iconly Pro vào thư mục đó và khai báo tên trong `sources`. Giữ ít icon lặp trên màn hình; khi giảm chuyển động, icon đứng yên.
+
 Thanh điều hướng dùng [Sidebar Base UI](https://animate-ui.com/docs/primitives/base-ui/sidebar). Mã trong `src/components/ui/sidebar.tsx` dùng Provider, Gap, Container và Highlight của `@animate-ui/react/primitives/sidebar`. Biểu tượng Panel Left được cài từ registry của Animate UI. Các biểu tượng công việc dùng Iconly Pro trong `src/assets/iconly`.
 
 Dùng `toast` từ `src/components/ui/toast.tsx` để báo kết quả thao tác, `AlertDialog` (qua `EditorActions`) để xác nhận xóa và `CopyButton` của Animate UI để sao chép. Trong biểu mẫu, dùng các trường trong `components/app/form-fields.tsx` cùng `useFormFeedback` để hiện `FieldError` ngay dưới ô cần sửa, và `ActionError` cho lỗi của cả thao tác. Panel và hộp thoại dựng trên `OverlayLayout`.
