@@ -380,16 +380,16 @@ textarea,
   }
 }
 
+/* Drawn with outline, which sits outside the card and leaves its ring (a box-shadow) alone: animating box-shadow
+   replaced the ring, so the card had no border until the flash ended. */
 @keyframes task-flash {
   from {
-    box-shadow:
-      0 0 0 2px var(--color-sky-500),
-      0 0 0 6px color-mix(in oklab, var(--color-sky-500) 25%, transparent);
+    outline: 2px solid var(--color-sky-500);
+    outline-offset: 0;
   }
   to {
-    box-shadow:
-      0 0 0 2px transparent,
-      0 0 0 6px transparent;
+    outline: 2px solid transparent;
+    outline-offset: 4px;
   }
 }
 

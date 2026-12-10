@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.6.1 · 2026-12-10
+
+- Sửa lỗi thẻ mất viền vài giây khi Agent tạo hoặc chuyển task: hiệu ứng sáng lên giờ vẽ bằng outline bên ngoài thẻ, không còn đè lên viền.
+
 ## 1.6.0 · 2026-12-10
 
 - Phối lại màu theo kiểu Muted Colors: mọi màu (trạng thái, ưu tiên, dự án, nhãn, viền sáng thẻ Agent) dịu hơn với độ bão hòa thấp, độ sáng giữ nguyên; nền, chữ, viền chuyển sang xám ấm; nút chính màu nâu đen ấm. Áp dụng cho cả giao diện sáng và tối, chữ vẫn đạt độ tương phản WCAG AA.

@@ -1789,3 +1789,35 @@ test('collapsing "Cách kiểm tra" in the inbox shrinks the grey box smoothly t
   )
   assert.ok(Math.abs(steps.at(-1)!) <= 2, `the last frame moves ${steps.at(-1)}px`)
 })
+
+test('a card an Agent creates or moves keeps its border while it lights up', async (t) => {
+  const me = { 'x-actor': 'me' }
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'EDGE', name: 'Viền thẻ' }, headers: me })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/EDGE' }))
+  for (const title of ['Một', 'Hai'])
+    await app.inject({ method: 'POST', url: '/api/projects/EDGE/tasks', payload: { title }, headers: me })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#EDGE')
+  await page.locator('[data-task="EDGE-2"]').waitFor()
+  await page.waitForTimeout(500)
+  const ring = (id: string) => page.locator(`[data-task="${id}"]`).evaluate((el) => getComputedStyle(el).boxShadow)
+  const plain = await ring('EDGE-2')
+
+  // An Agent moves one card and creates another.
+  const agent = { 'x-actor': 'codex' }
+  await app.inject({ method: 'PATCH', url: '/api/tasks/EDGE-1', payload: { status: 'review' }, headers: agent })
+  await app.inject({ method: 'POST', url: '/api/projects/EDGE/tasks', payload: { title: 'Ba' }, headers: agent })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  for (const id of ['EDGE-1', 'EDGE-3']) await page.locator(`[data-task="${id}"][data-flash]`).waitFor()
+  // Early, midway and late in the 2.4 s light, the border is the one every card has.
+  for (const wait of [50, 900, 900]) {
+    await page.waitForTimeout(wait)
+    for (const id of ['EDGE-1', 'EDGE-3']) assert.equal(await ring(id), plain, `${id} lost its border`)
+  }
+  assert.notEqual(
+    await page.locator('[data-task="EDGE-1"]').evaluate((el) => getComputedStyle(el).animationName),
+    'none',
+    'the card still lights up',
+  )
+})
