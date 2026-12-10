@@ -1991,27 +1991,40 @@ test('a Kanban lane header keeps its height whether the lane is empty or not', a
   assert.equal(new Set(await heights()).size, 1)
 })
 
-test('hovering the selected sidebar item keeps its background, and other items still get the hover highlight', async (t) => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+test('sidebar rows change colour at once on hover and keep it, with no fading highlight in between', async (t) => {
+  await app.inject({
+    method: 'POST',
+    url: '/api/projects',
+    payload: { id: 'SIDE', name: 'Chore', color: 'teal' },
+    headers: { 'x-actor': 'me' },
+  })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/SIDE' }))
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' })
   t.after(() => page.close())
   await page.goto(origin + '/#VB')
   await page.locator('[data-task="VB-1"]').waitFor()
-  const item = page.getByRole('link', { name: 'Dự án mẫu' }).first()
-  const box = (await item.boundingBox())!
-  // What is painted at one point of the selected item, read from the screen itself.
-  const painted = async () =>
-    (
-      await page.screenshot({ clip: { x: box.x + box.width - 30, y: box.y + box.height / 2, width: 1, height: 1 } })
+  const sidebar = page.locator('[data-slot="sidebar"]')
+  // What the screen shows at one point of a row.
+  const painted = async (name: string) => {
+    const box = (await page.getByRole('link', { name }).first().boundingBox())!
+    return (
+      await page.screenshot({ clip: { x: box.x + box.width - 20, y: box.y + box.height / 2, width: 1, height: 1 } })
     ).toString('base64')
+  }
   await page.mouse.move(700, 400)
   await page.waitForTimeout(300)
-  const rest = await painted()
-  await page.mouse.move(box.x + 40, box.y + box.height / 2)
-  for (let i = 0; i < 6; i++) {
-    assert.equal(await painted(), rest, `frame ${i} of the hover blinked the selected item`)
-    await page.waitForTimeout(25)
+  const selected = await painted('Dự án mẫu')
+  const plain = await painted('Chore')
+  // Onto a plain row, then straight across to the selected one and back: every frame shows the final colour.
+  const chore = (await page.getByRole('link', { name: 'Chore' }).first().boundingBox())!
+  await page.mouse.move(chore.x + 30, chore.y + chore.height / 2)
+  const hovered = await painted('Chore')
+  assert.notEqual(hovered, plain, 'the hovered row lights up')
+  for (let i = 0; i < 5; i++) {
+    assert.equal(await painted('Chore'), hovered, `frame ${i}: the hovered row changed colour`)
+    assert.equal(await painted('Dự án mẫu'), selected, `frame ${i}: the selected row changed colour`)
   }
-  // Another item still lights up under the pointer.
-  await page.getByRole('link', { name: 'Chờ tôi duyệt' }).first().hover()
-  await page.locator('[data-slot="sidebar"] [data-slot="trigger-highlight"]').waitFor()
+  assert.equal(await sidebar.locator('[data-slot="trigger-highlight"]').count(), 0, 'no animated highlight')
+  await page.mouse.move(700, 400)
+  assert.equal(await painted('Chore'), plain)
 })

@@ -137,7 +137,9 @@ export function App() {
   )
 
   return (
-    <SidebarProvider defaultOpen={!document.cookie.split('; ').includes('sidebar_state=false')}>
+    // Plain hover colours in the sidebar: Animate UI's animated highlight faded and slid between rows, which read as the
+    // sidebar blinking between two colours.
+    <SidebarProvider animateOnHover={false} defaultOpen={!document.cookie.split('; ').includes('sidebar_state=false')}>
       <a
         className="skip-link"
         href="#workspace-content"
