@@ -11,12 +11,12 @@ Nếu công cụ Agent hỗ trợ MCP, dùng server `vibeboard` thay cho các l�
 | `list_projects` | Liệt kê dự án kèm mốc đang làm, các mốc đang mở và nhãn; truyền `path` là thư mục đang làm để tìm dự án khớp `repoPath` |
 | `list_milestones`, `list_labels` | Các mốc (thứ tự, ngày, đã đóng, đang làm) và các nhãn của một dự án; chỉ đọc |
 | `next_task` | Gợi ý việc nên làm tiếp, kèm lịch sử: việc bị trả lại, rồi việc đang làm hoặc chờ duyệt có góp ý mới, rồi task todo: việc thuộc mốc đang làm trước, rồi ưu tiên cao, rồi hạn chót sớm |
-| `get_task` | Đọc task kèm lịch sử và góp ý |
+| `get_task` | Đọc task kèm lịch sử, góp ý và các ảnh trong đó |
 | `list_tasks` | Danh sách rút gọn theo dự án, trạng thái, người phụ trách, `updatedSince`, `milestone`, `label`, `dueBefore`, `q` |
 | `claim_task` | Nhận việc: giao cho agent và chuyển sang in_progress; bị từ chối khi phiên Agent khác đang làm task đó |
 | `update_task` | Sửa trường của task, kể cả `milestone`, `labels`, `dueDate`, `verify`, kèm `comment` nếu cần |
-| `hand_off` | Ghi `result` và `verify`, rồi chuyển sang review; bị từ chối khi chủ dự án có góp ý mà phiên này chưa đọc (gọi `get_task` rồi bàn giao lại) |
-| `add_comment` | Ghi chú mà không đổi task; kèm `question: true` khi cần chủ dự án trả lời mới làm tiếp được |
+| `hand_off` | Ghi `result` và `verify`, rồi chuyển sang review; `images` đính kèm ảnh kết quả từ đường dẫn trên máy; bị từ chối khi chủ dự án có góp ý mà phiên này chưa đọc (gọi `get_task` rồi bàn giao lại) |
+| `add_comment` | Ghi chú mà không đổi task, đính ảnh được qua `images`; kèm `question: true` khi cần chủ dự án trả lời mới làm tiếp được |
 | `create_task`, `create_project` | Tạo task hoặc dự án mới |
 
 Khi công cụ Agent mở phiên, MCP server báo về bảng mỗi 30 giây kèm tên Agent, tên công cụ và thư mục đang làm. Header của bảng hiện Agent nào đang kết nối và đang làm task nào; phiên biến mất khi công cụ đóng hoặc sau 75 giây không báo.
@@ -119,12 +119,14 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 | GET, POST | /projects/:id/labels | Liệt kê nhãn, hoặc tạo nhãn với `name` và `color` |
 | PATCH, DELETE | /labels/:id | Đổi tên, màu, hoặc xóa nhãn khỏi mọi task |
 | GET, POST | /projects/:id/tasks | Liệt kê hoặc tạo task trong dự án |
-| GET | /projects/:id/export | Tệp JSON của dự án: mốc, nhãn, task và lịch sử (`format: "vibeboard-project"`, `version: 1`) |
+| GET | /projects/:id/export | Tệp JSON của dự án: mốc, nhãn, task, lịch sử và ảnh (`format: "vibeboard-project"`, `version: 1`) |
 | POST | /projects/:id/import | Nhập tệp xuất vào dự án chưa có task; chỉ chủ bảng (`X-Actor: me`), Agent nhận 403, dự án đã có task trả 409 |
 | GET | /tasks | Liệt kê task trên nhiều dự án |
 | GET, PATCH, DELETE | /tasks/:id | Đọc, cập nhật hoặc xóa một task |
 | GET | /tasks/:id/events | Lịch sử task: tạo, thay đổi và bình luận, cũ nhất trước |
 | POST | /tasks/:id/comments | Thêm bình luận với `body`, và `question: true` nếu cần chủ dự án trả lời |
+| POST | /attachments?name=… | Tải ảnh lên (nội dung là chính ảnh PNG, JPEG, WebP hoặc GIF, tối đa 10 MB); trả về `id` để chèn `![tên](/api/attachments/<id>)` vào mô tả, kết quả hoặc bình luận |
+| GET | /attachments/:id | Đọc một ảnh |
 | GET | /workspace | Ảnh chụp hiện tại: dự án, task, Agent đang kết nối, 20 hoạt động mới nhất, lần bàn giao của mỗi task đang chờ duyệt, câu hỏi chưa được trả lời (`questions`) và lý do của mỗi task vừa bị trả lại |
 | GET | /guide | Đọc hướng dẫn này |
 | GET | /agent-setup | Địa chỉ API và lệnh chạy MCP server trên máy này |

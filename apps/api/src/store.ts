@@ -1,11 +1,22 @@
+import { randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { defaultProjectColor, exportFormat, nameKey, ownerActor, taskMatches } from '@vibeboard/contracts'
+import {
+  attachmentIds,
+  defaultProjectColor,
+  exportFormat,
+  imageLimits,
+  nameKey,
+  ownerActor,
+  taskMatches,
+} from '@vibeboard/contracts'
 import type {
   ActivityEvent,
+  Attachment,
   FollowUp,
   Handoff,
+  ImageType,
   ImportSummary,
   Label,
   LabelInput,
@@ -31,6 +42,15 @@ import { demoActiveMilestone, demoLabels, demoMilestones, demoProject, demoTasks
 
 /** Times and history a task keeps when it comes from an export. */
 type ImportedTask = Pick<ProjectImport['tasks'][number], 'createdAt' | 'updatedAt' | 'updatedBy' | 'events'>
+
+/** An image's type, read from its first bytes rather than trusted from its name or headers. */
+function imageType(data: Buffer): ImageType | undefined {
+  if (data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png'
+  if (data.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'image/jpeg'
+  if (/^GIF8[79]a/.test(data.toString('latin1', 0, 6))) return 'image/gif'
+  if (data.toString('latin1', 0, 4) === 'RIFF' && data.toString('latin1', 8, 12) === 'WEBP') return 'image/webp'
+  return undefined
+}
 
 export class StoreError extends Error {
   readonly statusCode: number
@@ -289,6 +309,31 @@ export function openStore(filename: string, seedDemo = true) {
   }
 
   /** `imported` keeps a task's times and history from an export instead of starting them now. */
+  function insertAttachment(name: string, data: Buffer): Attachment {
+    const type = imageType(data)
+    if (!type) throw new StoreError(400, 'Chỉ nhận ảnh PNG, JPEG, WebP hoặc GIF.')
+    if (data.length > imageLimits.bytes) throw new StoreError(413, 'Ảnh tối đa 10 MB.')
+    const image = {
+      id: randomUUID(),
+      name: name.trim().slice(0, imageLimits.name) || 'Ảnh',
+      type,
+      size: data.length,
+      createdAt: new Date().toISOString(),
+    }
+    db.prepare('INSERT INTO attachments (id, name, type, data, createdAt) VALUES (?, ?, ?, ?, ?)').run(
+      image.id,
+      image.name,
+      type,
+      data,
+      image.createdAt,
+    )
+    return image
+  }
+  /** Images just uploaded belong to the first task whose text shows them, and go when it is deleted. */
+  function linkAttachments(taskId: string, ...texts: string[]) {
+    for (const id of attachmentIds(...texts))
+      db.prepare('UPDATE attachments SET taskId = ? WHERE id = ? AND taskId IS NULL').run(taskId, id)
+  }
   /** Follows a task's status: the session that starts it holds it, and nobody does once no Agent is working on it. */
   function updateClaim(t: Task, started: boolean, actor: string, sessionId?: string) {
     if (t.status !== 'in_progress' || t.assignee !== 'agent')
@@ -330,6 +375,7 @@ export function openStore(filename: string, seedDemo = true) {
       topRank(t.status),
     )
     setLabels(id, labelIds(projectId, t.labels))
+    linkAttachments(id, t.description, t.result, t.verify, ...(imported?.events ?? []).map((e) => e.body))
     if (!imported?.events.length) insertEvent(id, actor, 'created', '', [], createdAt)
     for (const e of imported?.events ?? [])
       insertEvent(id, e.actor, e.kind, e.body, e.changes, new Date(e.createdAt).toISOString(), e.question)
@@ -353,6 +399,10 @@ export function openStore(filename: string, seedDemo = true) {
         for (const example of demoTasks) insertTask(demoProject.id, example, seedActor)
       }
       db.exec(`PRAGMA user_version = ${migrations.length}`)
+      // Images uploaded into a text that was never saved.
+      db.prepare('DELETE FROM attachments WHERE taskId IS NULL AND createdAt < ?').run(
+        new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+      )
     })
   } catch (error) {
     db.close()
@@ -486,6 +536,12 @@ export function openStore(filename: string, seedDemo = true) {
         updateClaim(created, true, actor, sessionId)
         return created
       }),
+    addAttachment: insertAttachment,
+    attachment(id: string) {
+      const row = db.prepare('SELECT type, data FROM attachments WHERE id = ?').get(id)
+      if (!row) throw new StoreError(404, 'Không tìm thấy ảnh.')
+      return { type: row.type as ImageType, data: Buffer.from(row.data as Uint8Array) }
+    },
     /** The Agent session working on a task, if one claimed it. */
     claim(id: string) {
       return db.prepare('SELECT sessionId, actor FROM task_claims WHERE taskId = ?').get(id) as
@@ -499,6 +555,9 @@ export function openStore(filename: string, seedDemo = true) {
       const p = project(id)
       const history = db.prepare(
         'SELECT actor, kind, body, changes, createdAt, question FROM task_events WHERE taskId = ? ORDER BY id',
+      )
+      const images = db.prepare(
+        'SELECT a.id, a.name, a.data FROM attachments a JOIN tasks t ON t.id = a.taskId WHERE t.projectId = ?',
       )
       return {
         format: exportFormat,
@@ -532,6 +591,11 @@ export function openStore(filename: string, seedDemo = true) {
                 question,
               })),
           })),
+        attachments: images.all(id).map(({ id: imageId, name, data }) => ({
+          id: imageId as string,
+          name: name as string,
+          data: Buffer.from(data as Uint8Array).toString('base64'),
+        })),
       } satisfies ProjectExport
     },
     /**
@@ -573,9 +637,23 @@ export function openStore(filename: string, seedDemo = true) {
           )
         // The project has no tasks, so numbering can start over: the first task in the file becomes ID-1.
         db.prepare('UPDATE projects SET nextNumber = 1 WHERE id = ?').run(id)
+        // Images get new ids, as the ones in the file may still be in use by the project they were exported from.
+        const imageIds = new Map(
+          data.attachments.map((image) => [
+            image.id,
+            insertAttachment(image.name, Buffer.from(image.data, 'base64')).id,
+          ]),
+        )
+        const own = (text: string) =>
+          attachmentIds(text).reduce((result, old) => result.replaceAll(old, imageIds.get(old) ?? old), text)
         let events = 0
         for (const { createdAt, updatedAt, updatedBy, events: history, ...t } of data.tasks) {
-          insertTask(id, t, actor, { createdAt, updatedAt, updatedBy, events: history })
+          insertTask(
+            id,
+            { ...t, description: own(t.description), result: own(t.result), verify: own(t.verify) },
+            actor,
+            { createdAt, updatedAt, updatedBy, events: history.map((e) => ({ ...e, body: own(e.body) })) },
+          )
           events += Math.max(history.length, 1)
         }
         return { tasks: data.tasks.length, events, createdMilestones, createdLabels }
@@ -668,6 +746,7 @@ export function openStore(filename: string, seedDemo = true) {
     addComment(id: string, body: string, actor: string, question = false) {
       return transaction(() => {
         task(id)
+        linkAttachments(id, body)
         // Only an Agent asks; the owner's comments are the answers.
         return insertEvent(id, actor, 'comment', body, [], undefined, question && actor !== ownerActor)
       })
@@ -742,6 +821,7 @@ export function openStore(filename: string, seedDemo = true) {
         if (nextLabels !== undefined) setLabels(id, nextLabels)
         if (diff.length) insertEvent(id, actor, 'updated', comment, diff)
         else if (comment) insertEvent(id, actor, 'comment', comment)
+        linkAttachments(id, t.description, t.result, t.verify, comment)
         const updated = task(id)
         updateClaim(updated, changes.status === 'in_progress', actor, sessionId)
         return updated

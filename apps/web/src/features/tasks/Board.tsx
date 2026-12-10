@@ -6,7 +6,15 @@ import { Feedback } from '@dnd-kit/dom'
 import { ScrollFade } from '@animate-ui/react/primitives/effects/scroll-fade'
 import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number'
 import { spring, toCssTiming, useTempoTransition } from '@animate-ui/react/utils/motion'
-import { statuses, type Handoff, type Label, type Question, type Status, type Task } from '@vibeboard/contracts'
+import {
+  statuses,
+  withoutImages,
+  type Handoff,
+  type Label,
+  type Question,
+  type Status,
+  type Task,
+} from '@vibeboard/contracts'
 import { isAgent } from '@/components/app/ActorName'
 import {
   DueTag,
@@ -174,7 +182,11 @@ function TaskCard({
                 · {task.milestone}
               </span>
             )}
-            {question ? <QuestionTag question={question.body} /> : returned && <ReturnedTag reason={returned.note} />}
+            {question ? (
+              <QuestionTag question={withoutImages(question.body)} />
+            ) : (
+              returned && <ReturnedTag reason={withoutImages(returned.note)} />
+            )}
           </span>
           {task.priority !== 'normal' && <PriorityTag priority={task.priority} />}
         </div>

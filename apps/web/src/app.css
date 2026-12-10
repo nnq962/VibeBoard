@@ -335,6 +335,12 @@ textarea,
   .rich-text blockquote {
     @apply my-2 border-l-2 pl-3 text-muted-foreground;
   }
+  .rich-image {
+    @apply inline-block max-w-full align-top;
+  }
+  .rich-image img {
+    @apply max-h-96 max-w-full rounded-lg border;
+  }
   .rich-text hr {
     @apply my-3;
   }
@@ -404,7 +410,7 @@ textarea,
     @apply flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5;
   }
   .activity-body {
-    @apply rounded-lg bg-muted px-3 py-2 leading-relaxed whitespace-pre-wrap wrap-anywhere;
+    @apply rounded-lg bg-muted px-3 py-2;
   }
 }
 

@@ -208,8 +208,8 @@ function ReviewItem({
         )}
       </div>
       {handoff?.note && (
-        <blockquote className="line-clamp-3 border-l-2 pl-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground wrap-anywhere">
-          {handoff.note}
+        <blockquote className="border-l-2 pl-3">
+          <RichText text={handoff.note} className="max-h-40 overflow-hidden text-muted-foreground" />
         </blockquote>
       )}
       {error && <ActionError title={'Chưa xử lý được ' + task.id} message={error} className="" />}
@@ -232,6 +232,7 @@ function ReviewItem({
               error={fieldError}
               limit={taskLimits.comment}
               trimCount
+              images
               rows={3}
               autoFocus
               disabled={!!busy}
@@ -366,6 +367,7 @@ function QuestionItem({
           error={fieldError}
           limit={taskLimits.comment}
           trimCount
+          images
           rows={2}
           disabled={busy}
           placeholder="Viết câu trả lời cho Agent"

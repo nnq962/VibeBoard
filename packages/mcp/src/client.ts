@@ -1,7 +1,13 @@
+import { readFile, stat } from 'node:fs/promises'
+import { basename, resolve } from 'node:path'
 import {
   actorHeader,
+  attachmentIds,
+  imageLimits,
+  imageMarkdown,
   ownerActor,
   sessionHeader,
+  type Attachment,
   type Task,
   type TaskChange,
   type TaskEvent,
@@ -24,6 +30,17 @@ export class VibeBoardError extends Error {
     this.status = status
   }
 }
+
+/** Larger images, or more of them, would crowd out the Agent's context. */
+const maxImages = 8
+const maxImageBytes = 3.5 * 1024 * 1024
+const uploadTypes = new Map([
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['webp', 'image/webp'],
+  ['gif', 'image/gif'],
+])
 
 /** Owner edits that change what is being asked for, so the Agent has to read them like a comment. */
 const requirements = new Map<TaskChange['field'], string>([
@@ -53,6 +70,19 @@ export function createClient({ baseUrl, actor, sessionId }: ClientOptions) {
   const read = new Map<string, number>()
 
   async function call<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
+    const response = await request(
+      path,
+      method,
+      data === undefined ? undefined : { type: 'application/json', content: JSON.stringify(data) },
+    )
+    return (response.status === 204 ? undefined : await response.json()) as T
+  }
+
+  async function request(
+    path: string,
+    method = 'GET',
+    body?: { type: string; content: string | Uint8Array<ArrayBuffer> },
+  ) {
     let response: Response
     try {
       response = await fetch(root + path, {
@@ -60,9 +90,9 @@ export function createClient({ baseUrl, actor, sessionId }: ClientOptions) {
         headers: {
           [actorHeader]: actor,
           ...(sessionId ? { [sessionHeader]: sessionId } : {}),
-          ...(data === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(body ? { 'Content-Type': body.type } : {}),
         },
-        body: data === undefined ? undefined : JSON.stringify(data),
+        body: body?.content,
       })
     } catch {
       throw new VibeBoardError(
@@ -71,14 +101,50 @@ export function createClient({ baseUrl, actor, sessionId }: ClientOptions) {
       )
     }
     if (!response.ok) {
-      const body = (await response.json().catch(() => ({}))) as {
+      const failure = (await response.json().catch(() => ({}))) as {
         error?: string
         issues?: { field: string; message: string }[]
       }
-      const issues = body.issues?.length ? ' ' + body.issues.map((i) => `${i.field}: ${i.message}`).join('; ') : ''
-      throw new VibeBoardError((body.error ?? `VibeBoard trả về lỗi ${response.status}.`) + issues, response.status)
+      const issues = failure.issues?.length
+        ? ' ' + failure.issues.map((i) => `${i.field}: ${i.message}`).join('; ')
+        : ''
+      throw new VibeBoardError((failure.error ?? `VibeBoard trả về lỗi ${response.status}.`) + issues, response.status)
     }
-    return (response.status === 204 ? undefined : await response.json()) as T
+    return response
+  }
+
+  /** Images a task and its history show, newest last; `left` counts those left out to keep the answer small. */
+  async function images({ task, events }: { task: Task; events: TaskEvent[] }) {
+    const ids = attachmentIds(task.description, task.result, task.verify, ...events.map((event) => event.body))
+    const shown: { id: string; type: string; data: string }[] = []
+    for (const id of ids.slice(-maxImages)) {
+      const response = await request('/attachments/' + id).catch(() => undefined)
+      const data = response && Buffer.from(await response.arrayBuffer())
+      if (data && data.length <= maxImageBytes)
+        shown.push({ id, type: response.headers.get('content-type') ?? 'image/png', data: data.toString('base64') })
+    }
+    return { shown, left: ids.length - shown.length }
+  }
+
+  /** Uploads image files from this machine and returns the Markdown that shows them. */
+  async function upload(paths: string[]) {
+    const files = await Promise.all(
+      paths.map(async (path) => {
+        const file = resolve(path)
+        const type = uploadTypes.get(file.toLowerCase().split('.').at(-1)!)
+        if (!type) throw new VibeBoardError(`${path} không phải ảnh PNG, JPEG, WebP hoặc GIF.`, 400)
+        const info = await stat(file).catch(() => undefined)
+        if (!info?.isFile()) throw new VibeBoardError(`Không đọc được ảnh ${path}.`, 400)
+        if (info.size > imageLimits.bytes) throw new VibeBoardError(`${path} lớn hơn 10 MB.`, 400)
+        return { name: basename(file), type, content: new Uint8Array(await readFile(file)) }
+      }),
+    )
+    const uploaded: string[] = []
+    for (const { name, ...body } of files) {
+      const response = await request('/attachments?' + new URLSearchParams({ name }), 'POST', body)
+      uploaded.push(imageMarkdown((await response.json()) as Attachment))
+    }
+    return uploaded.join('\n\n')
   }
 
   /** A task together with its history, so feedback from the owner is never missed. */
@@ -120,5 +186,5 @@ export function createClient({ baseUrl, actor, sessionId }: ClientOptions) {
     )
   }
 
-  return { call, withHistory, change, unread }
+  return { call, withHistory, change, unread, images, upload }
 }

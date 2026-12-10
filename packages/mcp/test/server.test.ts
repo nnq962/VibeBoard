@@ -1,9 +1,13 @@
 import { strict as assert } from 'node:assert'
 import { randomUUID } from 'node:crypto'
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { buildApp } from '../../../apps/api/src/app.ts'
+import { attachmentIds, imageMarkdown } from '@vibeboard/contracts'
 import { createClient } from '../src/client.ts'
 import { startPresence } from '../src/presence.ts'
 import { createServer } from '../src/server.ts'
@@ -427,4 +431,57 @@ test('an Agent asks the owner a question that stays open until it is answered', 
   await call('hand_off', { id: 'ASK-2', result: 'Xong' })
   await owner('PATCH', '/api/tasks/ASK-2', { status: 'in_progress' })
   assert.deepEqual(await open(), [])
+})
+
+test('images travel with a task: uploaded, read by an Agent, exported, imported and deleted with it', async (t) => {
+  const { client, call } = await connect()
+  t.after(() => client.close())
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  )
+  const upload = (payload: Buffer, type = 'image/png') =>
+    app.inject({ method: 'POST', url: '/api/attachments?name=loi%5D.png', payload, headers: { 'content-type': type } })
+  assert.equal((await upload(Buffer.from('<svg onload=alert(1)>'))).statusCode, 400)
+  assert.equal((await upload(png, 'image/svg+xml')).statusCode, 415)
+  const image = (await upload(png)).json()
+  const served = await app.inject('/api/attachments/' + image.id)
+  assert.equal(served.headers['content-type'], 'image/png')
+  assert.equal(served.headers['x-content-type-options'], 'nosniff')
+  assert.deepEqual(served.rawPayload, png)
+
+  await owner('POST', '/api/projects', { id: 'IMG', name: 'Ảnh' })
+  await owner('POST', '/api/projects/IMG/tasks', {
+    title: 'Lỗi hiển thị',
+    description: 'Bị lệch ' + imageMarkdown(image),
+  })
+  type Content = { type: string; data?: string; mimeType?: string }[]
+  const read = async (name: string) =>
+    ((await client.callTool({ name, arguments: { id: 'IMG-1' } })).content as Content).filter((c) => c.type === 'image')
+  assert.deepEqual(await read('get_task'), [{ type: 'image', data: png.toString('base64'), mimeType: 'image/png' }])
+  assert.equal((await read('claim_task')).length, 1)
+
+  // The Agent attaches files from the machine it runs on; anything but an image is refused and nothing is sent.
+  const folder = await mkdtemp(join(tmpdir(), 'vibeboard-'))
+  const file = join(folder, 'sau-khi-sua.png')
+  await writeFile(file, png)
+  await writeFile(join(folder, 'secret.txt'), 'x')
+  for (const bad of [join(folder, 'secret.txt'), join(folder, 'missing.png')])
+    assert.equal((await call('add_comment', { id: 'IMG-1', body: 'Đây', images: [bad] })).error, true)
+  assert.equal((await call('add_comment', { id: 'IMG-1', body: 'Đang sửa', images: [file] })).error, false)
+  assert.equal((await call('hand_off', { id: 'IMG-1', result: 'Đã căn lại', images: [file] })).error, false)
+  assert.match((await app.inject('/api/tasks/IMG-1')).json().result, /^Đã căn lại\n\n!\[sau-khi-sua\.png\]/)
+  assert.equal((await read('get_task')).length, 3)
+
+  const exported = (await app.inject('/api/projects/IMG/export')).json()
+  assert.equal(exported.attachments.length, 3)
+  await owner('POST', '/api/projects', { id: 'CPY', name: 'Bản sao' })
+  assert.equal((await owner('POST', '/api/projects/CPY/import', exported)).statusCode, 201)
+  // Deleting a task takes its images; the copy has its own.
+  await owner('DELETE', '/api/tasks/IMG-1')
+  assert.equal((await app.inject('/api/attachments/' + image.id)).statusCode, 404)
+  const copy = (await app.inject('/api/tasks/CPY-1')).json()
+  const [copied] = attachmentIds(copy.description)
+  assert.notEqual(copied, image.id)
+  assert.equal((await app.inject('/api/attachments/' + copied)).statusCode, 200)
 })

@@ -85,6 +85,12 @@ const components: Components = {
       <table>{children}</table>
     </div>
   ),
+  img: ({ src, alt }) =>
+    typeof src === 'string' ? (
+      <a href={src} target="_blank" rel="noreferrer" className="rich-image" title="Mở ảnh đầy đủ">
+        <img src={src} alt={alt ?? ''} loading="lazy" />
+      </a>
+    ) : null,
   a: ({ href = '', children }) => {
     // In-page links would change the hash, which this app uses to navigate between pages.
     const external = /^(https?:|mailto:)/.test(href)

@@ -54,6 +54,26 @@ export const createComment = z.strictObject({
   question: z.boolean().default(false),
 })
 
+export const imageTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
+export type ImageType = (typeof imageTypes)[number]
+export const imageLimits = { bytes: 10 * 1024 * 1024, name: 120 } as const
+
+/** Ids of the uploaded images a text shows, in order, each once. */
+export function attachmentIds(...texts: string[]) {
+  const found = texts.join('\n').matchAll(/\/api\/attachments\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/g)
+  return [...new Set(Array.from(found, (match) => match[1]!))]
+}
+
+/** Markdown that shows an uploaded image. Brackets in its name would end the alt text early. */
+export function imageMarkdown(image: { id: string; name: string }) {
+  return `![${image.name.replace(/[[\]\\\n]/g, ' ').trim() || 'Ảnh'}](/api/attachments/${image.id})`
+}
+
+/** Markdown for a place that shows plain text: images become "[ảnh]". */
+export function withoutImages(text: string) {
+  return text.replace(/!\[[^\]]*\]\([^)]*\)/g, '[ảnh]')
+}
+
 /** Drops Vietnamese diacritics so "Đăng nhập" can be matched or turned into an ASCII code. */
 export function stripDiacritics(text: string) {
   return text
@@ -281,6 +301,10 @@ export const projectExport = z.object({
       }),
     )
     .max(10_000, 'Một tệp nhập tối đa 10.000 công việc.'),
+  /** Images the tasks show, as base64. */
+  attachments: z
+    .array(z.object({ id: z.uuid(), name: z.string().max(imageLimits.name), data: z.base64() }))
+    .default([]),
 })
 export type ProjectExport = z.input<typeof projectExport>
 export type ProjectImport = z.output<typeof projectExport>
@@ -362,6 +386,15 @@ export interface TaskEvent {
   /** An Agent's comment that asks the owner something. */
   question: boolean
   changes: TaskChange[]
+  createdAt: string
+}
+
+/** An uploaded image; the text that shows it holds its Markdown. */
+export interface Attachment {
+  id: string
+  name: string
+  type: ImageType
+  size: number
   createdAt: string
 }
 

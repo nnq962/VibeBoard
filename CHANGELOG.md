@@ -2,6 +2,11 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.11.0 · 2026-12-11
+
+- Đính ảnh vào mô tả, kết quả và bình luận: dán, kéo thả hoặc bấm "Thêm ảnh". Agent xem được ảnh khi mở task và gửi lại ảnh kết quả khi bàn giao. Ảnh đi theo khi xuất, nhập dự án và bị xóa cùng task.
+- Bình luận trong chi tiết công việc hiện dạng Markdown như mô tả và kết quả.
+
 ## 1.10.0 · 2026-12-11
 
 - Agent hỏi được bạn bằng câu hỏi riêng: thẻ Kanban hiện nhãn "Cần bạn trả lời", câu hỏi nằm đầu mục Chờ tôi duyệt kèm ô trả lời ngay tại đó. Trả lời xong thì nhãn tự hết.

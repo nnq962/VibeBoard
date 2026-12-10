@@ -16,6 +16,8 @@ import {
   createProject,
   createTask,
   defaultActor,
+  imageLimits,
+  imageTypes,
   ownerActor,
   projectExport,
   sessionHeader,
@@ -124,6 +126,9 @@ export function buildApp({
     return reply.code(status).send({ error: status >= 500 ? 'Không thể xử lý yêu cầu.' : error.message })
   })
 
+  // Uploaded images arrive as they are, not as JSON.
+  app.addContentTypeParser([...imageTypes], { parseAs: 'buffer' }, (_request, body, done) => done(null, body))
+
   app.get('/api/health', async () => ({ status: 'ok', version: packageJson.version }))
   app.get('/api/guide', async (_request, reply) =>
     reply.type('text/plain; charset=utf-8').send(readFileSync(guide, 'utf8')),
@@ -197,7 +202,7 @@ export function buildApp({
     return data
   })
   // Imports may mark tasks done and rewrite history times, so only the board owner may run them.
-  app.post<ById>('/api/projects/:id/import', { bodyLimit: 32 * 1024 * 1024 }, async (request, reply) => {
+  app.post<ById>('/api/projects/:id/import', { bodyLimit: 256 * 1024 * 1024 }, async (request, reply) => {
     if (actorOf(request) !== ownerActor)
       throw new StoreError(403, 'Chỉ chủ bảng được nhập dữ liệu vào dự án. Agent không dùng được thao tác này.')
     store.project(request.params.id)
@@ -231,6 +236,27 @@ export function buildApp({
   app.delete<ById>('/api/tasks/:id', async (request, reply) => {
     store.deleteTask(request.params.id)
     return reply.code(204).send()
+  })
+
+  app.post<{ Querystring: { name?: string } }>(
+    '/api/attachments',
+    { bodyLimit: imageLimits.bytes },
+    async (request, reply) => {
+      if (!Buffer.isBuffer(request.body)) throw new StoreError(415, 'Gửi ảnh PNG, JPEG, WebP hoặc GIF.')
+      return reply.code(201).send(store.addAttachment(String(request.query.name ?? ''), request.body))
+    },
+  )
+  app.get<ById>('/api/attachments/:id', async (request, reply) => {
+    const { type, data } = store.attachment(request.params.id)
+    return reply
+      .type(type)
+      .headers({
+        // An image never changes under its id.
+        'Cache-Control': 'private, max-age=31536000, immutable',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+      })
+      .send(data)
   })
 
   if (serveWeb && existsSync(webDist)) app.register(fastifyStatic, { root: webDist })

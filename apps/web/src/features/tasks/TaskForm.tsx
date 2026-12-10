@@ -225,6 +225,7 @@ export function TaskForm({
         <Textarea
           {...feedback.field('description')}
           label="Mô tả"
+          images
           value={values.description}
           limit={taskLimits.description}
           onChange={(v) => field('description', v)}
@@ -289,6 +290,7 @@ export function TaskForm({
           <Textarea
             {...feedback.field('result')}
             label="Kết quả thực hiện"
+            images
             value={values.result}
             limit={taskLimits.result}
             onChange={(v) => field('result', v)}

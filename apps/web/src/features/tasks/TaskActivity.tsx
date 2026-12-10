@@ -4,6 +4,7 @@ import { taskLimits, type Task, type TaskEvent } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
 import { ActorName } from '@/components/app/ActorName'
 import { eventSummary } from '@/components/app/event-summary'
+import { RichText } from '@/components/app/RichText'
 import { Textarea } from '@/components/app/form-fields'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
@@ -24,7 +25,11 @@ function ActivityList({ events }: { events: TaskEvent[] }) {
               {time.format(new Date(event.createdAt))}
             </time>
           </div>
-          {event.body && <p className="activity-body">{event.body}</p>}
+          {event.body && (
+            <div className="activity-body">
+              <RichText text={event.body} />
+            </div>
+          )}
         </li>
       ))}
     </ol>
@@ -141,6 +146,7 @@ export function TaskActivity({
           error={fieldError}
           limit={taskLimits.comment}
           trimCount
+          images
           rows={3}
           disabled={!!busy}
           placeholder={task.status === 'review' ? 'Góp ý hoặc nội dung cần sửa' : 'Viết bình luận'}

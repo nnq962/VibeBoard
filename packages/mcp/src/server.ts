@@ -26,10 +26,10 @@ export type Options = ClientOptions
 
 const instructions = `VibeBoard là bảng công việc chung giữa chủ dự án và Agent. Quy trình:
 1. Tìm dự án: list_projects với path là thư mục đang làm việc. Kết quả có mốc đang làm (activeMilestone), các mốc đang mở và các nhãn của dự án. Nếu chưa có dự án nào khớp, hỏi chủ dự án trước khi tạo.
-2. Lấy việc: next_task (ưu tiên việc bị trả lại hoặc có góp ý mới, rồi việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
+2. Lấy việc: next_task (ưu tiên việc bị trả lại hoặc có góp ý mới, rồi việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. get_task và claim_task kèm cả ảnh trong task. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
 3. claim_task trước khi bắt tay vào làm; task mà phiên Agent khác đang làm thì không nhận được, hãy chọn việc khác. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới.
 4. Trong lúc làm, add_comment để ghi lại quyết định quan trọng. Khi cần chủ dự án trả lời mới làm tiếp được, add_comment với question: true rồi dừng lại chờ.
-5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
+5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Việc sửa giao diện thì kèm ảnh chụp kết quả qua images. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
 Chỉ chủ dự án được duyệt sang done. Khi một thao tác báo xung đột phiên bản, đọc lại task bằng get_task rồi quyết định có gửi lại hay không.`
 
 const priorityRank: Record<Priority, number> = { high: 0, normal: 1, low: 2 }
@@ -59,6 +59,14 @@ function brief(task: Task) {
   return { id, projectId, title, status, priority, assignee, milestone, labels, dueDate, version, updatedAt, updatedBy }
 }
 
+const imagePaths = z
+  .array(z.string().min(1))
+  .max(8)
+  .optional()
+  .describe(
+    'Đường dẫn tuyệt đối của ảnh trên máy (PNG, JPEG, WebP, GIF) để đính kèm, ví dụ ảnh chụp giao diện sau khi sửa',
+  )
+
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Ngày dạng YYYY-MM-DD')
 /** Fields for create_task and update_task beyond the basics; names must already exist in the project. */
 const planningFields = {
@@ -82,9 +90,26 @@ function text(value: unknown, note?: string): CallToolResult {
 }
 
 export function createServer({ baseUrl, actor, sessionId }: Options) {
-  const { call, withHistory, change, unread } = createClient({ baseUrl, actor, sessionId })
+  const { call, withHistory, change, unread, images, upload } = createClient({ baseUrl, actor, sessionId })
 
   const server = new McpServer({ name: 'vibeboard', version: packageJson.version }, { instructions })
+
+  /** A task and its history, followed by the images they show. */
+  async function withImages(detail: Awaited<ReturnType<typeof withHistory>>): Promise<CallToolResult> {
+    const { shown, left } = await images(detail)
+    const result = text(detail)
+    for (const image of shown)
+      result.content.push(
+        { type: 'text', text: 'Ảnh /api/attachments/' + image.id + ':' },
+        { type: 'image', data: image.data, mimeType: image.type },
+      )
+    if (left)
+      result.content.push({
+        type: 'text',
+        text: `Còn ${left} ảnh quá lớn, quá cũ hoặc không tải được nên không kèm ở đây.`,
+      })
+    return result
+  }
 
   /** Refuses to put a task up for review while the owner has said something this session has not read. */
   async function requireRead(id: string) {
@@ -219,7 +244,7 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
       inputSchema: { id: taskId },
       readOnly: true,
     },
-    async ({ id }) => text(await withHistory(id)),
+    async ({ id }) => withImages(await withHistory(id)),
   )
 
   tool(
@@ -343,7 +368,7 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
       const current = await call<Task>('/tasks/' + id)
       if (current.status === 'done') throw new VibeBoardError(`${id} đã hoàn tất. Hỏi chủ dự án trước khi mở lại.`, 409)
       await change(id, { status: 'in_progress', assignee: 'agent', comment }, current.version)
-      return text(await withHistory(id))
+      return withImages(await withHistory(id))
     },
   )
 
@@ -394,12 +419,14 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
           .optional()
           .describe('Các bước chủ dự án làm để tự thấy kết quả: mở ở đâu, bấm gì, thấy gì'),
         comment: z.string().max(taskLimits.comment).optional().describe('Điều cần chủ dự án chú ý khi duyệt'),
+        images: imagePaths,
       },
     },
-    async ({ id, result, verify, comment }) => {
+    async ({ id, result, verify, comment, images: paths }) => {
       // The version is read before the check, so an owner edit that lands in between is a conflict, not lost.
       const { version } = await call<Task>('/tasks/' + id)
       await requireRead(id)
+      if (paths?.length) result += '\n\n' + (await upload(paths))
       const task = await change(id, { status: 'review', result, verify, comment }, version)
       return text(brief(task), `${id} đã chuyển sang review. Chủ dự án sẽ duyệt hoặc trả lại kèm góp ý.`)
     },
@@ -414,10 +441,12 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
       inputSchema: {
         id: taskId,
         body: z.string().min(1).max(taskLimits.comment),
+        images: imagePaths,
         question: z.boolean().optional().describe('true khi cần chủ dự án trả lời mới làm tiếp được'),
       },
     },
-    async ({ id, body, question }) => {
+    async ({ id, body, question, images: paths }) => {
+      if (paths?.length) body += '\n\n' + (await upload(paths))
       const event = await call<TaskEvent>('/tasks/' + id + '/comments', 'POST', {
         body,
         // Left out otherwise, so a board still running an older version takes an ordinary comment.

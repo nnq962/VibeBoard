@@ -1,7 +1,18 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+} from 'react'
+import { attachmentIds, imageMarkdown, imageTypes } from '@vibeboard/contracts'
+import { Button } from '@/components/ui/button'
 import { Input as BaseInput } from '@/components/ui/input'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
-import { ErrorIcon } from '@/icons'
+import { ErrorIcon, UploadIcon } from '@/icons'
+import { messageOf, uploadImage } from '@/lib/api'
 import {
   Select,
   SelectContent,
@@ -12,6 +23,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea as BaseTextarea } from '@/components/ui/textarea'
+import { toast } from '@/components/ui/toast'
 
 interface FieldProps {
   label: string
@@ -35,8 +47,11 @@ function LabeledField({
   required,
   length,
   limit,
+  action,
   children,
 }: FieldProps & {
+  /** A control at the end of the label's line. */
+  action?: ReactNode
   length?: number
   limit?: number
   children: (props: ControlAttributes) => ReactNode
@@ -64,6 +79,7 @@ function LabeledField({
             {quantity.format(length)} / {quantity.format(limit)}
           </span>
         )}
+        {action}
       </div>
       {children({
         id,
@@ -136,28 +152,137 @@ export function Textarea({
   required,
   limit,
   trimCount,
+  images,
   ...props
 }: TextFieldProps & {
   trimCount?: boolean
+  /** Takes images pasted, dropped or chosen, uploads them and puts their Markdown in the text. */
+  images?: boolean
 } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, keyof TextFieldProps>) {
+  const control = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const [uploads, setUploads] = useState(0)
+  const [dropping, setDropping] = useState(false)
+  // The text may change while an image uploads, so it goes into the latest one.
+  const latest = useRef(value)
+  useLayoutEffect(() => {
+    latest.current = value
+  }, [value])
+  const shown = images ? attachmentIds(value) : []
+
+  function insert(markdown: string) {
+    const text = latest.current
+    const at = control.current?.selectionEnd ?? text.length
+    const before = text.slice(0, at)
+    const after = text.slice(at)
+    const start = before + (before && !before.endsWith('\n') ? '\n' : '') + markdown + '\n'
+    latest.current = start + after.replace(/^\n/, '')
+    onChange(latest.current)
+    // Once React has put the new text in, the caret goes after the image.
+    requestAnimationFrame(() => control.current?.setSelectionRange(start.length, start.length))
+  }
+  async function attach(files: File[]) {
+    setUploads((count) => count + 1)
+    for (const file of files) {
+      try {
+        insert(imageMarkdown(await uploadImage(file)))
+      } catch (error) {
+        toast.add({ type: 'error', title: 'Chưa đính được ' + file.name, description: messageOf(error) })
+      }
+    }
+    setUploads((count) => count - 1)
+  }
+  const pictures = (files: FileList) => Array.from(files).filter((file) => file.type.startsWith('image/'))
+
   return (
     <LabeledField
       label={label}
       hint={hint}
       error={error}
       required={required}
+      action={
+        images && (
+          <>
+            <input
+              ref={picker}
+              type="file"
+              accept={imageTypes.join()}
+              multiple
+              hidden
+              onChange={(event) => {
+                const files = pictures(event.target.files!)
+                event.target.value = ''
+                if (files.length) void attach(files)
+              }}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="ml-auto text-muted-foreground"
+              disabled={props.disabled || uploads > 0}
+              title="Chọn ảnh, hoặc dán hay kéo ảnh vào ô này"
+              aria-label={'Thêm ảnh vào ' + label}
+              onClick={() => picker.current?.click()}
+            >
+              <UploadIcon />
+              <span aria-live="polite">{uploads ? 'Đang tải ảnh…' : 'Thêm ảnh'}</span>
+            </Button>
+          </>
+        )
+      }
       length={trimCount ? value.trim().length : value.length}
       limit={limit}
     >
       {(attributes) => (
-        <BaseTextarea
-          {...props}
-          {...attributes}
-          className="max-h-64 resize-y text-foreground"
-          value={value}
-          required={required}
-          onChange={(event) => onChange(event.target.value)}
-        />
+        <>
+          <BaseTextarea
+            {...props}
+            {...attributes}
+            ref={control}
+            data-dropping={dropping || undefined}
+            {...(images &&
+              ({
+                onPaste: (event) => {
+                  // Text copied from a document may bring a picture of itself along; the text is what is meant.
+                  const files = pictures(event.clipboardData.files)
+                  if (!files.length || event.clipboardData.types.includes('text/plain')) return
+                  event.preventDefault()
+                  void attach(files)
+                },
+                onDragOver: (event) => {
+                  if (!event.dataTransfer.types.includes('Files')) return
+                  event.preventDefault()
+                  setDropping(true)
+                },
+                onDragLeave: () => setDropping(false),
+                onDrop: (event) => {
+                  setDropping(false)
+                  if (!event.dataTransfer.files.length) return
+                  // Any other file would open in place of the board.
+                  event.preventDefault()
+                  const files = pictures(event.dataTransfer.files)
+                  if (files.length) void attach(files)
+                },
+              } satisfies TextareaHTMLAttributes<HTMLTextAreaElement>))}
+            className="max-h-64 resize-y text-foreground data-dropping:border-ring data-dropping:ring-3 data-dropping:ring-ring/50"
+            value={value}
+            required={required}
+            onChange={(event) => onChange(event.target.value)}
+          />
+          {shown.length > 0 && (
+            <div className="flex flex-wrap gap-1.5" aria-label={'Ảnh trong ' + label} role="group">
+              {shown.map((id) => (
+                <img
+                  key={id}
+                  src={'/api/attachments/' + id}
+                  alt=""
+                  className="size-14 rounded-md border object-cover"
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </LabeledField>
   )

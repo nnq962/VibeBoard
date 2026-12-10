@@ -2095,7 +2095,7 @@ test('a question from an Agent shows on its card and is answered in the review i
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await item.getByRole('button', { name: 'Gửi trả lời' }).click()
   await item.getByText('Nhập câu trả lời.').waitFor()
-  await item.getByLabel('Trả lời').fill('Màu xanh')
+  await item.getByRole('textbox', { name: 'Trả lời' }).fill('Màu xanh')
   await item.getByRole('button', { name: 'Gửi trả lời' }).click()
   await item.waitFor({ state: 'detached' })
   const events = (await app.inject('/api/tasks/QST-1/events')).json()
@@ -2103,4 +2103,72 @@ test('a question from an Agent shows on its card and is answered in the review i
   await page.goto(origin + '/#QST')
   await page.locator('[data-task="QST-1"]').waitFor()
   await tag.waitFor({ state: 'detached' })
+})
+
+test('images pasted, dropped or chosen go into a task and its comments and show up in the detail', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'PIC', name: 'Ảnh' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/PIC' }))
+  await app.inject({ method: 'POST', url: '/api/projects/PIC/tasks', payload: { title: 'Có sẵn' } })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#PIC')
+  // Sends a real PNG into a field the way the browser would.
+  const give = (field: Locator, how: 'paste' | 'drop', name: string) =>
+    field.evaluate(
+      async (element, { kind, fileName }) => {
+        const canvas = document.createElement('canvas')
+        canvas.width = 40
+        canvas.height = 20
+        canvas.getContext('2d')!.fillRect(0, 0, 40, 20)
+        const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!)))
+        const data = new DataTransfer()
+        data.items.add(new File([blob], fileName, { type: 'image/png' }))
+        const init = { bubbles: true, cancelable: true }
+        element.dispatchEvent(
+          kind === 'paste'
+            ? new ClipboardEvent('paste', { ...init, clipboardData: data })
+            : new DragEvent('drop', { ...init, dataTransfer: data }),
+        )
+      },
+      { kind: how, fileName: name },
+    )
+  await page.getByRole('button', { name: 'Thêm công việc' }).click()
+  const form = page.getByRole('dialog', { name: 'Thêm công việc' })
+  await form.getByLabel('Tiêu đề').fill('Nút bị lệch')
+  const description = form.getByRole('textbox', { name: 'Mô tả' })
+  await description.fill('Xem ảnh:')
+  await give(description, 'paste', 'a.png')
+  await form.getByRole('group', { name: 'Ảnh trong Mô tả' }).locator('img').waitFor()
+  assert.match(await description.inputValue(), /^Xem ảnh:\n!\[a\.png\]\(\/api\/attachments\/[\w-]+\)\n$/)
+  await give(description, 'drop', 'b.png')
+  await page.waitForFunction(() => document.querySelectorAll('[aria-label="Ảnh trong Mô tả"] img').length === 2)
+  await form.getByRole('button', { name: 'Tạo công việc' }).click()
+  await form.waitFor({ state: 'hidden' })
+
+  await page.getByRole('button', { name: 'Nút bị lệch' }).click()
+  const detail = page.getByRole('dialog', { name: 'Nút bị lệch' })
+  const loaded = (count: number) =>
+    page.waitForFunction(
+      (wanted) =>
+        [...document.querySelectorAll<HTMLImageElement>('.rich-image img')].filter((i) => i.naturalWidth === 40)
+          .length === wanted,
+      count,
+    )
+  await loaded(2)
+  const comment = detail.getByRole('textbox', { name: 'Bình luận' })
+  await give(comment, 'paste', 'c.png')
+  await page.waitForFunction(() =>
+    document.querySelector<HTMLTextAreaElement>('[name="comment"]')?.value.includes('!['),
+  )
+  await detail.getByRole('button', { name: 'Gửi bình luận' }).click()
+  await loaded(3)
+  // Pasting text that brings a picture of itself along stays a paste of text.
+  await comment.evaluate((element) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', 'chữ')
+    data.items.add(new File(['x'], 'x.png', { type: 'image/png' }))
+    element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
+  })
+  await page.waitForTimeout(200)
+  assert.equal(await comment.inputValue(), '')
 })
