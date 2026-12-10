@@ -1147,3 +1147,76 @@ test('several Agents show apart: one row per Agent with all its sessions, busy o
     await tone('[data-task="MANY-2"] [data-agent-avatar="claude"]'),
   )
 })
+
+test('results and verify steps show as Markdown and copy with their formatting', async (t) => {
+  const result = [
+    '## Đã làm',
+    '- Thêm trang **giá**',
+    '- Sửa lỗi `npm test`',
+    'Dòng thứ hai của cùng một đoạn',
+    '',
+    '| Lệnh | Kết quả |',
+    '| --- | --- |',
+    '| pnpm test | qua |',
+    '',
+    '```sh',
+    'pnpm build',
+    '```',
+    '',
+    'Xem [PR](https://example.com/pr/1).',
+  ].join('\n')
+  const me = { 'x-actor': 'me' }
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'RICH', name: 'Định dạng' }, headers: me })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/RICH' }))
+  await app.inject({ method: 'POST', url: '/api/projects/RICH/tasks', payload: { title: 'Trang giá' }, headers: me })
+  await app.inject({
+    method: 'PATCH',
+    url: '/api/tasks/RICH-1',
+    payload: { status: 'review', result, verify: '1. Mở **Giá**\n2. Bấm *Mua*' },
+    headers: { 'x-actor': 'codex' },
+  })
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin })
+  const page = await context.newPage()
+  t.after(() => context.close())
+  await page.goto(origin + '/#review')
+  const item = page.locator('article').filter({ hasText: 'Trang giá' })
+  const text = item.locator('.rich-text').first()
+  await text.getByRole('heading', { name: 'Đã làm' }).waitFor()
+  assert.equal(await text.locator('li').count(), 2)
+  assert.equal(await text.locator('strong').innerText(), 'giá')
+  assert.equal(await text.locator('code').first().innerText(), 'npm test')
+  await text.getByRole('region', { name: 'Bảng' }).getByRole('cell', { name: 'qua' }).waitFor()
+  assert.equal(await text.getByRole('link', { name: 'PR' }).getAttribute('target'), '_blank')
+  // A single line break stays a break instead of running into the line before.
+  const paragraph = await text
+    .locator('li')
+    .last()
+    .evaluate((el) => getComputedStyle(el).whiteSpace)
+  assert.equal(paragraph, 'pre-line')
+  assert.equal(await item.locator('.rich-text').nth(1).locator('ol > li').count(), 2)
+
+  await item.getByRole('button', { name: 'Sao chép kết quả' }).click()
+  await item.getByRole('button', { name: 'Sao chép kết quả' }).getByText('Đã sao chép').waitFor()
+  const copied = await page.evaluate(async () => {
+    const [entry] = await navigator.clipboard.read()
+    return {
+      html: await (await entry!.getType('text/html')).text(),
+      plain: await (await entry!.getType('text/plain')).text(),
+    }
+  })
+  assert.equal(copied.plain, result)
+  assert.match(copied.html, /<h4>Đã làm<\/h4>/)
+  assert.match(copied.html, /<table>/)
+  assert.match(copied.html, /<code[^>]*>pnpm build/)
+
+  // The task detail shows the same, with its own copy buttons.
+  await item.getByRole('button', { name: 'Trang giá' }).click()
+  const detail = page.getByRole('dialog', { name: 'Trang giá' })
+  await detail.getByRole('heading', { name: 'Đã làm' }).waitFor()
+  await detail.getByRole('button', { name: 'Sao chép cách kiểm tra' }).waitFor()
+  await page.screenshot({ path: '/private/tmp/claude-501/s/477634460655/scratchpad/ui/rich-detail.png' })
+  await page.keyboard.press('Escape')
+  await item.scrollIntoViewIfNeeded()
+  await item.screenshot({ path: '/private/tmp/claude-501/s/477634460655/scratchpad/ui/rich-inbox.png' })
+})

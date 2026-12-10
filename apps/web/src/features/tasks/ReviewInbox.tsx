@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { AutoHeight } from '@animate-ui/react/primitives/effects/auto-height'
 import { ReducedMotionConfig, spring, transition, useTempoTransition } from '@animate-ui/react/utils/motion'
@@ -7,11 +7,72 @@ import { ActionError } from '@/components/app/ActionError'
 import { ActorName } from '@/components/app/ActorName'
 import { Textarea } from '@/components/app/form-fields'
 import { PriorityTag, ProjectMark } from '@/components/app/presentation'
+import { CopyRichText, RichText } from '@/components/app/RichText'
 import { Button } from '@/components/ui/button'
 import { CheckIcon } from '@/icons'
 import { ApiError, messageOf } from '@/lib/api'
 import { timeAgo } from '@/lib/time'
+import { cn } from '@/lib/utils'
 import { approveTask, reasonError, returnTask } from './review-actions'
+
+/**
+ * Result or verify steps as Markdown, cut to about eight lines with a fade; "Xem đầy đủ" opens the task for the rest.
+ * Copy takes the whole text whatever is shown.
+ */
+function InboxText({
+  title,
+  text,
+  empty,
+  onMore,
+}: {
+  title: string
+  text: string
+  empty?: string
+  onMore: (trigger: HTMLElement | null) => void
+}) {
+  const rendered = useRef<HTMLDivElement>(null)
+  const [clipped, setClipped] = useState(false)
+  useEffect(() => {
+    const element = rendered.current
+    if (!element) return
+    const measure = () => setClipped(element.scrollHeight > element.clientHeight + 1)
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [text])
+  const filled = text.trim()
+  return (
+    <section className="grid gap-1">
+      <div className="flex min-h-6 items-center justify-between gap-2">
+        <p className="text-xs font-medium text-muted-foreground">{title}</p>
+        {filled && <CopyRichText source={text} rendered={rendered} label={'Sao chép ' + title.toLowerCase()} />}
+      </div>
+      {filled ? (
+        <>
+          <RichText
+            ref={rendered}
+            text={text}
+            className={cn(
+              'max-h-48 overflow-hidden',
+              clipped && 'mask-[linear-gradient(to_bottom,black_75%,transparent)]',
+            )}
+          />
+          {clipped && (
+            <button
+              type="button"
+              className="justify-self-start text-xs font-medium underline-offset-2 hover:underline"
+              onClick={(event) => onMore(event.currentTarget)}
+            >
+              Xem đầy đủ
+            </button>
+          )}
+        </>
+      ) : (
+        <p className="text-muted-foreground">{empty}</p>
+      )}
+    </section>
+  )
+}
 
 // Hand-offs in the same millisecond fall back to task number order: VB-2 before VB-10.
 const taskIds = new Intl.Collator('en', { numeric: true })
@@ -112,17 +173,9 @@ function ReviewItem({
           {task.title}
         </button>
       </h2>
-      <div className="rounded-lg bg-muted/60 px-3 py-2.5 text-sm">
-        <p className="mb-1 text-xs font-medium text-muted-foreground">Kết quả</p>
-        <p className="line-clamp-4 leading-relaxed whitespace-pre-wrap wrap-anywhere">
-          {task.result.trim() || <span className="text-muted-foreground">Chưa ghi kết quả.</span>}
-        </p>
-        {task.verify.trim() && (
-          <>
-            <p className="mt-2.5 mb-1 text-xs font-medium text-muted-foreground">Cách kiểm tra</p>
-            <p className="line-clamp-4 leading-relaxed whitespace-pre-wrap wrap-anywhere">{task.verify}</p>
-          </>
-        )}
+      <div className="grid gap-2.5 rounded-lg bg-muted/60 px-3 py-2.5 text-sm">
+        <InboxText title="Kết quả" text={task.result} empty="Chưa ghi kết quả." onMore={(t) => onOpen(task, t)} />
+        {task.verify.trim() && <InboxText title="Cách kiểm tra" text={task.verify} onMore={(t) => onOpen(task, t)} />}
       </div>
       {handoff?.note && (
         <blockquote className="line-clamp-3 border-l-2 pl-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground wrap-anywhere">

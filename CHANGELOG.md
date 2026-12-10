@@ -2,6 +2,12 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.2.0 · 2026-12-10
+
+- Mô tả, kết quả và cách kiểm tra hiển thị dạng Markdown: tiêu đề, danh sách, bảng, code, liên kết.
+- Nút Sao chép cạnh từng phần, dán sang Docs, Notion hay Mail vẫn giữ định dạng; dán vào trình soạn thảo thì ra Markdown gốc.
+- Hộp Chờ tôi duyệt rút gọn kết quả dài kèm "Xem đầy đủ".
+
 ## 1.1.1 · 2026-12-10
 
 - Dự án trên thanh bên và trong hộp Chờ duyệt hiện bằng ô thư mục tô nền màu của dự án, thay cho chấm màu dễ nhầm với thông báo.

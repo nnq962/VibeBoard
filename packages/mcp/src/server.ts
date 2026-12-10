@@ -338,7 +338,9 @@ export function createServer({ baseUrl, actor }: Options) {
           .string()
           .min(1)
           .max(taskLimits.result)
-          .describe('Đã làm gì: thay đổi chính, lệnh đã chạy, commit hoặc PR'),
+          .describe(
+            'Đã làm gì: thay đổi chính, lệnh đã chạy, commit hoặc PR. Viết Markdown được: danh sách, bảng, code',
+          ),
         verify: z
           .string()
           .max(taskLimits.verify)

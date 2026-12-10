@@ -222,6 +222,82 @@ textarea,
   .result-section {
     @apply border-t pt-4;
   }
+  /* Markdown written by the owner or an Agent (components/app/RichText.tsx): compact, in the panel's text size. */
+  .rich-text {
+    @apply text-sm leading-relaxed wrap-anywhere text-foreground/90;
+  }
+  .rich-text > :first-child {
+    @apply mt-0;
+  }
+  .rich-text > :last-child {
+    @apply mb-0;
+  }
+  .rich-text p,
+  .rich-text li {
+    /* A single line break in the text stays a line break. */
+    white-space: pre-line;
+  }
+  .rich-text p {
+    @apply my-2;
+  }
+  .rich-text h4 {
+    @apply mt-4 mb-1.5 font-semibold text-foreground;
+  }
+  .rich-text ul,
+  .rich-text ol {
+    @apply my-2 pl-5;
+  }
+  .rich-text ul {
+    @apply list-disc;
+  }
+  .rich-text ol {
+    @apply list-decimal;
+  }
+  .rich-text li {
+    @apply my-0.5 pl-0.5 marker:text-muted-foreground;
+  }
+  .rich-text li > ul,
+  .rich-text li > ol {
+    @apply my-0.5;
+  }
+  .rich-text input[type='checkbox'] {
+    @apply mr-1.5 align-[-1px];
+  }
+  .rich-text .contains-task-list {
+    @apply list-none pl-1;
+  }
+  .rich-text a {
+    @apply font-medium text-foreground underline decoration-foreground/30 underline-offset-2 hover:decoration-foreground;
+  }
+  .rich-text strong {
+    @apply font-semibold text-foreground;
+  }
+  .rich-text blockquote {
+    @apply my-2 border-l-2 pl-3 text-muted-foreground;
+  }
+  .rich-text hr {
+    @apply my-3;
+  }
+  .rich-text :not(pre) > code {
+    @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em] text-foreground;
+  }
+  .rich-text pre {
+    @apply my-2 overflow-x-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-5 text-foreground;
+    white-space: pre;
+  }
+  .rich-table {
+    @apply my-2 overflow-x-auto rounded-lg border text-xs;
+    outline-offset: -2px;
+  }
+  .rich-table table {
+    @apply w-full border-collapse;
+  }
+  .rich-table th {
+    @apply bg-muted/50 px-2.5 py-1.5 text-left font-medium whitespace-nowrap text-foreground;
+  }
+  .rich-table td {
+    @apply border-t px-2.5 py-1.5 align-top;
+  }
   /* A card an Agent just changed: the ring fades out over 2.4 s (flashMs in Board.tsx). Color only, so it stays under reduced motion. */
   .task-card[data-flash] {
     animation: task-flash 2.4s cubic-bezier(0.22, 1, 0.36, 1);

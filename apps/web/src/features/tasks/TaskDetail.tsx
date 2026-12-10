@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { CopyRichText, RichText } from '@/components/app/RichText'
+import { useRef, useState } from 'react'
 import type { Label, Task } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
 import { ActorName } from '@/components/app/ActorName'
@@ -11,6 +12,21 @@ import { messageOf } from '@/lib/api'
 import { approveTask } from './review-actions'
 import { TaskActivity } from './TaskActivity'
 import { TaskConflict } from './TaskConflict'
+
+/** A heading with a copy button and the text as Markdown, or `empty` in muted text when there is none. */
+function TextSection({ title, text, empty }: { title: string; text: string; empty?: string }) {
+  const rendered = useRef<HTMLDivElement>(null)
+  const filled = text.trim()
+  return (
+    <section>
+      <div className="mb-2 flex min-h-6 items-center justify-between gap-2">
+        <h3 className="detail-label mb-0">{title}</h3>
+        {filled && <CopyRichText source={text} rendered={rendered} label={'Sao chép ' + title.toLowerCase()} />}
+      </div>
+      {filled ? <RichText ref={rendered} text={text} /> : <p className="text-sm text-muted-foreground">{empty}</p>}
+    </section>
+  )
+}
 
 /** Read-only drawer for a task: properties, description, result, history and, while in review, approval. */
 export function TaskDetail({
@@ -136,20 +152,11 @@ export function TaskDetail({
             </div>
           )}
         </dl>
-        <section>
-          <h3 className="detail-label">Mô tả</h3>
-          <p className="detail-copy">{task.description.trim() || 'Chưa có mô tả.'}</p>
-        </section>
-        <section className="result-section">
-          <h3 className="detail-label">Kết quả thực hiện</h3>
-          <p className="detail-copy">{task.result.trim() || 'Chưa có kết quả được ghi lại.'}</p>
-          {task.verify.trim() && (
-            <>
-              <h3 className="detail-label mt-4">Cách kiểm tra</h3>
-              <p className="detail-copy">{task.verify}</p>
-            </>
-          )}
-        </section>
+        <TextSection title="Mô tả" text={task.description} empty="Chưa có mô tả." />
+        <div className="result-section grid gap-4">
+          <TextSection title="Kết quả thực hiện" text={task.result} empty="Chưa có kết quả được ghi lại." />
+          {task.verify.trim() && <TextSection title="Cách kiểm tra" text={task.verify} />}
+        </div>
         <TaskActivity task={task} locked={locked} onReturned={onSaved} />
       </div>
     </OverlayLayout>
