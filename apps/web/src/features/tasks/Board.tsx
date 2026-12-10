@@ -145,6 +145,7 @@ function TaskCard({
       data-task={task.id}
       data-dragging={isDragging}
       data-flash={flash || undefined}
+      data-working={working || undefined}
       aria-busy={pending || undefined}
       className="task-card group/task cursor-pointer gap-3 hover:ring-foreground/25 focus-within:ring-foreground/35 data-[dragging=true]:shadow-lg"
       onClick={(event) => {
@@ -183,7 +184,12 @@ function TaskCard({
       <CardContent className="mt-auto flex items-center gap-2">
         <Owner assignee={task.assignee} actor={task.updatedBy} />
         {working && (
-          <span title={task.updatedBy + ' đang làm'} className="inline-flex text-sky-600 dark:text-sky-400">
+          <span
+            data-working-badge
+            title={task.updatedBy + ' đang làm công việc này'}
+            className="inline-grid size-5 shrink-0 place-items-center rounded-full bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300"
+          >
+            {/* Lanes are narrow: the icon alone leaves room for the Agent's name beside it. */}
             <MotionIcon name="agentWorking" mode="loop" className="size-3.5" />
             <span className="sr-only">{task.updatedBy} đang làm</span>
           </span>

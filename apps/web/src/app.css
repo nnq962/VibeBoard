@@ -318,6 +318,44 @@ textarea,
     @apply border-t px-2.5 py-1.5 align-top;
   }
   /* A card an Agent just changed: the ring fades out over 2.4 s (flashMs in Board.tsx). Color only, so it stays under reduced motion. */
+  /* A card a connected Agent is on: a light runs round its edge, over a faint tint. */
+  .task-card[data-working] {
+    @apply relative bg-sky-50/80 ring-sky-300/70 dark:bg-sky-950/40 dark:ring-sky-800/70;
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-sky-400) 14%, transparent);
+  }
+  .task-card[data-working]::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    padding: 2px;
+    pointer-events: none;
+    /* Two lights, sky and violet, chasing each other round the edge. */
+    background: conic-gradient(
+      from var(--working-angle),
+      transparent 0deg,
+      var(--color-sky-500) 60deg,
+      transparent 140deg,
+      transparent 180deg,
+      var(--color-violet-500) 240deg,
+      transparent 320deg
+    );
+    /* Only the 2px border shows: the content box is cut out. */
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    animation: working-edge 3.2s linear infinite;
+  }
+  .task-card[data-working][data-dragging='true']::before {
+    animation-play-state: paused;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .task-card[data-working]::before {
+      animation: none;
+      --working-angle: 200deg;
+    }
+  }
   .task-card[data-flash] {
     animation: task-flash 2.4s cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -456,4 +494,16 @@ textarea,
 /* Used by components/ui/code-block.tsx. */
 @utility scrollbar-thin {
   scrollbar-width: thin;
+}
+
+/* The angle the working card's edge light starts from; animatable because it is a registered property. */
+@property --working-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes working-edge {
+  to {
+    --working-angle: 360deg;
+  }
 }

@@ -319,6 +319,13 @@ test('the header shows which Agent is connected and what it works on, and opens 
   await status.locator('[data-motion-icon="sparks"] svg').waitFor()
   await page.locator('[data-task="LIVE-1"] [data-motion-icon="agentWorking"] svg').waitFor()
   assert.equal(await page.locator('[data-task="LIVE-1"]').getByText('claude đang làm').count(), 1)
+  // The card it works on stands out with a light running round its edge; no other card does.
+  await page.locator('[data-task="LIVE-1"][data-working]').waitFor()
+  assert.equal(await page.locator('[data-task][data-working]').count(), 1)
+  assert.notEqual(
+    await page.locator('[data-task="LIVE-1"]').evaluate((el) => getComputedStyle(el, '::before').animationName),
+    'none',
+  )
 
   await status.click()
   const panel = page.getByRole('dialog', { name: 'Agent' })
@@ -332,6 +339,8 @@ test('the header shows which Agent is connected and what it works on, and opens 
   await app.inject({ method: 'DELETE', url: '/api/agents/' + sessionId })
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('button', { name: /^Trạng thái Agent: claude hoạt động/ }).waitFor()
+  // Once the Agent has gone, its card is an ordinary card again.
+  await page.locator('[data-task="LIVE-1"][data-working]').waitFor({ state: 'detached' })
 })
 
 test('the review inbox shows each hand-off and approves or returns it in place at 320px', async (t) => {
