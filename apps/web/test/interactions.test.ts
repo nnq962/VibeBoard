@@ -64,7 +64,9 @@ test('a Kanban drop lands immediately, survives a poll, and rolls back on a reje
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await poll
   // The card slides from the drop point into its slot; measure once it has settled.
-  await landed.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)))
+  await landed.evaluate((el) =>
+    Promise.all((el.closest('[data-card-slot]') ?? el).getAnimations().map((animation) => animation.finished)),
+  )
   const bounds = await landed.boundingBox()
   const column = await page.locator('[data-lane="in_progress"]').boundingBox()
   assert(bounds && column && bounds.x >= column.x && bounds.y >= column.y && bounds.width > column.width * 0.8)
@@ -591,4 +593,74 @@ test('borders and focus rings are never cut off and the page never scrolls sidew
       assert.equal(spill, 0, `${width}px ${name}: the page does not scroll sideways`)
     }
   }
+})
+
+test('on a busy machine a dropped card still goes straight to its new lane, and an Agent move still glides', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'BUSY', name: 'Máy bận' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/BUSY' }))
+  const task = (
+    await app.inject({ method: 'POST', url: '/api/projects/BUSY/tasks', payload: { title: 'Kéo khi máy bận' } })
+  ).json()
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  t.after(() => page.close())
+  // Slow the CPU down so that dnd-kit, React and the browser's paint can interleave as they do on a loaded laptop.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
+  await page.goto(origin + '/#BUSY')
+  await page.locator('[data-task="' + task.id + '"]').waitFor()
+  const record = () =>
+    page.evaluate((id) => {
+      const xs: number[] = []
+      Object.assign(window, { xs_: xs })
+      const t0 = performance.now()
+      const tick = () => {
+        const el = document.querySelector('[data-task="' + id + '"]')
+        if (el) xs.push(Math.round(el.getBoundingClientRect().left))
+        if (performance.now() - t0 < 2500) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    }, task.id)
+  const recorded = () => page.evaluate(() => (window as unknown as { xs_: number[] }).xs_)
+  const lanes = ['todo', 'in_progress', 'review', 'done', 'todo']
+  for (let i = 0; i < 4; i++) {
+    const from = lanes[i]!,
+      to = lanes[i + 1]!
+    const card = page.locator(`[data-lane="${from}"] [data-task="${task.id}"]`)
+    await card.hover()
+    const box = (await card.boundingBox())!
+    const lane = (await page.locator(`[data-lane="${to}"]`).boundingBox())!
+    const x = box.x + box.width / 2,
+      y = box.y + 20
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 18, y, { steps: 4 })
+    await page.locator('[data-dnd-dragging]').waitFor()
+    await page.mouse.move(lane.x + lane.width / 2, lane.y + 80, { steps: 10 })
+    await page.locator(`[data-lane="${to}"][data-over="true"]`).waitFor()
+    await record()
+    await page.mouse.up()
+    await page.locator(`[data-lane="${to}"] [data-task="${task.id}"]`).waitFor()
+    await page.waitForTimeout(2600)
+    const xs = await recorded()
+    const slot = xs.at(-1)!
+    // Every frame after the drop is at least as close to the new slot as the drop point was: never back to the old lane.
+    const limit = Math.abs(xs[0]! - slot) + 6
+    assert(
+      xs.every((left) => Math.abs(left - slot) <= limit),
+      `${from} → ${to}: old lane at ${Math.round(box.x)}, frames ${xs.join(' ')}`,
+    )
+  }
+
+  await record()
+  await app.inject({
+    method: 'PATCH',
+    url: '/api/tasks/' + task.id,
+    payload: { status: 'review' },
+    headers: { 'x-actor': 'claude' },
+  })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.locator('[data-lane="review"] [data-task="' + task.id + '"]').waitFor()
+  await page.waitForTimeout(2600)
+  const glide = new Set(await recorded())
+  assert(glide.size > 4, 'an Agent move passes through positions between the lanes: ' + [...glide].join(' '))
 })

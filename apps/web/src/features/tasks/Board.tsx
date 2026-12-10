@@ -2,10 +2,9 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { DragDropProvider, KeyboardSensor, PointerSensor, useDraggable, useDroppable } from '@dnd-kit/react'
 import { Feedback } from '@dnd-kit/dom'
-import { LayoutGroup, motion, type Transition } from 'motion/react'
 import { ScrollFade } from '@animate-ui/react/primitives/effects/scroll-fade'
 import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number'
-import { ReducedMotionConfig, spring, toCssTiming, useTempoTransition } from '@animate-ui/react/utils/motion'
+import { spring, toCssTiming, useTempoTransition } from '@animate-ui/react/utils/motion'
 import { statuses, type Handoff, type Status, type Task } from '@vibeboard/contracts'
 import { isAgent } from '@/components/app/ActorName'
 import { Owner, PriorityTag, ReturnedTag, StatusTag, statusNames } from '@/components/app/presentation'
@@ -161,8 +160,6 @@ function Lane({
   dragging,
   returns,
   flashing,
-  local,
-  move,
   onAdd,
   onOpen,
 }: Pick<BoardProps, 'tasks' | 'moves' | 'onAdd' | 'onOpen'> & {
@@ -170,9 +167,6 @@ function Lane({
   dragging: boolean
   returns: ReadonlyMap<string, Handoff>
   flashing: ReadonlySet<string>
-  /** Cards the user moved: in flight or just landed, so they must not glide. */
-  local: ReadonlySet<string>
-  move: Transition
 }) {
   const { ref, isDropTarget } = useDroppable({ id: status })
   return (
@@ -209,14 +203,8 @@ function Lane({
       </div>
       <div className="grid gap-2.5">
         {tasks.map((task) => (
-          // A card moved by someone else glides to its new lane. A card the user dropped is already where it belongs:
-          // a shared layoutId would first project it back to its old lane for a frame, so it goes without one.
-          <motion.div
-            key={task.id}
-            layoutId={local.has(task.id) ? undefined : task.id}
-            layout="position"
-            transition={move}
-          >
+          // Board animates this slot when the card lands in a new lane or position (see useCardGlide).
+          <div key={task.id} data-card-slot={task.id}>
             <TaskCard
               task={task}
               pending={moves.has(task.id)}
@@ -224,7 +212,7 @@ function Lane({
               flash={flashing.has(task.id)}
               onOpen={onOpen}
             />
-          </motion.div>
+          </div>
         ))}
         {!tasks.length && (
           <Button
@@ -247,46 +235,84 @@ export function Board({ tasks, moves, returns, onOpen, onAdd, onMove }: BoardPro
   const flashing = useAgentChanges(tasks)
   const move = useTempoTransition(spring.reflow)
   const returnedTasks = new Map(returns.map((note) => [note.taskId, note]))
-  // Ids the user dropped stay out of shared layout until the move is confirmed and the next poll is in.
-  const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set())
-  const local = new Set([...moves.keys(), ...dropped])
-  function settle(id: string) {
-    setDropped((current) => new Set(current).add(id))
-    window.setTimeout(() => {
-      setDropped((current) => {
-        const next = new Set(current)
-        next.delete(id)
-        return next
-      })
-    }, 1500)
-  }
   const suppressClick = useRef(0)
   const board = useRef<HTMLDivElement>(null)
   const keyboardTask = useRef<string | null>(null)
-  // Where a dropped card was on screen when the pointer let go, so it can settle into its slot from there.
-  const landing = useRef<{ id: string; lane: Status; rect: DOMRect } | null>(null)
-  const settleTiming = toCssTiming(move)
-  useLayoutEffect(() => {
-    const land = landing.current
-    const card = land && board.current?.querySelector<HTMLElement>('[data-task="' + CSS.escape(land.id) + '"]')
-    // Wait for the render that puts the card in its new lane; a rejected move clears the landing with the rollback.
-    if (!land || !card || card.closest('[data-lane]')?.getAttribute('data-lane') !== land.lane) {
-      if (land && !moves.has(land.id)) landing.current = null
-      return
+  // Where the dragged card was painted on the latest frame, read once per frame while a drag is on.
+  const drawn = useRef<DOMRect | null>(null)
+  const tracking = useRef(0)
+  // dnd-kit leaves a placeholder with the same id in the old lane; the dragged card is the one it marks.
+  const draggedCard = (id: string) =>
+    document.querySelector<HTMLElement>('[data-task="' + CSS.escape(id) + '"][data-dnd-dragging]')
+  function trackDrawn(id: string) {
+    drawn.current = null
+    const frame = () => {
+      // Read after the frame is painted, so the value is the position the user actually saw, not the one before it.
+      tracking.current = window.setTimeout(() => {
+        const card = draggedCard(id)
+        if (card) drawn.current = card.getBoundingClientRect()
+        tracking.current = requestAnimationFrame(frame)
+      })
     }
-    landing.current = null
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    // dnd-kit still holds the card at the drop point during this render, so its slot is read from the wrapper.
-    const now = (card.parentElement ?? card).getBoundingClientRect()
-    const dx = land.rect.left - now.left
-    const dy = land.rect.top - now.top
-    if (Math.hypot(dx, dy) < 2) return
-    // FLIP: the card is already in its lane; it is drawn at the drop point and slides home, never back to the old lane.
-    card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
-      duration: settleTiming.duration,
-      easing: settleTiming.easing,
-    })
-  }, [moves, tasks, settleTiming.duration, settleTiming.easing])
+    tracking.current = requestAnimationFrame(frame)
+  }
+  function stopTracking() {
+    cancelAnimationFrame(tracking.current)
+    window.clearTimeout(tracking.current)
+  }
+  useEffect(() => stopTracking, [])
+  // Where the user let go of a card, for the next commit to slide it home from there.
+  const landing = useRef<{ id: string; lane: Status; rect: DOMRect } | null>(null)
+  // Where each card's slot was after the last commit, relative to the board's scrolled content.
+  const placed = useRef(new Map<string, { lane: string; index: number; x: number; y: number }>())
+  const glide = toCssTiming(move)
+
+  // FLIP after every commit, read from the DOM rather than from render state so no update order can fool it:
+  // a dropped card slides from where it was let go; a card that changed lane or position for any other reason (an
+  // Agent, a rejected move, a new task above it) slides from where it was. Nothing ever starts from a lane it left.
+  useLayoutEffect(() => {
+    const root = board.current
+    if (!root) return
+    const origin = root.getBoundingClientRect()
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const land = landing.current
+    const next = new Map<string, { lane: string; index: number; x: number; y: number }>()
+    for (const slot of root.querySelectorAll<HTMLElement>('[data-card-slot]')) {
+      const id = slot.dataset.cardSlot!
+      const lane = slot.closest('[data-lane]')?.getAttribute('data-lane') ?? ''
+      const index = Array.prototype.indexOf.call(slot.parentElement?.children ?? [], slot)
+      const rect = slot.getBoundingClientRect()
+      next.set(id, {
+        lane,
+        index,
+        x: rect.left - origin.left + root.scrollLeft,
+        y: rect.top - origin.top + root.scrollTop,
+      })
+      let from: { x: number; y: number } | undefined
+      if (land?.id === id) {
+        if (lane !== land.lane) continue // not in its new lane yet; a rollback clears the landing below
+        landing.current = null
+        from = { x: land.rect.left, y: land.rect.top }
+      } else {
+        const before = placed.current.get(id)
+        if (!dragging && before && (before.lane !== lane || before.index !== index))
+          from = {
+            x: before.x + origin.left - root.scrollLeft,
+            y: before.y + origin.top - root.scrollTop,
+          }
+      }
+      if (!from || reduce) continue
+      const dx = from.x - rect.left
+      const dy = from.y - rect.top
+      if (Math.hypot(dx, dy) < 2) continue
+      slot.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
+        duration: glide.duration,
+        easing: glide.easing,
+      })
+    }
+    if (land && !moves.has(land.id) && next.get(land.id)?.lane !== land.lane) landing.current = null
+    placed.current = next
+  })
   useLayoutEffect(() => {
     const id = keyboardTask.current
     if (dragging || !id) return
@@ -299,45 +325,45 @@ export function Board({ tasks, moves, returns, onOpen, onAdd, onMove }: BoardPro
   return (
     <DragDropProvider
       sensors={sensors}
-      onDragStart={() => setDragging(true)}
+      onDragStart={({ operation }) => {
+        setDragging(true)
+        trackDrawn(String(operation.source?.id ?? ''))
+      }}
       onDragEnd={({ canceled, operation }) => {
+        stopTracking()
         setDragging(false)
         suppressClick.current = performance.now() + 180
         const task = tasks.find((item) => item.id === operation.source?.id)
         const target = statuses.find((status) => status === operation.target?.id)
         keyboardTask.current = task && operation.activatorEvent instanceof KeyboardEvent ? task.id : null
         if (!canceled && task && target && target !== task.status) {
-          const card = board.current?.querySelector<HTMLElement>('[data-task="' + CSS.escape(task.id) + '"]')
-          if (card) landing.current = { id: task.id, lane: target, rect: card.getBoundingClientRect() }
-          settle(task.id)
+          // Start the settle from where the card is drawn: live if dnd-kit still holds it at the drop point, otherwise
+          // the last painted frame. On a busy main thread dnd-kit may already have put it back in its old slot, and
+          // reading it there would slide the card in from the lane it left.
+          const rect = draggedCard(task.id)?.getBoundingClientRect() ?? drawn.current
+          if (rect) landing.current = { id: task.id, lane: target, rect }
           onMove(task, target)
         }
       }}
     >
-      <ReducedMotionConfig>
-        <LayoutGroup>
-          {/* The edges fade where more lanes are hidden off to the side. */}
-          <ScrollFade ref={board} orientation="horizontal" size={40} shrink={0} blur={0} className="board-grid">
-            {statuses.map((status) => (
-              <Lane
-                key={status}
-                status={status}
-                tasks={tasks.filter((task) => task.status === status)}
-                moves={moves}
-                dragging={dragging}
-                returns={returnedTasks}
-                flashing={flashing}
-                local={local}
-                move={move}
-                onAdd={onAdd}
-                onOpen={(task, trigger) => {
-                  if (performance.now() > suppressClick.current) onOpen(task, trigger)
-                }}
-              />
-            ))}
-          </ScrollFade>
-        </LayoutGroup>
-      </ReducedMotionConfig>
+      {/* The edges fade where more lanes are hidden off to the side. */}
+      <ScrollFade ref={board} orientation="horizontal" size={40} shrink={0} blur={0} className="board-grid">
+        {statuses.map((status) => (
+          <Lane
+            key={status}
+            status={status}
+            tasks={tasks.filter((task) => task.status === status)}
+            moves={moves}
+            dragging={dragging}
+            returns={returnedTasks}
+            flashing={flashing}
+            onAdd={onAdd}
+            onOpen={(task, trigger) => {
+              if (performance.now() > suppressClick.current) onOpen(task, trigger)
+            }}
+          />
+        ))}
+      </ScrollFade>
     </DragDropProvider>
   )
 }
