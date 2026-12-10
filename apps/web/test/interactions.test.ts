@@ -515,3 +515,37 @@ test('a dropped card settles from where it was let go and never flashes back to 
     assert(Math.abs(frames[i]! - slot) <= Math.abs(frames[i - 1]! - slot) + 2, 'frames: ' + frames.join(' '))
   }
 })
+
+test('a card can be dragged by its title, and a plain click on the title still opens it', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'GRAB', name: 'Nắm tiêu đề' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/GRAB' }))
+  const task = (
+    await app.inject({ method: 'POST', url: '/api/projects/GRAB/tasks', payload: { title: 'Kéo từ tiêu đề' } })
+  ).json()
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#GRAB')
+  const title = page.locator('[data-task="' + task.id + '"] .task-title')
+  await title.waitFor()
+
+  const from = (await title.boundingBox())!
+  const lane = (await page.locator('[data-lane="review"]').boundingBox())!
+  const x = from.x + from.width / 2,
+    y = from.y + from.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 18, y, { steps: 4 })
+  await page.locator('[data-dnd-dragging]').waitFor()
+  await page.mouse.move(lane.x + lane.width / 2, lane.y + 80, { steps: 16 })
+  await page.locator('[data-lane="review"][data-over="true"]').waitFor()
+  await page.mouse.up()
+  await page.locator('[data-lane="review"] [data-task="' + task.id + '"]').waitFor()
+  await page.locator('[data-slot="toast"][data-type="success"]').waitFor()
+  assert.equal((await app.inject('/api/tasks/' + task.id)).json().status, 'review')
+  // Letting go after a drag does not count as a click on the title.
+  await page.waitForTimeout(300)
+  assert.equal(await page.getByRole('dialog', { name: 'Kéo từ tiêu đề' }).count(), 0)
+
+  await page.locator('[data-lane="review"] [data-task="' + task.id + '"] .task-title').click()
+  await page.getByRole('dialog', { name: 'Kéo từ tiêu đề' }).waitFor()
+})

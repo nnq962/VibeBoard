@@ -65,7 +65,19 @@ function useAgentChanges(tasks: Task[]) {
   }, [])
   return flashing
 }
-const sensors = [PointerSensor.configure({ activatorElements: (source) => [source.element] }), KeyboardSensor]
+const sensors = [
+  PointerSensor.configure({
+    activatorElements: (source) => [source.element],
+    // A card can be picked up anywhere, its title included: the title is a button, which dnd-kit would otherwise
+    // refuse to drag from. A click without moving (under 5px) still opens the task; on touch a tap opens it and a
+    // long press drags. Other controls keep dnd-kit's default and only click.
+    preventActivation: (event, source) =>
+      event.target instanceof Element && event.target.closest('.task-title')
+        ? false
+        : (PointerSensor.defaults.preventActivation?.(event, source) ?? false),
+  }),
+  KeyboardSensor,
+]
 // Moving to another lane replaces the source DOM node, including its drop-animation target.
 const feedback = [Feedback.configure({ dropAnimation: null })]
 
