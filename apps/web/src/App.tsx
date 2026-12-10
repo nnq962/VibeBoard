@@ -303,6 +303,20 @@ export function App() {
               milestones={workspace?.milestones ?? []}
               labels={workspace?.labels ?? []}
               onChanged={refresh}
+              hasTasks={allTasks.some((task) => task.projectId === panel.project?.id)}
+              onImported={async ({ tasks, createdMilestones, createdLabels }) => {
+                await refresh()
+                closePanel()
+                const extras = [
+                  createdMilestones.length && `${createdMilestones.length} mốc`,
+                  createdLabels.length && `${createdLabels.length} nhãn`,
+                ].filter(Boolean)
+                toast.add({
+                  type: 'success',
+                  title: `Đã nhập ${tasks} công việc.`,
+                  description: extras.length ? 'Tạo thêm ' + extras.join(' và ') + '.' : undefined,
+                })
+              }}
               onClose={closePanel}
               onSaved={async (id) => {
                 await refresh()

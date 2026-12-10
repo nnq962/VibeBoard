@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { chromium, type Browser, type Page } from 'playwright'
 import { buildApp } from '../../api/src/app.ts'
@@ -1007,4 +1010,69 @@ test('filters by milestone, label and due date live in the URL and come back whe
   await page.goto(origin + '/?q=1.1#FLT')
   await page.locator('[data-task="FLT-2"]').waitFor()
   assert.deepEqual(await shown(), ['FLT-2'])
+})
+
+test('project settings export a project to JSON and import it into an empty one after a preview', async (t) => {
+  const send = (url: string, payload: object) =>
+    app.inject({ method: 'POST', url, payload, headers: { 'x-actor': 'me' } })
+  await send('/api/projects', { id: 'EXP', name: 'Xuất' })
+  await send('/api/projects', { id: 'IMP', name: 'Nhập' })
+  t.after(async () => {
+    await app.inject({ method: 'DELETE', url: '/api/projects/EXP' })
+    await app.inject({ method: 'DELETE', url: '/api/projects/IMP' })
+  })
+  await send('/api/projects/EXP/milestones', { name: '2.0' })
+  await send('/api/projects/EXP/labels', { name: 'api' })
+  await send('/api/projects/EXP/tasks', { title: 'Việc đầu', milestone: '2.0', labels: ['api'] })
+  await send('/api/projects/EXP/tasks', { title: 'Việc sau', status: 'done' })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true })
+  t.after(() => page.close())
+
+  await page.goto(origin + '/#EXP')
+  await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
+  const settings = page.getByRole('dialog', { name: 'Cài đặt dự án' })
+  // A project with tasks can be exported but not imported into.
+  assert.equal(await settings.getByRole('button', { name: 'Nhập JSON' }).isDisabled(), true)
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    settings.getByRole('link', { name: 'Xuất JSON' }).click(),
+  ])
+  assert.match(download.suggestedFilename(), /^vibeboard-EXP-\d{4}-\d{2}-\d{2}\.json$/)
+  // Keep the name the browser suggests, as a user's download would.
+  const file = join(await mkdtemp(join(tmpdir(), 'vibeboard-')), download.suggestedFilename())
+  await download.saveAs(file)
+
+  await page.goto(origin + '/#IMP')
+  await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
+  const target = page.getByRole('dialog', { name: 'Cài đặt dự án' })
+  const chooser = page.waitForEvent('filechooser')
+  await target.getByRole('button', { name: 'Nhập JSON' }).click()
+  await (await chooser).setFiles(file)
+  const preview = target.getByRole('status').filter({ hasText: 'vibeboard-EXP' })
+  await preview.waitFor()
+  const counts = await preview.locator('dl > div').allInnerTexts()
+  assert.deepEqual(
+    counts.map((text) => text.replace(/\s+/g, ' ')),
+    ['2 công việc', '1 mốc', '1 nhãn'],
+  )
+  await preview.getByRole('button', { name: 'Nhập 2 công việc' }).click()
+  await page.getByText('Đã nhập 2 công việc.').waitFor()
+  await page.locator('[data-task="IMP-1"]').getByText('Việc đầu').waitFor()
+  await page.locator('[data-task="IMP-2"]').getByText('Việc sau').waitFor()
+  const imported = (await app.inject('/api/tasks/IMP-1')).json()
+  assert.deepEqual([imported.milestone, imported.labels], ['2.0', ['api']])
+  assert.equal((await app.inject('/api/tasks/IMP-2')).json().status, 'done')
+
+  // A file that is not an export is refused before anything is sent.
+  await send('/api/projects', { id: 'BADF', name: 'Tệp sai' })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/BADF' }))
+  await page.goto(origin + '/#BADF')
+  await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
+  const bad = page.getByRole('dialog', { name: 'Cài đặt dự án' })
+  const badChooser = page.waitForEvent('filechooser')
+  await bad.getByRole('button', { name: 'Nhập JSON' }).click()
+  await (
+    await badChooser
+  ).setFiles({ name: 'ghi-chu.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') })
+  await bad.getByText(/ghi-chu\.json chưa đúng dạng bản xuất VibeBoard/).waitFor()
 })

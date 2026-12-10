@@ -1,10 +1,11 @@
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { nameKey, taskMatches } from '@vibeboard/contracts'
+import { defaultProjectColor, exportFormat, nameKey, taskMatches } from '@vibeboard/contracts'
 import type {
   ActivityEvent,
   Handoff,
+  ImportSummary,
   Label,
   LabelInput,
   LabelPatch,
@@ -12,6 +13,8 @@ import type {
   MilestoneInput,
   MilestonePatch,
   Project,
+  ProjectExport,
+  ProjectImport,
   ProjectInput,
   ProjectPatch,
   Task,
@@ -23,6 +26,9 @@ import type {
   TaskQuery,
 } from '@vibeboard/contracts'
 import { demoActiveMilestone, demoLabels, demoMilestones, demoProject, demoTasks } from './demo.ts'
+
+/** Times and history a task keeps when it comes from an export. */
+type ImportedTask = Pick<ProjectImport['tasks'][number], 'createdAt' | 'updatedAt' | 'updatedBy' | 'events'>
 
 export class StoreError extends Error {
   readonly statusCode: number
@@ -231,21 +237,31 @@ export function openStore(filename: string, seedDemo = true) {
     ).run(p.id, p.name, p.description, p.repoPath, p.color, new Date().toISOString(), Number(isDemo))
     return project(p.id)
   }
-  function insertEvent(taskId: string, actor: string, kind: TaskEvent['kind'], body = '', changes: TaskChange[] = []) {
+  function insertEvent(
+    taskId: string,
+    actor: string,
+    kind: TaskEvent['kind'],
+    body = '',
+    changes: TaskChange[] = [],
+    createdAt = new Date().toISOString(),
+  ) {
     const row = db
       .prepare(
         'INSERT INTO task_events (taskId, actor, kind, body, changes, createdAt) VALUES (?, ?, ?, ?, ?, ?) RETURNING *',
       )
-      .get(taskId, actor, kind, body, JSON.stringify(changes), new Date().toISOString())
+      .get(taskId, actor, kind, body, JSON.stringify(changes), createdAt)
     return asEvent(row!)
   }
-  function insertTask(projectId: string, t: TaskInput, actor: string) {
+  /** `imported` keeps a task's times and history from an export instead of starting them now. */
+  function insertTask(projectId: string, t: TaskInput, actor: string, imported?: ImportedTask) {
     const counter = db
       .prepare('UPDATE projects SET nextNumber = nextNumber + 1 WHERE id = ? RETURNING nextNumber - 1 AS number')
       .get(projectId)
     if (!counter) throw new StoreError(404, 'Không tìm thấy dự án.')
     const id = `${projectId}-${counter.number}`
     const now = new Date().toISOString()
+    const createdAt = imported ? new Date(imported.createdAt).toISOString() : now
+    const updatedAt = imported ? new Date(imported.updatedAt).toISOString() : now
     db.prepare(
       `INSERT INTO tasks (id, projectId, title, description, result, verify, status, priority, assignee, milestoneId,
       dueDate, createdAt, updatedAt, updatedBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -261,12 +277,14 @@ export function openStore(filename: string, seedDemo = true) {
       t.assignee,
       milestoneId(projectId, t.milestone),
       t.dueDate,
-      now,
-      now,
-      actor,
+      createdAt,
+      updatedAt,
+      imported?.updatedBy || actor,
     )
     setLabels(id, labelIds(projectId, t.labels))
-    insertEvent(id, actor, 'created')
+    if (!imported?.events.length) insertEvent(id, actor, 'created', '', [], createdAt)
+    for (const e of imported?.events ?? [])
+      insertEvent(id, e.actor, e.kind, e.body, e.changes, new Date(e.createdAt).toISOString())
     return task(id)
   }
 
@@ -415,6 +433,86 @@ export function openStore(filename: string, seedDemo = true) {
     close: () => db.close(),
     addProject: (p: ProjectInput) => transaction(() => insertProject(p)),
     addTask: (id: string, t: TaskInput, actor: string) => transaction(() => insertTask(id, t, actor)),
+    /** Milestones, labels and tasks with their history, in the order the tasks were created. */
+    exportProject(id: string) {
+      const p = project(id)
+      const history = db.prepare(
+        'SELECT actor, kind, body, changes, createdAt FROM task_events WHERE taskId = ? ORDER BY id',
+      )
+      return {
+        format: exportFormat,
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        project: {
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          repoPath: p.repoPath,
+          color: p.color,
+          activeMilestone: p.activeMilestone,
+        },
+        milestones: milestones(id).map(({ name, dueDate, closed }) => ({ name, dueDate, closed })),
+        labels: labels(id).map(({ name, color }) => ({ name, color })),
+        tasks: db
+          .prepare(taskSelect + ' WHERE t.projectId = ? ORDER BY t.rowid')
+          .all(id)
+          .map(asTask)
+          .map(({ projectId: _project, version: _version, ...t }) => ({
+            ...t,
+            events: history
+              .all(t.id)
+              .map(asEvent)
+              .map(({ actor, kind, body, changes, createdAt }) => ({ actor, kind, body, changes, createdAt })),
+          })),
+      } satisfies ProjectExport
+    },
+    /**
+     * Brings an export into a project without tasks. Milestones and labels it lacks are created; tasks get new ids
+     * from 1 in file order and keep their times and history.
+     */
+    importProject(id: string, data: ProjectImport, actor: string): ImportSummary {
+      return transaction(() => {
+        project(id)
+        if (db.prepare('SELECT 1 FROM tasks WHERE projectId = ?').get(id))
+          throw new StoreError(409, `Dự án ${id} đã có công việc. Chỉ nhập được vào dự án chưa có công việc nào.`)
+        const createdMilestones: string[] = []
+        const createdLabels: string[] = []
+        const hasMilestone = new Set(milestones(id).map((m) => nameKey(m.name)))
+        const hasLabel = new Set(labels(id).map((l) => nameKey(l.name)))
+        const ensureMilestone = (input: MilestoneInput) => {
+          if (hasMilestone.has(nameKey(input.name))) return
+          hasMilestone.add(nameKey(input.name))
+          createdMilestones.push(insertMilestone(id, input).name)
+        }
+        const ensureLabel = (input: LabelInput) => {
+          if (hasLabel.has(nameKey(input.name))) return
+          hasLabel.add(nameKey(input.name))
+          createdLabels.push(insertLabel(id, input).name)
+        }
+        // Names only used by tasks or as the active milestone are created too, with default settings.
+        for (const m of data.milestones) ensureMilestone(m)
+        for (const l of data.labels) ensureLabel(l)
+        const loose = { dueDate: null, closed: false }
+        if (data.project.activeMilestone) ensureMilestone({ name: data.project.activeMilestone, ...loose })
+        for (const t of data.tasks) {
+          if (t.milestone) ensureMilestone({ name: t.milestone, ...loose })
+          for (const name of t.labels) ensureLabel({ name, color: defaultProjectColor })
+        }
+        if (data.project.activeMilestone && !project(id).activeMilestone)
+          db.prepare('UPDATE projects SET activeMilestoneId = ? WHERE id = ?').run(
+            milestoneId(id, data.project.activeMilestone),
+            id,
+          )
+        // The project has no tasks, so numbering can start over: the first task in the file becomes ID-1.
+        db.prepare('UPDATE projects SET nextNumber = 1 WHERE id = ?').run(id)
+        let events = 0
+        for (const { createdAt, updatedAt, updatedBy, events: history, ...t } of data.tasks) {
+          insertTask(id, t, actor, { createdAt, updatedAt, updatedBy, events: history })
+          events += Math.max(history.length, 1)
+        }
+        return { tasks: data.tasks.length, events, createdMilestones, createdLabels }
+      })
+    },
     handoffs(): Handoff[] {
       const rows = db
         .prepare(

@@ -16,6 +16,7 @@ import {
   createTask,
   defaultActor,
   ownerActor,
+  projectExport,
   type Status,
   taskQuery,
   updateLabel,
@@ -155,6 +156,19 @@ export function buildApp({
   app.delete<ById>('/api/labels/:id', async (request, reply) => {
     store.deleteLabel(numericId(request.params.id, 'nhãn'))
     return reply.code(204).send()
+  })
+  app.get<ById>('/api/projects/:id/export', async (request, reply) => {
+    const data = store.exportProject(request.params.id)
+    const day = data.exportedAt.slice(0, 10)
+    reply.header('content-disposition', `attachment; filename="vibeboard-${data.project.id}-${day}.json"`)
+    return data
+  })
+  // Imports may mark tasks done and rewrite history times, so only the board owner may run them.
+  app.post<ById>('/api/projects/:id/import', { bodyLimit: 32 * 1024 * 1024 }, async (request, reply) => {
+    if (actorOf(request) !== ownerActor)
+      throw new StoreError(403, 'Chỉ chủ bảng được nhập dữ liệu vào dự án. Agent không dùng được thao tác này.')
+    store.project(request.params.id)
+    return reply.code(201).send(store.importProject(request.params.id, projectExport.parse(request.body), ownerActor))
   })
   app.get<ById>('/api/projects/:id/tasks', async (request) => {
     store.project(request.params.id)

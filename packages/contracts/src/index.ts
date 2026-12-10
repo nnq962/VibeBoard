@@ -222,6 +222,65 @@ export const taskQuery = z.strictObject({
 
 export type Status = (typeof statuses)[number]
 export type Priority = (typeof priorities)[number]
+/** Marks a file made by GET /projects/:id/export; `version` changes if the layout ever does. */
+export const exportFormat = 'vibeboard-project'
+const exportedChange = z.object({
+  field: taskFields.keyof(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+})
+const exportedEvent = z.object({
+  actor,
+  kind: z.enum(eventKinds),
+  body: commentBody.default(''),
+  createdAt: z.iso.datetime({ error: 'createdAt cần dạng ISO 8601.' }),
+  changes: z.array(exportedChange).default([]),
+})
+/**
+ * A project's milestones, labels and tasks with their history, as written by export and read by import. Unknown keys
+ * (a task's old id, version…) are ignored, so a file from a later version still loads what this one understands.
+ */
+export const projectExport = z.object({
+  format: z.literal(exportFormat, { error: 'Tệp không phải bản xuất dự án VibeBoard.' }),
+  version: z.literal(1, { error: 'Phiên bản tệp này chưa được hỗ trợ.' }),
+  exportedAt: z.string().optional(),
+  project: z.object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string().default(''),
+    repoPath: z.string().default(''),
+    color: z.enum(projectColors).default(defaultProjectColor),
+    activeMilestone: milestoneName.nullable().default(null),
+  }),
+  milestones: z
+    .array(
+      z.object({ name: milestoneName, dueDate: isoDate.nullable().default(null), closed: z.boolean().default(false) }),
+    )
+    .default([]),
+  labels: z.array(z.object({ name: labelName, color: z.enum(projectColors).default(defaultProjectColor) })).default([]),
+  tasks: z
+    .array(
+      z.object({
+        ...createTask.shape,
+        createdAt: z.iso.datetime({ error: 'createdAt cần dạng ISO 8601.' }),
+        updatedAt: z.iso.datetime({ error: 'updatedAt cần dạng ISO 8601.' }),
+        updatedBy: z.string().max(40).default(''),
+        events: z.array(exportedEvent).default([]),
+      }),
+    )
+    .max(10_000, 'Một tệp nhập tối đa 10.000 công việc.'),
+})
+export type ProjectExport = z.input<typeof projectExport>
+export type ProjectImport = z.output<typeof projectExport>
+/** What POST /projects/:id/import brought in. */
+export interface ImportSummary {
+  tasks: number
+  events: number
+  /** Milestones and labels the project did not have yet. */
+  createdMilestones: string[]
+  createdLabels: string[]
+}
+
 export type Assignee = (typeof assignees)[number]
 export type ProjectColor = (typeof projectColors)[number]
 export type ProjectInput = z.output<typeof createProject>

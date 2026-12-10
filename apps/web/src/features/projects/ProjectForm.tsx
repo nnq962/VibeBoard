@@ -3,6 +3,7 @@ import {
   createProject,
   defaultProjectColor,
   projectLimits,
+  type ImportSummary,
   type Label,
   type Milestone,
   type Project,
@@ -19,6 +20,7 @@ import { api, ApiError, messageOf } from '@/lib/api'
 import { suggestProjectId } from '@/lib/text'
 import { LabelManager } from './LabelManager'
 import { MilestoneManager } from './MilestoneManager'
+import { ProjectTransfer } from './ProjectTransfer'
 
 /**
  * Create a project, or edit and delete `project` along with its milestones. `onSaved` receives the project id, or
@@ -32,7 +34,12 @@ export function ProjectForm({
   onClose,
   onSaved,
   onChanged,
+  onImported,
+  hasTasks = false,
 }: {
+  /** Whether the project has tasks, which rules out importing into it. */
+  hasTasks?: boolean
+  onImported: (summary: ImportSummary) => Promise<void>
   project?: Project
   projects: Project[]
   milestones: Milestone[]
@@ -207,6 +214,7 @@ export function ProjectForm({
             labels={labels.filter((l) => l.projectId === project.id)}
             onChanged={onChanged}
           />
+          <ProjectTransfer project={project} hasTasks={hasTasks} onImported={onImported} />
         </div>
       )}
     </OverlayLayout>

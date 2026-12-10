@@ -117,6 +117,8 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 | GET, POST | /projects/:id/labels | Liệt kê nhãn, hoặc tạo nhãn với `name` và `color` |
 | PATCH, DELETE | /labels/:id | Đổi tên, màu, hoặc xóa nhãn khỏi mọi task |
 | GET, POST | /projects/:id/tasks | Liệt kê hoặc tạo task trong dự án |
+| GET | /projects/:id/export | Tệp JSON của dự án: mốc, nhãn, task và lịch sử (`format: "vibeboard-project"`, `version: 1`) |
+| POST | /projects/:id/import | Nhập tệp xuất vào dự án chưa có task; chỉ chủ bảng (`X-Actor: me`), Agent nhận 403, dự án đã có task trả 409 |
 | GET | /tasks | Liệt kê task trên nhiều dự án |
 | GET, PATCH, DELETE | /tasks/:id | Đọc, cập nhật hoặc xóa một task |
 | GET | /tasks/:id/events | Lịch sử task: tạo, thay đổi và bình luận, cũ nhất trước |
