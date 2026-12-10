@@ -1076,3 +1076,74 @@ test('project settings export a project to JSON and import it into an empty one 
   ).setFiles({ name: 'ghi-chu.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') })
   await bad.getByText(/ghi-chu\.json chưa đúng dạng bản xuất VibeBoard/).waitFor()
 })
+
+test('several Agents show apart: one row per Agent with all its sessions, busy ones first, each in its own color', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'MANY', name: 'Nhiều Agent' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/MANY' }))
+  for (const title of ['Một', 'Hai'])
+    await app.inject({ method: 'POST', url: '/api/projects/MANY/tasks', payload: { title } })
+  const sessions: [string, string][] = [
+    ['zeta', '/work/zeta'],
+    ['claude', '/work/site'],
+    ['claude', '/work/docs'],
+    ['codex', '/work/site'],
+    ['cursor', '/work/app'],
+  ]
+  for (const [actor, cwd] of sessions) {
+    const sessionId = crypto.randomUUID()
+    await app.inject({
+      method: 'POST',
+      url: '/api/agents/heartbeat',
+      payload: { sessionId, client: actor + '-cli', cwd },
+      headers: { 'x-actor': actor },
+    })
+    t.after(() => app.inject({ method: 'DELETE', url: '/api/agents/' + sessionId }))
+  }
+  const take = (id: string, actor: string) =>
+    app.inject({
+      method: 'PATCH',
+      url: '/api/tasks/' + id,
+      payload: { status: 'in_progress', assignee: 'agent' },
+      headers: { 'x-actor': actor },
+    })
+  await take('MANY-1', 'codex')
+  await take('MANY-2', 'claude')
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#MANY')
+  const status = page.getByRole('button', { name: 'Trạng thái Agent: 4 Agent · 2 đang làm' })
+  await status.waitFor()
+  assert.equal(await status.locator('[data-agent-avatar]').count(), 3) // three initials, then +1
+  await status.getByText('+1').waitFor()
+
+  await status.click()
+  const panel = page.getByRole('dialog', { name: 'Agent' })
+  await panel.getByText('Đang kết nối qua MCP · 4 Agent').waitFor()
+  const rows = panel.locator('[data-agent]')
+  assert.deepEqual(await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-agent'))), [
+    'claude',
+    'codex',
+    'cursor',
+    'zeta',
+  ])
+  const claude = rows.filter({ has: page.locator('[data-agent-avatar="claude"]') }).first()
+  await claude.getByText('2 phiên').waitFor()
+  await claude.getByText('docs').waitFor()
+  assert.equal(await panel.getByText(/Đang làm MANY-2/).count(), 1)
+  await rows.last().getByText('Chưa nhận việc').waitFor()
+
+  // Cards name the Agent with its colored initial, the same as the panel.
+  const tone = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => getComputedStyle(el).backgroundColor)
+  assert.equal(
+    await tone('[data-task="MANY-2"] [data-agent-avatar="claude"]'),
+    await tone('[data-agent="claude"] [data-agent-avatar]'),
+  )
+  assert.notEqual(
+    await tone('[data-task="MANY-1"] [data-agent-avatar="codex"]'),
+    await tone('[data-task="MANY-2"] [data-agent-avatar="claude"]'),
+  )
+})

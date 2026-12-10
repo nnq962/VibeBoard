@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ActivityEvent, AgentSession, Task } from '@vibeboard/contracts'
 import { ActorName, isAgent } from '@/components/app/ActorName'
+import { AgentAvatar } from '@/components/app/AgentAvatar'
 import { MotionIcon } from '@/components/app/MotionIcon'
 import { eventSummary } from '@/components/app/event-summary'
 import { Button } from '@/components/ui/button'
@@ -18,6 +19,47 @@ function currentTask(actor: string, tasks: Task[]) {
 
 function folderName(path: string) {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
+}
+
+/** One Agent with all its open sessions (a tool open in two folders is two sessions) and the task it is on. */
+interface AgentGroup {
+  actor: string
+  sessions: AgentSession[]
+  task: Task | undefined
+}
+
+/** Sessions grouped by Agent name: Agents on a task first, then by name. */
+function groupAgents(agents: AgentSession[], tasks: Task[]): AgentGroup[] {
+  const byActor = new Map<string, AgentSession[]>()
+  for (const agent of agents) byActor.set(agent.actor, [...(byActor.get(agent.actor) ?? []), agent])
+  return [...byActor]
+    .map(([actor, sessions]) => ({
+      actor,
+      sessions: sessions.toSorted((a, b) => a.connectedAt.localeCompare(b.connectedAt)),
+      task: currentTask(actor, tasks),
+    }))
+    .toSorted((a, b) => Number(!a.task) - Number(!b.task) || a.actor.localeCompare(b.actor))
+}
+
+/** Up to three overlapping initials, then "+n". */
+function AvatarStack({ groups }: { groups: AgentGroup[] }) {
+  const shown = groups.slice(0, 3)
+  return (
+    <span aria-hidden className="flex shrink-0 items-center">
+      {shown.map((group, index) => (
+        <AgentAvatar
+          key={group.actor}
+          actor={group.actor}
+          className={cn('ring-2 ring-background', index > 0 && '-ml-1.5')}
+        />
+      ))}
+      {groups.length > 3 && (
+        <span className="-ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-muted px-1 text-[10px] font-semibold text-muted-foreground ring-2 ring-background">
+          +{groups.length - 3}
+        </span>
+      )}
+    </span>
+  )
 }
 
 function StatusDot({ online }: { online: boolean }) {
@@ -54,14 +96,17 @@ export function AgentStatus({
   const trigger = useRef<HTMLButtonElement>(null)
   const recent = activity.filter((event) => isAgent(event.actor)).slice(0, 6)
   const online = agents.length > 0
-  const single = agents.length === 1 ? agents[0] : undefined
-  const singleTask = single && currentTask(single.actor, tasks)
+  const groups = groupAgents(agents, tasks)
+  const busy = groups.filter((group) => group.task).length
+  const single = groups.length === 1 ? groups[0] : undefined
   const label = single
-    ? singleTask
-      ? `${single.actor} đang làm ${singleTask.id}`
+    ? single.task
+      ? `${single.actor} đang làm ${single.task.id}`
       : `${single.actor} đã kết nối`
     : online
-      ? `${agents.length} Agent đang kết nối`
+      ? busy
+        ? `${groups.length} Agent · ${busy} đang làm`
+        : `${groups.length} Agent đã kết nối`
       : recent[0]
         ? `${recent[0].actor} hoạt động ${timeAgo(recent[0].createdAt)}`
         : 'Chưa có Agent'
@@ -78,8 +123,10 @@ export function AgentStatus({
         render={<Button variant="ghost" size="sm" className="max-w-64 min-w-0 gap-2 px-2 text-muted-foreground" />}
         aria-label={'Trạng thái Agent: ' + label}
       >
-        {online ? (
+        {single ? (
           <MotionIcon name="sparks" mode="loop" className="size-4 text-emerald-600 dark:text-emerald-400" />
+        ) : online ? (
+          <AvatarStack groups={groups} />
         ) : (
           <StatusDot online={false} />
         )}
@@ -93,39 +140,55 @@ export function AgentStatus({
       >
         <PopoverTitle>Agent</PopoverTitle>
         <section className="grid gap-2">
-          <h3 className="text-xs font-medium text-muted-foreground">Đang kết nối qua MCP</h3>
+          <h3 className="text-xs font-medium text-muted-foreground">
+            Đang kết nối qua MCP{groups.length > 1 && ` · ${groups.length} Agent`}
+          </h3>
           {online ? (
-            <ul className="grid gap-2.5">
-              {agents.map((agent) => {
-                const task = currentTask(agent.actor, tasks)
+            // Many Agents scroll inside the panel rather than push it off screen.
+            <ul className="-mr-2 grid max-h-[min(22rem,45vh)] gap-3 overflow-y-auto pr-2">
+              {groups.map(({ actor, sessions, task }) => {
+                const client = [...new Set(sessions.map((s) => s.client).filter(Boolean))].join(', ')
                 return (
-                  <li key={agent.sessionId} className="grid gap-1 text-sm">
+                  <li key={actor} data-agent={actor} className="grid gap-1 text-sm">
                     <div className="flex min-w-0 items-center gap-2">
-                      <StatusDot online />
-                      <ActorName actor={agent.actor} />
-                      {agent.client && <span className="truncate text-xs text-muted-foreground">{agent.client}</span>}
+                      <span className="relative shrink-0">
+                        <AgentAvatar actor={actor} />
+                        <span
+                          aria-hidden
+                          className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full bg-emerald-500 ring-2 ring-popover"
+                        />
+                      </span>
+                      <span className="truncate font-medium">{actor}</span>
+                      {client && <span className="truncate text-xs text-muted-foreground">{client}</span>}
                       <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                        {timeAgo(agent.connectedAt)}
+                        {sessions.length > 1 ? `${sessions.length} phiên` : timeAgo(sessions[0]!.connectedAt)}
                       </span>
                     </div>
-                    {agent.cwd && (
-                      <span
-                        className="flex min-w-0 items-center gap-1.5 pl-4 text-xs text-muted-foreground"
-                        title={agent.cwd}
-                      >
-                        <FolderIcon aria-hidden className="size-3.5 shrink-0" />
-                        <span className="truncate font-mono">{folderName(agent.cwd)}</span>
-                      </span>
-                    )}
-                    {task && (
-                      <button
-                        type="button"
-                        className="ml-4 min-w-0 truncate text-left text-xs underline-offset-2 hover:underline"
-                        onClick={() => go(() => onOpenTask(task.id, trigger.current))}
-                      >
-                        Đang làm <span className="font-mono">{task.id}</span> · {task.title}
-                      </button>
-                    )}
+                    <div className="grid gap-0.5 pl-7">
+                      {sessions
+                        .filter((session) => session.cwd)
+                        .map((session) => (
+                          <span
+                            key={session.sessionId}
+                            className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+                            title={session.cwd}
+                          >
+                            <FolderIcon aria-hidden className="size-3.5 shrink-0" />
+                            <span className="truncate font-mono">{folderName(session.cwd)}</span>
+                          </span>
+                        ))}
+                      {task ? (
+                        <button
+                          type="button"
+                          className="min-w-0 truncate text-left text-xs text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
+                          onClick={() => go(() => onOpenTask(task.id, trigger.current))}
+                        >
+                          Đang làm <span className="font-mono">{task.id}</span> · {task.title}
+                        </button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Chưa nhận việc</span>
+                      )}
+                    </div>
                   </li>
                 )
               })}
