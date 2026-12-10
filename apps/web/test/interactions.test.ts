@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { chromium, type Browser, type Page } from 'playwright'
 import { buildApp } from '../../api/src/app.ts'
+import { findClippedControls } from './clipping.ts'
 
 const app = buildApp({ database: ':memory:' })
 let browser: Browser
@@ -548,4 +549,46 @@ test('a card can be dragged by its title, and a plain click on the title still o
 
   await page.locator('[data-lane="review"] [data-task="' + task.id + '"] .task-title').click()
   await page.getByRole('dialog', { name: 'Kéo từ tiêu đề' }).waitFor()
+})
+
+test('borders and focus rings are never cut off and the page never scrolls sideways', async (t) => {
+  await app.inject({
+    method: 'PATCH',
+    url: '/api/tasks/VB-5',
+    payload: { result: 'Đã kiểm tra.' },
+    headers: { 'x-actor': 'claude' },
+  })
+  const screens: [string, string, (page: Page) => Promise<void>][] = [
+    ['board', '/#VB', async () => {}],
+    [
+      'review return form',
+      '/#review',
+      async (page) => {
+        await page.getByRole('article').first().getByRole('button', { name: 'Trả lại' }).click()
+        await page.getByRole('textbox', { name: 'Lý do trả lại' }).waitFor()
+      },
+    ],
+    [
+      'task edit',
+      '/#VB',
+      async (page) => {
+        await page.locator('[data-task="VB-5"] .task-title').click()
+        await page.getByRole('button', { name: 'Chỉnh sửa' }).click()
+        await page.getByRole('textbox', { name: 'Tiêu đề' }).waitFor()
+      },
+    ],
+  ]
+  for (const width of [1280, 320]) {
+    for (const [name, path, open] of screens) {
+      const page = await browser.newPage({ viewport: { width, height: 800 }, reducedMotion: 'reduce' })
+      t.after(() => page.close())
+      await page.goto(origin + path)
+      await page.locator('[data-task], article').first().waitFor()
+      await open(page)
+      await page.waitForTimeout(400)
+      assert.deepEqual(await findClippedControls(page), [], `${width}px ${name}: nothing clipped`)
+      const spill = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      assert.equal(spill, 0, `${width}px ${name}: the page does not scroll sideways`)
+    }
+  }
 })

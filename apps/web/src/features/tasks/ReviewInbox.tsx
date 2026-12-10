@@ -124,7 +124,8 @@ function ReviewItem({
         </blockquote>
       )}
       {error && <ActionError title={'Chưa xử lý được ' + task.id} message={error} className="" />}
-      <AutoHeight deps={[returning, fieldError]}>
+      {/* AutoHeight clips its overflow to animate the height; 4px of inner room keeps borders and 3px focus rings whole. */}
+      <AutoHeight deps={[returning, fieldError]} className="-m-1 p-1">
         {returning ? (
           <form noValidate onSubmit={sendBack} className="grid gap-3" aria-busy={busy === 'return'}>
             <Textarea

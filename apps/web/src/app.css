@@ -158,6 +158,9 @@ textarea,
   }
   /* Four lanes side by side, left to right. Below 15rem a lane the board scrolls sideways rather than wrapping. */
   .board-grid {
+    /* Absolutely positioned bits inside the lanes (screen-reader text, rolling digits) stay inside this scroller,
+       instead of widening the page when the outer lanes are scrolled off screen. */
+    position: relative;
     display: grid;
     grid-template-columns: repeat(4, minmax(15rem, 1fr));
     gap: 0.75rem;
