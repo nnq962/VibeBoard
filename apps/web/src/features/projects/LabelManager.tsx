@@ -146,7 +146,7 @@ export function LabelManager({
         <h3 id="labels-title" className="detail-label mb-1">
           Nhãn
         </h3>
-        <p className="text-sm text-muted-foreground">Gắn cho việc để lọc theo loại, ví dụ ui hoặc bug.</p>
+        <p className="text-sm text-muted-foreground">Phân loại công việc để lọc nhanh.</p>
       </div>
       {error && <ActionError title="Chưa lưu được nhãn" message={error} className="" />}
       {labels.length > 0 && (

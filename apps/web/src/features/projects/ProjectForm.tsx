@@ -154,7 +154,7 @@ export function ProjectForm({
           autoFocus
           required
           limit={projectLimits.name}
-          placeholder="Ví dụ: Website cá nhân"
+          placeholder="Tên dự án"
         />
         <div className="field-pair">
           <Input
@@ -169,7 +169,7 @@ export function ProjectForm({
               setCustomId(true)
               field('id', id.toUpperCase())
             }}
-            placeholder="WEB"
+            placeholder="Mã dự án"
             limit={projectLimits.id}
           />
           <Choice
@@ -189,7 +189,7 @@ export function ProjectForm({
           rows={3}
           limit={projectLimits.description}
           trimCount
-          placeholder="Mục tiêu của dự án"
+          placeholder="Mô tả dự án"
         />
         <Input
           {...feedback.field('repoPath')}
@@ -198,8 +198,8 @@ export function ProjectForm({
           limit={projectLimits.repoPath}
           value={values.repoPath}
           onChange={(v) => field('repoPath', v)}
-          hint="Đường dẫn để Agent mở đúng thư mục trên máy."
-          placeholder="/duong-dan/den/repo"
+          hint="Agent dùng đường dẫn này để tìm đúng dự án."
+          placeholder="Đường dẫn thư mục repo"
         />
       </form>
       {project && (

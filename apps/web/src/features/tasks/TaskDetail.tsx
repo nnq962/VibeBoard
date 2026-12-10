@@ -154,7 +154,7 @@ export function TaskDetail({
         </dl>
         <TextSection title="Mô tả" text={task.description} empty="Chưa có mô tả." />
         <div className="result-section grid gap-4">
-          <TextSection title="Kết quả thực hiện" text={task.result} empty="Chưa có kết quả được ghi lại." />
+          <TextSection title="Kết quả thực hiện" text={task.result} empty="Chưa có kết quả." />
           {task.verify.trim() && <TextSection title="Cách kiểm tra" text={task.verify} />}
         </div>
         <TaskActivity task={task} locked={locked} onReturned={onSaved} />

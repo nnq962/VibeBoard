@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.2.1 · 2026-12-10
+
+- Rà lại chữ trên giao diện: ô nhập và gợi ý ngắn gọn, trung tính ("Tên dự án", "Tên mốc", "Các bước kiểm tra kết quả"), bỏ các ví dụ chỉ hợp với một kiểu dự án.
+
 ## 1.2.0 · 2026-12-10
 
 - Mô tả, kết quả và cách kiểm tra hiển thị dạng Markdown: tiêu đề, danh sách, bảng, code, liên kết.

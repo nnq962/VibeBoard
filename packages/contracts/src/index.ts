@@ -167,7 +167,7 @@ const taskFields = z.strictObject({
     .max(taskLimits.title, 'Tiêu đề tối đa 160 ký tự.'),
   description: z.string().max(taskLimits.description, 'Mô tả tối đa 32.000 ký tự.'),
   result: z.string().max(taskLimits.result, 'Kết quả tối đa 32.000 ký tự.'),
-  /** Steps the owner follows to check the result, e.g. "Cài đặt › Xem gói Pro, thử chữ lớn". */
+  /** Steps the owner follows to see the result for themselves: where to go, what to do, what to expect. */
   verify: z.string().max(taskLimits.verify, 'Cách kiểm tra tối đa 8.000 ký tự.'),
   status: z.enum(statuses, { error: 'Chọn trạng thái công việc.' }),
   priority: z.enum(priorities, { error: 'Chọn mức ưu tiên.' }),

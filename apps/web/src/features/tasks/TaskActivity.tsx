@@ -127,9 +127,7 @@ export function TaskActivity({
           trimCount
           rows={3}
           disabled={!!busy}
-          placeholder={
-            task.status === 'review' ? 'Góp ý cho Agent hoặc lý do cần sửa' : 'Ghi chú cho Agent hoặc người duyệt'
-          }
+          placeholder={task.status === 'review' ? 'Góp ý hoặc nội dung cần sửa' : 'Viết bình luận'}
         />
         <div className="action-row">
           {task.status === 'review' && (

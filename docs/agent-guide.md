@@ -86,7 +86,7 @@ curl -fsS -X PATCH "$base/tasks/VB-1" \
 
 ## Bàn giao
 
-Gửi các trường cần thay đổi. `result` ghi Agent đã làm gì: thay đổi chính, lệnh đã chạy, commit hoặc PR. `verify` ghi các bước chủ dự án làm để tự thấy kết quả, ví dụ `Cài đặt › Xem gói Pro, thử chữ lớn`; hộp **Chờ tôi duyệt** hiện nó ngay dưới kết quả. Bảng hiển thị `description`, `result` và `verify` dạng Markdown (GFM): tiêu đề, danh sách, bảng, khối code, liên kết; một lần xuống dòng vẫn là xuống dòng. `comment` là lời nhắn tùy chọn, được lưu vào lịch sử cùng thay đổi. PATCH thành công sẽ trả về phiên bản mới. Ví dụ dưới đây tiếp nối thao tác nhận việc ở trên.
+Gửi các trường cần thay đổi. `result` ghi Agent đã làm gì: thay đổi chính, lệnh đã chạy, commit hoặc PR. `verify` ghi các bước chủ dự án làm để tự thấy kết quả: mở ở đâu, bấm gì, thấy gì; hộp **Chờ tôi duyệt** hiện nó ngay dưới kết quả. Bảng hiển thị `description`, `result` và `verify` dạng Markdown (GFM): tiêu đề, danh sách, bảng, khối code, liên kết; một lần xuống dòng vẫn là xuống dòng. `comment` là lời nhắn tùy chọn, được lưu vào lịch sử cùng thay đổi. PATCH thành công sẽ trả về phiên bản mới. Ví dụ dưới đây tiếp nối thao tác nhận việc ở trên.
 
 ```sh
 curl -fsS -X PATCH "$base/tasks/VB-1" \

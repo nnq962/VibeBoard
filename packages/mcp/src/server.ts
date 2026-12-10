@@ -345,7 +345,7 @@ export function createServer({ baseUrl, actor }: Options) {
           .string()
           .max(taskLimits.verify)
           .optional()
-          .describe('Các bước chủ dự án làm để tự thấy kết quả, ví dụ "Cài đặt › Xem gói Pro, thử chữ lớn"'),
+          .describe('Các bước chủ dự án làm để tự thấy kết quả: mở ở đâu, bấm gì, thấy gì'),
         comment: z.string().max(taskLimits.comment).optional().describe('Điều cần chủ dự án chú ý khi duyệt'),
       },
     },

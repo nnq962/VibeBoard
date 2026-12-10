@@ -195,7 +195,7 @@ export function AgentStatus({
             </ul>
           ) : (
             <div className="grid justify-items-start gap-2 text-sm text-muted-foreground">
-              <p>Chưa có Agent nào kết nối. Agent cần cài MCP vibeboard để hiện ở đây.</p>
+              <p>Chưa có Agent nào kết nối. Cài MCP vibeboard cho Agent để bắt đầu.</p>
               <Button size="sm" variant="outline" onClick={() => go(() => onGuide(trigger.current))}>
                 Cách kết nối
               </Button>

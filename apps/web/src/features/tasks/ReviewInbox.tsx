@@ -174,7 +174,7 @@ function ReviewItem({
         </button>
       </h2>
       <div className="grid gap-2.5 rounded-lg bg-muted/60 px-3 py-2.5 text-sm">
-        <InboxText title="Kết quả" text={task.result} empty="Chưa ghi kết quả." onMore={(t) => onOpen(task, t)} />
+        <InboxText title="Kết quả" text={task.result} empty="Chưa có kết quả." onMore={(t) => onOpen(task, t)} />
         {task.verify.trim() && <InboxText title="Cách kiểm tra" text={task.verify} onMore={(t) => onOpen(task, t)} />}
       </div>
       {handoff?.note && (
@@ -201,7 +201,7 @@ function ReviewItem({
               rows={3}
               autoFocus
               disabled={!!busy}
-              placeholder="Điều cần sửa để Agent làm tiếp"
+              placeholder="Nội dung cần sửa"
             />
             <div className="action-row">
               <Button

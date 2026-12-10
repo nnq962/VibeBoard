@@ -211,7 +211,7 @@ export function MilestoneManager({
         <h3 id="milestones-title" className="detail-label mb-1">
           Mốc
         </h3>
-        <p className="text-sm text-muted-foreground">Chia việc theo đợt, ví dụ theo phiên bản phát hành.</p>
+        <p className="text-sm text-muted-foreground">Chia công việc theo từng giai đoạn.</p>
       </div>
       {error && <ActionError title="Chưa lưu được mốc" message={error} className="" />}
       {milestones.length > 0 && (
@@ -268,7 +268,7 @@ export function MilestoneManager({
       <form onSubmit={add} noValidate className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Tên mốc mới"
-          placeholder="Tên mốc, ví dụ 1.1"
+          placeholder="Tên mốc"
           value={draft.name}
           maxLength={milestoneLimits.name}
           className="h-8 min-w-0 flex-1 basis-40"

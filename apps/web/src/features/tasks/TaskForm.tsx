@@ -224,7 +224,7 @@ export function TaskForm({
           limit={taskLimits.description}
           onChange={(v) => field('description', v)}
           rows={4}
-          placeholder="Yêu cầu và cách kiểm tra kết quả"
+          placeholder="Mô tả công việc"
         />
         <Choice
           {...feedback.field('status')}
@@ -280,7 +280,7 @@ export function TaskForm({
           limit={taskLimits.result}
           onChange={(v) => field('result', v)}
           rows={3}
-          placeholder="Ghi chú hoặc đường dẫn để duyệt"
+          placeholder="Kết quả đã làm"
         />
         <Textarea
           {...feedback.field('verify')}
@@ -289,7 +289,7 @@ export function TaskForm({
           limit={taskLimits.verify}
           onChange={(v) => field('verify', v)}
           rows={2}
-          placeholder="Các bước để tự kiểm tra, ví dụ: Cài đặt › Xem gói Pro, thử chữ lớn"
+          placeholder="Các bước kiểm tra kết quả"
         />
       </form>
     </OverlayLayout>
