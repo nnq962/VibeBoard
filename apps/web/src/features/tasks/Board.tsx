@@ -258,7 +258,8 @@ function Lane({
       aria-label={statusNames[status]}
       className="min-w-0 snap-start rounded-xl border border-border/70 bg-muted/55 p-2.5 data-[over=true]:bg-accent data-[over=true]:ring-1 data-[over=true]:ring-ring"
     >
-      <div className="mb-3 flex min-h-8 items-center gap-2 border-b border-border/80 px-0.5 pb-2.5">
+      {/* A fixed height: the add button only shows once the lane has cards, and must not make the header taller. */}
+      <div className="mb-3 flex h-9 items-center gap-2 border-b border-border/80 px-0.5 pb-2.5">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           <StatusMark status={status} />
           {statusNames[status]}

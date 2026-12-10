@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.6.6 · 2026-12-10
+
+- Tiêu đề cột Kanban cao bằng nhau dù cột trống hay có task (trước đây cột có task cao hơn 3px vì nút thêm).
+
 ## 1.6.5 · 2026-12-10
 
 - Sửa lỗi thẻ Kanban thỉnh thoảng nhảy khi thả hoặc khi Agent đổi thẻ: một thẻ đang trượt dở mà bảng vẽ lại giờ trượt tiếp từ chỗ đang hiển thị, không còn giật về vị trí sai rồi trượt lại.

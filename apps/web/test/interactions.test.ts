@@ -1959,3 +1959,34 @@ test('a card pushed again while it is still gliding carries on from where it is,
     assert.ok(trace[i]! >= trace[i - 1]! - 1, `PUSH-1 jumped back up ${(trace[i - 1]! - trace[i]!).toFixed(0)}px`)
   assert.ok(Math.abs(trace.at(-2)! - end) < 1, 'it settles')
 })
+
+test('a Kanban lane header keeps its height whether the lane is empty or not', async (t) => {
+  const me = { 'x-actor': 'me' }
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'HEAD', name: 'Tiêu đề cột' }, headers: me })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/HEAD' }))
+  await app.inject({ method: 'POST', url: '/api/projects/HEAD/tasks', payload: { title: 'Một' }, headers: me })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 800 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#HEAD')
+  await page.locator('[data-task="HEAD-1"]').waitFor()
+  const heights = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('[data-lane]')].map(
+        (lane) => lane.firstElementChild!.getBoundingClientRect().height,
+      ),
+    )
+  // "Cần làm" has a card and its add button; the other three are empty.
+  assert.equal(new Set(await heights()).size, 1)
+  const before = await page
+    .locator('[data-lane="todo"]')
+    .evaluate((lane) => lane.firstElementChild!.getBoundingClientRect().height)
+  // Emptying the lane leaves its header as tall as before.
+  await app.inject({ method: 'PATCH', url: '/api/tasks/HEAD-1', payload: { status: 'done' }, headers: me })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.locator('[data-lane="done"] [data-task="HEAD-1"]').waitFor()
+  assert.equal(
+    await page.locator('[data-lane="todo"]').evaluate((lane) => lane.firstElementChild!.getBoundingClientRect().height),
+    before,
+  )
+  assert.equal(new Set(await heights()).size, 1)
+})
