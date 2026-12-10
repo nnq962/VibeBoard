@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import { chromium, type Browser, type Locator, type Page } from 'playwright'
+import { buildApp } from '../../api/src/app.ts'
+
+const app = buildApp({ database: ':memory:', seedDemo: false })
+let origin: string
+let browser: Browser
+
+before(async () => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'PTR', name: 'Bảng thử' } })
+  await app.inject({ method: 'POST', url: '/api/projects/PTR/tasks', payload: { title: 'Kiểm tra thao tác' } })
+  origin = await app.listen({ host: '127.0.0.1', port: 0 })
+  browser = await chromium.launch({ channel: 'chrome' })
+})
+
+after(async () => {
+  await browser?.close()
+  await app.close()
+})
+
+async function center(target: Locator) {
+  const box = await target.boundingBox()
+  assert.ok(box)
+  return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
+}
+
+// Measure the SVG's *painted* tip after ancestor transforms, independently of the CSS pointer coordinates.
+async function tipAt(page: Page, x: number, y: number, tolerance: number) {
+  await page.waitForFunction(
+    ({ x, y, tolerance }) => {
+      const arrow = document.querySelector<SVGPathElement>('[data-smooth-cursor] path')
+      const matrix = arrow?.getScreenCTM()
+      if (!arrow || !matrix || !arrow.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false
+      const tip = arrow.getPointAtLength(0).matrixTransform(matrix)
+      return Math.hypot(tip.x - x, tip.y - y) <= tolerance
+    },
+    { x, y, tolerance },
+    { timeout: 3000 },
+  )
+}
+
+async function nativeAt(page: Page, x: number, y: number) {
+  await page.waitForFunction(
+    ({ x, y }) => {
+      const target = document.elementFromPoint(x, y)
+      const cursor = document.querySelector('[data-smooth-cursor] path')
+      return (
+        target &&
+        getComputedStyle(target).cursor !== 'none' &&
+        !cursor?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+      )
+    },
+    { x, y },
+    { timeout: 3000 },
+  )
+}
+
+test('the mouse arrow turns without missing a button and yields to text editing and Kanban dragging', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#PTR')
+  const lane = page.locator('[data-lane="in_progress"]')
+  const box = await lane.boundingBox()
+  assert.ok(box)
+  const x = Math.round(box.x + box.width / 2),
+    y = Math.round(box.y + box.height - 16)
+  await page.mouse.move(x - 35, y)
+  await page.mouse.move(x + 35, y, { steps: 6 })
+  await tipAt(page, x + 35, y, 2)
+  const arrow = page.locator('[data-smooth-cursor] path').first()
+  const angle = await arrow.evaluate((e) => {
+    const m = (e as SVGPathElement).getScreenCTM()!
+    return Math.atan2(m.b, m.a)
+  })
+  await page.mouse.move(x - 35, y, { steps: 6 })
+  await page.waitForFunction(
+    (previous) => {
+      const m = document.querySelector<SVGPathElement>('[data-smooth-cursor] path')?.getScreenCTM()
+      return m && Math.abs(Math.atan2(m.b, m.a) - previous) > 0.08
+    },
+    angle,
+    { timeout: 3000 },
+  )
+  await tipAt(page, x - 35, y, 2)
+
+  const add = page.getByRole('button', { name: 'Thêm công việc', exact: true }).first()
+  const button = await add.boundingBox()
+  assert.ok(button)
+  const bx = Math.ceil(button.x) + 2,
+    by = Math.round(button.y + button.height / 2)
+  await page.mouse.move(bx, by)
+  await tipAt(page, bx, by, 0.1)
+  assert.equal(await add.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), { x: bx, y: by }), true)
+  assert.equal(
+    await page.evaluate(({ x, y }) => getComputedStyle(document.elementFromPoint(x, y)!).cursor, { x: bx, y: by }),
+    'none',
+  )
+  await page.mouse.down()
+  await nativeAt(page, bx, by)
+  await page.mouse.up()
+  const form = page.getByRole('dialog', { name: 'Thêm công việc' })
+  const title = form.getByRole('textbox', { name: 'Tiêu đề' })
+  await title.hover()
+  const input = await center(title)
+  await page.mouse.move(input.x, input.y)
+  await nativeAt(page, input.x, input.y)
+  await page.keyboard.press('Escape')
+  await form.waitFor({ state: 'hidden' })
+
+  const handle = page.getByRole('button', { name: 'Di chuyển PTR-1' })
+  await page.locator('[data-task="PTR-1"]').hover()
+  const grip = await center(handle)
+  await page.mouse.move(grip.x, grip.y)
+  await page.mouse.down()
+  await page.mouse.move(grip.x + 18, grip.y, { steps: 5 })
+  await page.locator('[data-dnd-dragging]').waitFor()
+  await page.mouse.move(x, y, { steps: 16 })
+  await page.locator('[data-lane="in_progress"][data-over="true"]').waitFor()
+  await nativeAt(page, x, y)
+  await page.mouse.up()
+  await lane.locator('[data-task="PTR-1"]').waitFor()
+  await page.waitForFunction(async () => (await (await fetch('/api/tasks/PTR-1')).json()).status === 'in_progress')
+})
+
+test('native pointers stay available for touch, reduced motion, forced colors and window blur', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 1100, height: 820 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#PTR')
+  const button = page.getByRole('button', { name: 'Thêm công việc', exact: true }).first()
+  const { x, y } = await center(button)
+  await page.mouse.move(x, y)
+  await nativeAt(page, x, y)
+  await page.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'active' })
+  await page.mouse.move(x + 1, y)
+  await nativeAt(page, x + 1, y)
+  await page.emulateMedia({ forcedColors: 'none' })
+  await page.mouse.move(x + 2, y)
+  await tipAt(page, x + 2, y, 0.1)
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await nativeAt(page, x + 2, y)
+  const mobile = await browser.newPage({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 800 } })
+  t.after(() => mobile.close())
+  await mobile.goto(origin + '/#PTR')
+  const add = mobile.getByRole('button', { name: 'Thêm công việc', exact: true }).first()
+  await add.tap()
+  await mobile.getByRole('dialog', { name: 'Thêm công việc' }).waitFor()
+  await nativeAt(mobile, 40, 40)
+})
