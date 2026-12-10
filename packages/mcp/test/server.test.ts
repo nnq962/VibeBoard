@@ -6,6 +6,7 @@ import { buildApp } from '../../../apps/api/src/app.ts'
 import { createClient } from '../src/client.ts'
 import { startPresence } from '../src/presence.ts'
 import { createServer } from '../src/server.ts'
+import packageJson from '../package.json' with { type: 'json' }
 
 const app = buildApp({ database: ':memory:', seedDemo: false, serveWeb: false })
 let baseUrl: string
@@ -38,7 +39,7 @@ test('an Agent finds its project, takes the next task, reads feedback and hands 
   const { client, call } = await connect()
   t.after(() => client.close())
   assert.match(client.getInstructions() ?? '', /claim_task/)
-  assert.equal(client.getServerVersion()?.version, '1.0.0')
+  assert.equal(client.getServerVersion()?.version, packageJson.version)
   const names = (await client.listTools()).tools.map((tool) => tool.name).toSorted()
   assert.deepEqual(names, [
     'add_comment',

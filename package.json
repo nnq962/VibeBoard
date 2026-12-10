@@ -1,6 +1,6 @@
 {
   "name": "vibeboard",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.33.2",
@@ -12,7 +12,8 @@
     "dev:web": "pnpm --filter @vibeboard/web dev",
     "dev:api": "pnpm --filter @vibeboard/api dev",
     "typecheck": "pnpm -r --if-present typecheck",
-    "lint": "oxlint && prettier --check .",
+    "lint": "node scripts/version.ts check && oxlint && prettier --check .",
+    "bump": "node scripts/version.ts bump",
     "format": "prettier --write . && oxlint --fix",
     "build": "pnpm typecheck && pnpm --filter @vibeboard/web build",
     "start": "pnpm --filter @vibeboard/api start",

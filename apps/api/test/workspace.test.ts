@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { buildApp } from '../src/app.ts'
+import packageJson from '../package.json' with { type: 'json' }
 import { createPresence } from '../src/presence.ts'
 
 test('an empty project returns a Vietnamese issue for every required field in one response', async (t) => {
@@ -71,7 +72,7 @@ test('Agent creates and claims a task, sends it to review, and the owner approve
   assert.equal((await app.inject('/api/tasks?updatedSince=' + since)).json().length, 0)
   assert.equal((await app.inject('/api/tasks?updatedSince=2000-01-01T00:00:00Z')).json().length, 2)
   assert.equal((await app.inject('/api/tasks?updatedSince=yesterday')).statusCode, 400)
-  assert.equal((await app.inject('/api/health')).json().version, '1.0.0')
+  assert.equal((await app.inject('/api/health')).json().version, packageJson.version)
   const setup = (await app.inject('/api/agent-setup')).json()
   assert.equal(setup.mcpCommand[0], 'node')
   assert.match(setup.mcpCommand[1], /packages\/mcp\/src\/index\.ts$/)

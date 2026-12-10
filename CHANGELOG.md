@@ -1,0 +1,17 @@
+# Nhật ký thay đổi
+
+Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
+
+## 1.1.0 · 2026-12-10
+
+- Mốc, nhãn, hạn chót và trường "Cách kiểm tra" cho từng việc, có ghi trong lịch sử.
+- Bộ lọc theo mốc, nhãn, hạn chót; bộ lọc và từ khoá nằm trên URL.
+- Nhập và xuất JSON theo dự án.
+- MCP server cho Agent: nhận việc, bàn giao, đọc góp ý, lọc theo mốc và nhãn; header hiện Agent đang kết nối.
+- Hộp "Chờ tôi duyệt" duyệt hoặc trả lại ngay tại chỗ; trang Tài liệu API.
+- Biểu tượng động Iconly Pro, logo động; mỗi Agent một màu riêng.
+- Quy tắc phiên bản: `pnpm bump` tăng đồng loạt, `pnpm lint` báo khi mã đổi mà chưa tăng phiên bản.
+
+## 1.0.0 · 2026-12-09
+
+- Bảng công việc chạy trên máy cho chủ dự án và Agent: dự án, Kanban, danh sách, HTTP API và SQLite.
