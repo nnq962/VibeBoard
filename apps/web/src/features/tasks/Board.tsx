@@ -149,7 +149,7 @@ function TaskCard({
       data-working={working || undefined}
       aria-busy={pending || undefined}
       className={
-        'task-card group/task cursor-pointer gap-3 ' +
+        'task-card group/task cursor-default gap-3 ' +
         (working
           ? 'relative shadow-none ring-0'
           : 'shadow-xs hover:ring-foreground/25 focus-within:ring-foreground/35 data-[dragging=true]:shadow-lg')

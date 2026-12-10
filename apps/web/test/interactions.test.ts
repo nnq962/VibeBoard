@@ -1866,3 +1866,30 @@ test('the inbox shows its buttons with the rest of each item, and a toast names 
   await toast.getByRole('img', { name: 'Thành công' }).waitFor()
   await toast.locator('[data-motion-icon="toastSuccess"] svg').waitFor()
 })
+
+test('a Kanban card keeps one cursor, the arrow, everywhere but its drag handle', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#VB')
+  const card = page.locator('[data-task="VB-3"]')
+  await card.waitFor()
+  const box = (await card.boundingBox())!
+  const cursors = new Set<string>()
+  for (let y = box.y + 1; y < box.y + box.height - 1; y += 5)
+    for (let x = box.x + 1; x < box.x + box.width - 1; x += 9)
+      cursors.add(
+        await page.evaluate(
+          ({ x, y }) => {
+            const el = document.elementFromPoint(x, y)!
+            if (el.closest('[data-task-handle]')) return 'handle'
+            const cursor = getComputedStyle(el).cursor
+            return cursor === 'auto' ? 'default' : cursor
+          },
+          { x, y },
+        ),
+      )
+  cursors.delete('handle')
+  assert.deepEqual([...cursors], ['default'])
+  await card.hover()
+  assert.equal(await card.locator('[data-task-handle]').evaluate((el) => getComputedStyle(el).cursor), 'grab')
+})

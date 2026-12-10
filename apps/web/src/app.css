@@ -177,6 +177,34 @@ textarea,
     overscroll-behavior-x: contain;
     padding: 1px 1px 0.75rem;
   }
+  /* A slim rounded thumb on a clear track when the lanes scroll sideways; the fading edges already hint at more. */
+  .board-grid::-webkit-scrollbar {
+    height: 10px;
+  }
+  .board-grid::-webkit-scrollbar-track,
+  .board-grid::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  .board-grid::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+    background-color: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
+  }
+  .board-grid::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .board-grid {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
+    }
+  }
+  /* One cursor over a whole card, the default arrow: a pointer hand flipped to the arrow at its rounded corners and in
+     the gaps between cards. The hover ring says the card opens; only the drag handle shows a grab hand. */
+  .task-card .task-title {
+    cursor: inherit;
+  }
   /* Keep the short dashes and their fractional stroke constant for every lane width. */
   .lane-add-outline {
     x: 0.75px;

@@ -2,6 +2,11 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.6.3 · 2026-12-10
+
+- Thanh cuộn ngang của Kanban mảnh, bo tròn, nền trong suốt thay cho thanh có nền vuông.
+- Con trỏ trên thẻ Kanban luôn là mũi tên, không còn đổi qua lại với bàn tay ở góc thẻ và khe giữa các thẻ; nút kéo vẫn là bàn tay nắm.
+
 ## 1.6.2 · 2026-12-10
 
 - Trang Chờ tôi duyệt: phần nút Duyệt, Trả lại hiện cùng lúc với thẻ, không còn cao dần lên sau khi mở trang.
