@@ -1,9 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import Fastify from 'fastify'
+import Fastify, { type FastifyRequest } from 'fastify'
 import fastifyStatic from '@fastify/static'
 import { ZodError } from 'zod'
-import { createProject, createTask, taskQuery, updateProject, updateTask } from '@vibeboard/contracts'
+import {
+  actor,
+  actorHeader,
+  createComment,
+  createProject,
+  createTask,
+  defaultActor,
+  taskQuery,
+  updateProject,
+  updateTask,
+} from '@vibeboard/contracts'
 import { openStore, StoreError } from './store.ts'
 
 interface Options {
@@ -17,6 +27,14 @@ const loopback = new Set(['localhost', '127.0.0.1', '[::1]'])
 const defaultDb = fileURLToPath(new URL('../../../data/vibeboard.sqlite', import.meta.url))
 const webDist = fileURLToPath(new URL('../../web/dist/', import.meta.url))
 const guide = new URL('../../../docs/agent-guide.md', import.meta.url)
+
+function actorOf(request: FastifyRequest) {
+  const value = request.headers[actorHeader]
+  if (value === undefined) return defaultActor
+  const parsed = actor.safeParse(Array.isArray(value) ? value[0] : value)
+  if (!parsed.success) throw new StoreError(400, parsed.error.issues[0]!.message)
+  return parsed.data
+}
 
 export function buildApp({ database = defaultDb, seedDemo = true, serveWeb = true }: Options = {}) {
   const app = Fastify({ bodyLimit: 1024 * 1024 })
@@ -67,12 +85,18 @@ export function buildApp({ database = defaultDb, seedDemo = true, serveWeb = tru
     })
   })
   app.post<ById>('/api/projects/:id/tasks', async (request, reply) =>
-    reply.code(201).send(store.addTask(request.params.id, createTask.parse(request.body))),
+    reply.code(201).send(store.addTask(request.params.id, createTask.parse(request.body), actorOf(request))),
   )
   app.get('/api/tasks', async (request) => store.tasks(taskQuery.parse(request.query)))
   app.get<ById>('/api/tasks/:id', async (request) => store.task(request.params.id))
   app.patch<ById>('/api/tasks/:id', async (request) =>
-    store.editTask(request.params.id, updateTask.parse(request.body)),
+    store.editTask(request.params.id, updateTask.parse(request.body), actorOf(request)),
+  )
+  app.get<ById>('/api/tasks/:id/events', async (request) => store.events(request.params.id))
+  app.post<ById>('/api/tasks/:id/comments', async (request, reply) =>
+    reply
+      .code(201)
+      .send(store.addComment(request.params.id, createComment.parse(request.body).body, actorOf(request))),
   )
   app.delete<ById>('/api/tasks/:id', async (request, reply) => {
     store.deleteTask(request.params.id)

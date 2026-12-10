@@ -1,7 +1,8 @@
 import { strict as assert } from 'node:assert'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { buildApp } from '../src/app.ts'
 
@@ -87,6 +88,75 @@ test('data survives a restart and a deleted example project stays deleted', asyn
       ['REAL'],
     )
     assert.equal(tasks[0].title, 'Persist me')
+  } finally {
+    await app.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('every change is recorded with its actor, and comments travel with a status change', async (t) => {
+  const app = buildApp({ database: ':memory:', seedDemo: false, serveWeb: false })
+  t.after(() => app.close())
+  const as = (actor: string | undefined, method: 'POST' | 'PATCH', url: string, payload: object) =>
+    app.inject({ method, url, payload, headers: actor ? { 'x-actor': actor } : {} })
+  await as('me', 'POST', '/api/projects', { id: 'H', name: 'History' })
+  assert.equal((await as('me', 'POST', '/api/projects/H/tasks', { title: 'Log' })).json().updatedBy, 'me')
+
+  const claimed = await as(undefined, 'PATCH', '/api/tasks/H-1', { status: 'in_progress', expectedVersion: 1 })
+  assert.equal(claimed.json().updatedBy, 'agent')
+  const handoff = await as('codex', 'PATCH', '/api/tasks/H-1', {
+    status: 'review',
+    result: 'Done',
+    comment: 'Ready for you',
+    expectedVersion: 2,
+  })
+  assert.equal(handoff.json().updatedBy, 'codex')
+  const comment = await as('me', 'POST', '/api/tasks/H-1/comments', { body: '  Email is still empty  ' })
+  assert.equal(comment.statusCode, 201)
+  assert.equal(comment.json().body, 'Email is still empty')
+  assert.equal((await as('me', 'PATCH', '/api/tasks/H-1', { comment: 'Only a note' })).json().version, 4)
+  assert.equal((await as('me', 'PATCH', '/api/tasks/H-1', { comment: '' })).statusCode, 400)
+  assert.equal((await as('me', 'POST', '/api/tasks/H-1/comments', { body: ' ' })).statusCode, 400)
+  assert.equal((await as('bad\nname', 'POST', '/api/tasks/H-1/comments', { body: 'x' })).statusCode, 400)
+  assert.equal((await as('me', 'POST', '/api/tasks/H-9/comments', { body: 'x' })).statusCode, 404)
+
+  const events = (await app.inject('/api/tasks/H-1/events')).json()
+  assert.deepEqual(
+    events.map((e: { actor: string; kind: string; body: string }) => [e.actor, e.kind, e.body]),
+    [
+      ['me', 'created', ''],
+      ['agent', 'updated', ''],
+      ['codex', 'updated', 'Ready for you'],
+      ['me', 'comment', 'Email is still empty'],
+      ['me', 'comment', 'Only a note'],
+    ],
+  )
+  assert.deepEqual(events[2].changes, [{ field: 'result' }, { field: 'status', from: 'in_progress', to: 'review' }])
+  assert.equal((await app.inject('/api/tasks/H-9/events')).statusCode, 404)
+  await app.inject({ method: 'DELETE', url: '/api/tasks/H-1' })
+  await as('me', 'POST', '/api/projects/H/tasks', { title: 'Next' })
+  assert.equal((await app.inject('/api/tasks/H-2/events')).json().length, 1)
+})
+
+test('a database from version 1.0.0 is upgraded in place and keeps its tasks', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vibeboard-'))
+  const database = join(dir, 'old.sqlite')
+  const old = new DatabaseSync(database)
+  old.exec(readFileSync(new URL('../migrations/001-initial.sql', import.meta.url), 'utf8'))
+  old.exec(`INSERT INTO projects (id, name, description, repoPath, color, nextNumber, createdAt)
+    VALUES ('OLD', 'Old', '', '', 'neutral', 2, '2026-01-01T00:00:00.000Z');
+    INSERT INTO tasks (id, projectId, title, description, result, status, priority, assignee, createdAt, updatedAt)
+    VALUES ('OLD-1', 'OLD', 'Kept', '', '', 'todo', 'normal', 'agent', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+    PRAGMA user_version = 1;`)
+  old.close()
+  const app = buildApp({ database, serveWeb: false })
+  try {
+    const { projects, tasks } = (await app.inject('/api/workspace')).json()
+    assert.deepEqual(projects.map((p: { id: string }) => p.id), ['OLD'])
+    assert.equal(tasks[0].updatedBy, '')
+    assert.deepEqual((await app.inject('/api/tasks/OLD-1/events')).json(), [])
+    const saved = await app.inject({ method: 'PATCH', url: '/api/tasks/OLD-1', payload: { status: 'review' } })
+    assert.equal(saved.json().updatedBy, 'agent')
   } finally {
     await app.close()
     rmSync(dir, { recursive: true, force: true })

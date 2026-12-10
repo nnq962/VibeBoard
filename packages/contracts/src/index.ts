@@ -7,7 +7,26 @@ export const defaultProjectColor = 'neutral'
 export const projectColors = [defaultProjectColor, 'violet', 'blue', 'teal', 'orange', 'rose'] as const
 
 export const projectLimits = { name: 80, id: 8, description: 500, repoPath: 1024 } as const
-export const taskLimits = { title: 160, description: 32000, result: 32000 } as const
+export const taskLimits = { title: 160, description: 32000, result: 32000, comment: 8000 } as const
+export const eventKinds = ['created', 'updated', 'comment'] as const
+/** Header naming who sends a request. Requests without it are recorded as `agent`. */
+export const actorHeader = 'x-actor'
+export const defaultActor = 'agent'
+
+export const actor = z
+  .string()
+  .trim()
+  .min(1, 'Nhập tên người thao tác trong X-Actor.')
+  .max(40, 'Tên trong X-Actor tối đa 40 ký tự.')
+  .regex(/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u, 'Tên trong X-Actor chỉ dùng chữ, số, khoảng trắng, dấu chấm, gạch dưới hoặc gạch ngang.')
+
+const commentBody = z
+  .string({ error: 'Nhập nội dung bình luận.' })
+  .trim()
+  .max(taskLimits.comment, 'Bình luận tối đa 8.000 ký tự.')
+export const createComment = z.strictObject({
+  body: commentBody.min(1, 'Nhập nội dung bình luận.'),
+})
 
 const projectId = z
   .string({ error: 'Nhập mã dự án.' })
@@ -53,8 +72,12 @@ export const updateTask = taskFields
   .partial()
   .extend({
     expectedVersion: z.number().int().positive().optional(),
+    comment: commentBody.optional(),
   })
-  .refine((p) => Object.keys(p).some((k) => k !== 'expectedVersion'), 'Cần ít nhất một thay đổi.')
+  .refine(
+    (p) => Object.entries(p).some(([k, v]) => k !== 'expectedVersion' && (k !== 'comment' || v)),
+    'Cần ít nhất một thay đổi.',
+  )
 
 export const taskQuery = z.strictObject({
   projectId: projectId.optional(),
@@ -83,6 +106,27 @@ export interface Task extends TaskInput {
   version: number
   createdAt: string
   updatedAt: string
+  /** Actor of the latest change, from the X-Actor header. Empty for tasks saved before history existed. */
+  updatedBy: string
+}
+
+export type EventKind = (typeof eventKinds)[number]
+export type TaskField = keyof TaskInput
+/** `from` and `to` are omitted for the long text fields description and result. */
+export interface TaskChange {
+  field: TaskField
+  from?: string
+  to?: string
+}
+
+export interface TaskEvent {
+  id: number
+  taskId: string
+  actor: string
+  kind: EventKind
+  body: string
+  changes: TaskChange[]
+  createdAt: string
 }
 
 export interface Workspace {

@@ -36,6 +36,7 @@ import {
 } from './presentation'
 import { api, ApiError, messageOf } from './workspace'
 import { OverlayLayout } from './OverlayLayout'
+import { ActorName, TaskActivity } from './TaskActivity'
 
 interface DeleteAction {
   label: string
@@ -257,6 +258,12 @@ export function TaskEditor({
                 <PriorityTag priority={baseline.priority} />
               </dd>
             </div>
+            {baseline.updatedBy && <div>
+              <dt>Cập nhật bởi</dt>
+              <dd className="min-w-0 text-xs">
+                <ActorName actor={baseline.updatedBy} />
+              </dd>
+            </div>}
           </dl>
           <section>
             <h3 className="detail-label">Mô tả</h3>
@@ -266,6 +273,7 @@ export function TaskEditor({
             <h3 className="detail-label">Kết quả thực hiện</h3>
             <p className="detail-copy">{baseline.result.trim() || 'Chưa có kết quả được ghi lại.'}</p>
           </section>
+          <TaskActivity task={baseline} locked={busy || unavailable || changedOutside} onReturned={onSaved} />
         </div>
       </OverlayLayout>
     )

@@ -14,7 +14,8 @@ export class ApiError extends Error {
 export async function api<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
   const response = await fetch('/api' + path, {
     method,
-    headers: data === undefined ? undefined : { 'Content-Type': 'application/json' },
+    // Changes made from the board are recorded as the owner's in the task history.
+    headers: data === undefined ? { 'X-Actor': 'me' } : { 'X-Actor': 'me', 'Content-Type': 'application/json' },
     body: data === undefined ? undefined : JSON.stringify(data),
   })
   if (!response.ok) {

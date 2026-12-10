@@ -225,3 +225,35 @@ test('theme follows the system until toggled, persists before first render, and 
   assert(await other.locator('html').evaluate(root => root.classList.contains('dark')))
   assert.equal(await other.locator('meta[name="theme-color"]').getAttribute('content'), '#0a0a0a')
 })
+
+test('the owner reads the Agent hand-off and sends it back with a reason at 320px', async t => {
+  const send = (method: 'POST' | 'PATCH', url: string, payload: object) =>
+    app.inject({ method, url, payload, headers: { 'x-actor': 'codex' } })
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'BACK', name: 'Trả lại' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/BACK' }))
+  await send('POST', '/api/projects/BACK/tasks', { title: 'Sửa thông báo lỗi', status: 'in_progress', assignee: 'agent' })
+  await send('PATCH', '/api/tasks/BACK-1', { status: 'review', result: 'Đã sửa', comment: 'Xem giúp nội dung mới.' })
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#BACK')
+  await page.locator('[data-task="BACK-1"] .task-title').click()
+  const drawer = page.getByRole('dialog', { name: 'Sửa thông báo lỗi' })
+  const history = drawer.getByRole('list')
+  await history.getByText('Xem giúp nội dung mới.').waitFor()
+  assert.match(await history.locator('li').nth(1).innerText(), /codex[\s\S]*chuyển từ Đang làm sang Chờ duyệt/)
+
+  const sendBack = drawer.getByRole('button', { name: 'Trả lại để sửa' })
+  await sendBack.click()
+  await drawer.getByText('Nhập nội dung bình luận.').waitFor()
+  await drawer.getByRole('textbox', { name: 'Bình luận' }).fill('Thiếu dấu chấm cuối câu.')
+  await sendBack.click()
+  await page.getByText('Đã trả BACK-1 về Đang làm kèm góp ý.').waitFor()
+  const events = (await app.inject('/api/tasks/BACK-1/events')).json()
+  assert.deepEqual(events.at(-1), {
+    ...events.at(-1),
+    actor: 'me',
+    kind: 'updated',
+    body: 'Thiếu dấu chấm cuối câu.',
+    changes: [{ field: 'status', from: 'review', to: 'in_progress' }],
+  })
+})

@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type {
@@ -6,6 +6,9 @@ import type {
   ProjectInput,
   ProjectPatch,
   Task,
+  TaskChange,
+  TaskEvent,
+  TaskField,
   TaskInput,
   TaskPatch,
   TaskQuery,
@@ -19,6 +22,19 @@ export class StoreError extends Error {
     this.statusCode = statusCode
   }
 }
+
+const migrationsDir = new URL('../migrations/', import.meta.url)
+// Files are named 001-name.sql, 002-name.sql… and each number becomes PRAGMA user_version once applied.
+const migrations = readdirSync(migrationsDir)
+  .filter((name) => /^\d{3}-[\w-]+\.sql$/.test(name))
+  .sort()
+migrations.forEach((name, index) => {
+  if (Number(name.slice(0, 3)) !== index + 1) throw new Error(`Migration ${name} không đúng thứ tự.`)
+})
+
+const taskFields = ['title', 'description', 'result', 'status', 'priority', 'assignee'] as const satisfies TaskField[]
+const longFields = new Set<TaskField>(['description', 'result'])
+const seedActor = 'vibeboard'
 
 export function openStore(filename: string, seedDemo = true) {
   if (filename !== ':memory:') mkdirSync(dirname(filename), { recursive: true })
@@ -46,6 +62,9 @@ export function openStore(filename: string, seedDemo = true) {
     if (!row) throw new StoreError(404, 'Không tìm thấy dự án.')
     return asProject(row)
   }
+  function asEvent(row: Record<string, unknown>): TaskEvent {
+    return { ...row, changes: JSON.parse(row.changes as string) } as TaskEvent
+  }
   function task(id: string) {
     const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id)
     if (!row) throw new StoreError(404, 'Không tìm thấy công việc.')
@@ -59,7 +78,15 @@ export function openStore(filename: string, seedDemo = true) {
     ).run(p.id, p.name, p.description, p.repoPath, p.color, new Date().toISOString(), Number(isDemo))
     return project(p.id)
   }
-  function insertTask(projectId: string, t: TaskInput) {
+  function insertEvent(taskId: string, actor: string, kind: TaskEvent['kind'], body = '', changes: TaskChange[] = []) {
+    const row = db
+      .prepare(
+        'INSERT INTO task_events (taskId, actor, kind, body, changes, createdAt) VALUES (?, ?, ?, ?, ?, ?) RETURNING *',
+      )
+      .get(taskId, actor, kind, body, JSON.stringify(changes), new Date().toISOString())
+    return asEvent(row!)
+  }
+  function insertTask(projectId: string, t: TaskInput, actor: string) {
     const counter = db
       .prepare(
         'UPDATE projects SET nextNumber = nextNumber + 1 WHERE id = ? RETURNING nextNumber - 1 AS number',
@@ -69,23 +96,24 @@ export function openStore(filename: string, seedDemo = true) {
     const id = `${projectId}-${counter.number}`
     const now = new Date().toISOString()
     db.prepare(
-      `INSERT INTO tasks (id, projectId, title, description, result, status, priority, assignee, createdAt, updatedAt)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(id, projectId, t.title, t.description, t.result, t.status, t.priority, t.assignee, now, now)
+      `INSERT INTO tasks (id, projectId, title, description, result, status, priority, assignee, createdAt, updatedAt, updatedBy)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, projectId, t.title, t.description, t.result, t.status, t.priority, t.assignee, now, now, actor)
+    insertEvent(id, actor, 'created')
     return task(id)
   }
 
   try {
     transaction(() => {
-      const version = db.prepare('PRAGMA user_version').get()?.user_version
-      if (version === 1) return
-      if (version !== 0) throw new Error('Phiên bản cơ sở dữ liệu mới hơn phiên bản ứng dụng.')
-      db.exec(readFileSync(new URL('../migrations/001-initial.sql', import.meta.url), 'utf8'))
-      if (seedDemo) {
+      const version = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0)
+      if (version > migrations.length) throw new Error('Phiên bản cơ sở dữ liệu mới hơn phiên bản ứng dụng.')
+      if (version === migrations.length) return
+      for (const name of migrations.slice(version)) db.exec(readFileSync(new URL(name, migrationsDir), 'utf8'))
+      if (version === 0 && seedDemo) {
         insertProject(demoProject, true)
-        for (const example of demoTasks) insertTask(demoProject.id, example)
+        for (const example of demoTasks) insertTask(demoProject.id, example, seedActor)
       }
-      db.exec('PRAGMA user_version = 1')
+      db.exec(`PRAGMA user_version = ${migrations.length}`)
     })
   } catch (error) {
     db.close()
@@ -119,7 +147,17 @@ export function openStore(filename: string, seedDemo = true) {
     tasks,
     close: () => db.close(),
     addProject: (p: ProjectInput) => transaction(() => insertProject(p)),
-    addTask: (id: string, t: TaskInput) => transaction(() => insertTask(id, t)),
+    addTask: (id: string, t: TaskInput, actor: string) => transaction(() => insertTask(id, t, actor)),
+    events(id: string) {
+      task(id)
+      return db.prepare('SELECT * FROM task_events WHERE taskId = ? ORDER BY id').all(id).map(asEvent)
+    },
+    addComment(id: string, body: string, actor: string) {
+      return transaction(() => {
+        task(id)
+        return insertEvent(id, actor, 'comment', body)
+      })
+    },
     editProject(id: string, changes: ProjectPatch) {
       return transaction(() => {
         const p = { ...project(id), ...changes }
@@ -133,19 +171,22 @@ export function openStore(filename: string, seedDemo = true) {
         return project(id)
       })
     },
-    editTask(id: string, changes: TaskPatch) {
+    editTask(id: string, { expectedVersion, comment = '', ...changes }: TaskPatch, actor: string) {
       return transaction(() => {
         const current = task(id)
-        if (changes.expectedVersion !== undefined && current.version !== changes.expectedVersion) {
+        if (expectedVersion !== undefined && current.version !== expectedVersion) {
           throw new StoreError(
             409,
             'Công việc đã được cập nhật. Hãy đọc lại phiên bản mới trước khi lưu.',
           )
         }
         const t = { ...current, ...changes }
+        const diff: TaskChange[] = taskFields
+          .filter((field) => t[field] !== current[field])
+          .map((field) => (longFields.has(field) ? { field } : { field, from: current[field], to: t[field] }))
         db.prepare(
           `UPDATE tasks SET title=?, description=?, result=?, status=?, priority=?, assignee=?,
-          updatedAt=?, version=version+1 WHERE id=?`,
+          updatedAt=?, updatedBy=?, version=version+1 WHERE id=?`,
         ).run(
           t.title,
           t.description,
@@ -154,8 +195,11 @@ export function openStore(filename: string, seedDemo = true) {
           t.priority,
           t.assignee,
           new Date().toISOString(),
+          actor,
           id,
         )
+        if (diff.length) insertEvent(id, actor, 'updated', comment, diff)
+        else if (comment) insertEvent(id, actor, 'comment', comment)
         return task(id)
       })
     },
