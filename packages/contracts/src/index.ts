@@ -378,6 +378,15 @@ export interface ActivityEvent extends TaskEvent {
   projectId: string
 }
 
+/** Work an Agent already started that the owner wants more of: sent back from review, or commented on since. */
+export interface FollowUp {
+  taskId: string
+  reason: 'returned' | 'feedback'
+  /** What the owner wrote, or '' for a task sent back without a note. */
+  note: string
+  createdAt: string
+}
+
 /** A status change with the note left with it: a hand-off into review, or a return from review. */
 export interface Handoff {
   taskId: string

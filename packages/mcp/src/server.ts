@@ -11,6 +11,7 @@ import {
   projectColors,
   statuses,
   taskLimits,
+  type FollowUp,
   type Label,
   type Milestone,
   type Priority,
@@ -25,7 +26,7 @@ export type Options = ClientOptions
 
 const instructions = `VibeBoard là bảng công việc chung giữa chủ dự án và Agent. Quy trình:
 1. Tìm dự án: list_projects với path là thư mục đang làm việc. Kết quả có mốc đang làm (activeMilestone), các mốc đang mở và các nhãn của dự án. Nếu chưa có dự án nào khớp, hỏi chủ dự án trước khi tạo.
-2. Lấy việc: next_task (ưu tiên việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
+2. Lấy việc: next_task (ưu tiên việc bị trả lại hoặc có góp ý mới, rồi việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
 3. claim_task trước khi bắt tay vào làm; task mà phiên Agent khác đang làm thì không nhận được, hãy chọn việc khác. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới.
 4. Trong lúc làm, add_comment khi cần hỏi chủ dự án hoặc ghi lại quyết định quan trọng.
 5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
@@ -34,6 +35,10 @@ Chỉ chủ dự án được duyệt sang done. Khi một thao tác báo xung �
 const priorityRank: Record<Priority, number> = { high: 0, normal: 1, low: 2 }
 const taskId = z.string().trim().min(1).describe('Mã công việc, ví dụ WEB-3')
 const projectId = z.string().trim().min(1).describe('Mã dự án, ví dụ WEB')
+const followUpReason: Record<FollowUp['reason'], string> = {
+  returned: 'Chủ dự án đã trả lại, cần làm tiếp',
+  feedback: 'Chủ dự án có góp ý mới; đọc rồi quyết định có cần làm tiếp không',
+}
 const agentStatuses = statuses.filter((s) => s !== 'done') as ['todo', 'in_progress', 'review']
 
 function brief(task: Task) {
@@ -260,28 +265,47 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
     {
       title: 'Việc tiếp theo',
       description:
-        'Gợi ý task todo nên làm tiếp, giao cho agent hoặc chưa giao: trước hết việc thuộc mốc đang làm của dự án, rồi ưu tiên cao, rồi hạn chót sớm (việc không có hạn xếp sau), rồi cũ trước. Chỉ đọc, chưa nhận việc.',
+        'Gợi ý task nên làm tiếp, giao cho agent hoặc chưa giao. Trước hết là việc chủ dự án trả lại, rồi việc đang làm hoặc chờ duyệt có góp ý mới (reason nêu lý do, đọc góp ý trong events). Sau đó là task todo: việc thuộc mốc đang làm của dự án, rồi ưu tiên cao, rồi hạn chót sớm (việc không có hạn xếp sau), rồi cũ trước. Chỉ đọc, chưa nhận việc.',
       inputSchema: { projectId: projectId.optional() },
       readOnly: true,
     },
     async ({ projectId }) => {
       const query = new URLSearchParams({ status: 'todo', ...(projectId ? { projectId } : {}) })
-      const [tasks, projects] = await Promise.all([call<Task[]>('/tasks?' + query), call<Project[]>('/projects')])
+      const [tasks, projects, everything, followUps] = await Promise.all([
+        call<Task[]>('/tasks?' + query),
+        call<Project[]>('/projects'),
+        call<Task[]>('/tasks' + (projectId ? '?' + new URLSearchParams({ projectId }) : '')),
+        call<FollowUp[]>('/follow-ups').catch((error) => {
+          // A board still running an older version has no follow-ups to offer.
+          if (error instanceof VibeBoardError && error.status === 404) return []
+          throw error
+        }),
+      ])
+      const byId = new Map(everything.map((t) => [t.id, t]))
+      const reasons = new Map(followUps.map((f) => [f.taskId, f.reason]))
+      const reasonRank = (t: Task) => {
+        const reason = reasons.get(t.id)
+        return reason === 'returned' ? 0 : reason === 'feedback' ? 1 : 2
+      }
+      const explained = (t: Task) => {
+        const reason = reasons.get(t.id)
+        return reason ? { reason: followUpReason[reason] } : {}
+      }
       const active = new Map(projects.map((p) => [p.id, p.activeMilestone && nameKey(p.activeMilestone)]))
       const inActive = (t: Task) => (t.milestone !== null && nameKey(t.milestone) === active.get(t.projectId) ? 0 : 1)
-      const candidates = tasks
+      const candidates = [...followUps.flatMap((f) => byId.get(f.taskId) ?? []), ...tasks]
         .filter((t) => t.assignee !== 'me')
         .toSorted(
           (a, b) =>
+            reasonRank(a) - reasonRank(b) ||
             inActive(a) - inActive(b) ||
             priorityRank[a.priority] - priorityRank[b.priority] ||
             (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') ||
             a.createdAt.localeCompare(b.createdAt),
         )
-      if (!candidates[0])
-        return text('Không còn task todo nào cho Agent' + (projectId ? ' trong ' + projectId : '') + '.')
-      const rest = candidates.slice(1, 6).map(brief)
-      return text({ next: await withHistory(candidates[0].id), alsoWaiting: rest })
+      if (!candidates[0]) return text('Không còn việc nào cho Agent' + (projectId ? ' trong ' + projectId : '') + '.')
+      const rest = candidates.slice(1, 6).map((t) => ({ ...brief(t), ...explained(t) }))
+      return text({ ...explained(candidates[0]), next: await withHistory(candidates[0].id), alsoWaiting: rest })
     },
   )
 

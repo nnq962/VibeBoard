@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.9.0 · 2026-12-11
+
+- Agent hỏi việc tiếp theo thì được gợi ý trước việc bạn vừa trả lại, rồi việc đang làm hoặc chờ duyệt có bình luận mới của bạn; bạn chỉ cần nhắn "làm việc tiếp theo" mà không phải nhớ mã task.
+
 ## 1.8.0 · 2026-12-11
 
 - Task đang có một phiên Agent làm thì Agent hoặc phiên khác không nhận hay chuyển đi được nữa, tránh hai bên sửa đè nhau. Khóa tự mở khi bàn giao, khi phiên đó đóng hoặc mất kết nối, hoặc khi bạn chuyển task khỏi Đang làm; bạn thì không bị khóa.

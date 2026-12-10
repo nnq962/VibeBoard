@@ -351,3 +351,41 @@ test('a task one Agent session is working on cannot be taken by another', async 
   await new Promise((done) => setTimeout(done, ttl + 100))
   assert.equal((await claude.call('claim_task', { id: 'LCK-3' })).error, false)
 })
+
+test('next_task puts returned work and fresh feedback before the queue', async (t) => {
+  const { client, call } = await connect('claude', baseUrl, randomUUID())
+  t.after(() => client.close())
+  await owner('POST', '/api/projects', { id: 'NXT', name: 'Tiếp theo' })
+  for (const title of ['Trong hàng', 'Bình luận', 'Trả lại', 'Của tôi'])
+    await owner('POST', '/api/projects/NXT/tasks', { title, priority: title === 'Trong hàng' ? 'high' : 'low' })
+  for (const id of ['NXT-2', 'NXT-3', 'NXT-4']) {
+    await call('claim_task', { id })
+    await call('hand_off', { id, result: 'Xong' })
+  }
+  const next = async () => (await call('next_task', { projectId: 'NXT' })).json()
+  // Work merely waiting for approval is not offered.
+  assert.equal((await next()).next.task.id, 'NXT-1')
+
+  await owner('POST', '/api/tasks/NXT-2/comments', { body: 'Chữ nhỏ quá' })
+  await owner('PATCH', '/api/tasks/NXT-3', { status: 'in_progress', comment: 'Sai màu' })
+  await owner('PATCH', '/api/tasks/NXT-4', { status: 'in_progress', assignee: 'me', comment: 'Để tôi' })
+  const offered = await next()
+  assert.equal(offered.next.task.id, 'NXT-3')
+  assert.match(offered.reason, /trả lại/)
+  assert.equal(offered.next.events.at(-1).body, 'Sai màu')
+  assert.deepEqual(
+    offered.alsoWaiting.map((x: { id: string; reason?: string }) => [x.id, !!x.reason]),
+    [
+      ['NXT-2', true],
+      ['NXT-1', false],
+    ],
+  )
+
+  // An Agent's reply settles feedback, and work another session took up is left to it.
+  await call('add_comment', { id: 'NXT-2', body: 'Đã tăng cỡ chữ' })
+  await call('claim_task', { id: 'NXT-3' })
+  assert.equal((await next()).next.task.id, 'NXT-3')
+  const other = await connect('codex', baseUrl, randomUUID())
+  t.after(() => other.client.close())
+  assert.equal((await other.call('next_task', { projectId: 'NXT' })).json().next.task.id, 'NXT-1')
+})

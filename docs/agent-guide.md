@@ -10,7 +10,7 @@ Nếu công cụ Agent hỗ trợ MCP, dùng server `vibeboard` thay cho các l�
 | --- | --- |
 | `list_projects` | Liệt kê dự án kèm mốc đang làm, các mốc đang mở và nhãn; truyền `path` là thư mục đang làm để tìm dự án khớp `repoPath` |
 | `list_milestones`, `list_labels` | Các mốc (thứ tự, ngày, đã đóng, đang làm) và các nhãn của một dự án; chỉ đọc |
-| `next_task` | Gợi ý task todo nên làm tiếp, kèm lịch sử: việc thuộc mốc đang làm trước, rồi ưu tiên cao, rồi hạn chót sớm |
+| `next_task` | Gợi ý việc nên làm tiếp, kèm lịch sử: việc bị trả lại, rồi việc đang làm hoặc chờ duyệt có góp ý mới, rồi task todo: việc thuộc mốc đang làm trước, rồi ưu tiên cao, rồi hạn chót sớm |
 | `get_task` | Đọc task kèm lịch sử và góp ý |
 | `list_tasks` | Danh sách rút gọn theo dự án, trạng thái, người phụ trách, `updatedSince`, `milestone`, `label`, `dueBefore`, `q` |
 | `claim_task` | Nhận việc: giao cho agent và chuyển sang in_progress; bị từ chối khi phiên Agent khác đang làm task đó |
@@ -131,6 +131,7 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 | GET | /agents | Các phiên Agent đang kết nối qua MCP |
 | POST | /agents/heartbeat | Báo phiên đang mở: `sessionId` (UUID), `client`, `cwd`; MCP server tự gọi |
 | DELETE | /agents/:sessionId | Báo phiên đã đóng |
+| GET | /follow-ups | Việc Agent nên quay lại: task bị trả lại (`returned`) và task có góp ý mới của chủ dự án (`feedback`); bỏ qua task phiên khác đang làm |
 | GET | /events | Hoạt động mới nhất trên mọi task, kèm `taskTitle` và `projectId`; `limit` 1–100, mặc định 20 |
 
 - Mã dự án dài 1–8 ký tự, bắt đầu bằng chữ cái, phần còn lại là chữ cái hoặc chữ số. VibeBoard chuẩn hóa thành chữ hoa. Có thể thêm `description`, `repoPath` và `color` (`neutral` mặc định, `violet`, `blue`, `teal`, `orange`, `rose`).

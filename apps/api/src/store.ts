@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { defaultProjectColor, exportFormat, nameKey, ownerActor, taskMatches } from '@vibeboard/contracts'
 import type {
   ActivityEvent,
+  FollowUp,
   Handoff,
   ImportSummary,
   Label,
@@ -598,6 +599,26 @@ export function openStore(filename: string, seedDemo = true) {
       return [...latest.values()]
         .filter((row) => row.previous === 'review')
         .map(({ previous: _previous, ...note }) => note)
+    },
+    /** Tasks the owner sent back, then tasks under way or in review that the owner wrote on after any Agent did. */
+    followUps(): FollowUp[] {
+      const open = new Set(tasks().flatMap((t) => (t.assignee === 'me' ? [] : [t.id])))
+      const returned = this.returns().flatMap(({ taskId, actor, note, createdAt }): FollowUp[] =>
+        actor === ownerActor ? [{ taskId, reason: 'returned', note, createdAt }] : [],
+      )
+      const rows = db
+        .prepare(
+          `SELECT e.taskId, 'feedback' AS reason, e.body AS note, e.createdAt
+          FROM task_events e JOIN tasks t ON t.id = e.taskId
+          WHERE t.status IN ('in_progress', 'review') AND e.actor = ? AND e.body <> '' AND e.id > (
+            SELECT coalesce(max(id), 0) FROM task_events WHERE taskId = e.taskId AND actor <> ?
+          )
+          ORDER BY e.id`,
+        )
+        .all(ownerActor, ownerActor) as unknown as FollowUp[]
+      const isReturned = new Set(returned.map((item) => item.taskId))
+      const feedback = new Map(rows.filter((row) => !isReturned.has(row.taskId)).map((row) => [row.taskId, row]))
+      return [...returned, ...feedback.values()].filter((item) => open.has(item.taskId))
     },
     recentEvents(limit: number) {
       return db
