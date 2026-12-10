@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
 import { usePolling } from '@/hooks/use-polling'
 import { api, messageOf } from '@/lib/api'
+import { reasonError, returnTask } from './review-actions'
 
 const time = new Intl.DateTimeFormat('vi', { dateStyle: 'short', timeStyle: 'short' })
 /** History of a task plus a box to comment or, while it waits for review, send it back with a reason. */
@@ -45,14 +46,9 @@ export function TaskActivity({
   usePolling(load, { refreshKey: task.version })
 
   function check() {
-    const body = draft.trim()
-    const message = !body
-      ? 'Nhập nội dung bình luận.'
-      : body.length > taskLimits.comment
-        ? 'Bình luận tối đa 8.000 ký tự.'
-        : ''
+    const message = reasonError(draft, taskLimits.comment)
     setFieldError(message)
-    return message ? null : body
+    return message ? null : draft.trim()
   }
 
   async function comment(e: FormEvent) {
@@ -81,7 +77,7 @@ export function TaskActivity({
     if (!body) return
     setBusy('return')
     try {
-      await api('/tasks/' + task.id, 'PATCH', { status: 'in_progress', comment: body, expectedVersion: task.version })
+      await returnTask(task, body)
       await onReturned('Đã trả ' + task.id + ' về Đang làm kèm góp ý.')
     } catch (err) {
       setError(messageOf(err))

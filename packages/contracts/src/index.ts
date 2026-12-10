@@ -174,10 +174,20 @@ export interface ActivityEvent extends TaskEvent {
   projectId: string
 }
 
+/** The latest move of a task into review: who sent it, when, and the note they left. */
+export interface Handoff {
+  taskId: string
+  actor: string
+  note: string
+  createdAt: string
+}
+
 export interface Workspace {
   projects: Project[]
   tasks: Task[]
   agents: AgentSession[]
   /** Latest events across all tasks, newest first. */
   activity: ActivityEvent[]
+  /** One per task now in review that reached it through a change, rather than being created there. */
+  handoffs: Handoff[]
 }

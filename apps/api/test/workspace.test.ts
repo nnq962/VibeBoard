@@ -147,6 +147,11 @@ test('every change is recorded with its actor, and comments travel with a status
     ],
   )
   assert.deepEqual(events[2].changes, [{ field: 'result' }, { field: 'status', from: 'in_progress', to: 'review' }])
+  const { handoffs } = (await app.inject('/api/workspace')).json()
+  assert.deepEqual(
+    handoffs.map((h: { taskId: string; actor: string; note: string }) => [h.taskId, h.actor, h.note]),
+    [['H-1', 'codex', 'Ready for you']],
+  )
   assert.equal((await app.inject('/api/tasks/H-9/events')).statusCode, 404)
   await app.inject({ method: 'DELETE', url: '/api/tasks/H-1' })
   await as('me', 'POST', '/api/projects/H/tasks', { title: 'Next' })

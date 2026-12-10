@@ -321,3 +321,65 @@ test('the header shows which Agent is connected and what it works on, and opens 
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('button', { name: /^Trạng thái Agent: claude hoạt động/ }).waitFor()
 })
+
+test('the review inbox shows each hand-off and approves or returns it in place at 320px', async (t) => {
+  const agent = { 'x-actor': 'codex' }
+  const send = (method: 'POST' | 'PATCH', url: string, payload: object) =>
+    app.inject({ method, url, payload, headers: agent })
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'INBOX', name: 'Hộp duyệt' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/INBOX' }))
+  for (const title of ['Sửa lỗi đăng nhập', 'Viết tài liệu', 'Thêm trang giá']) {
+    await send('POST', '/api/projects/INBOX/tasks', { title, status: 'in_progress', assignee: 'agent' })
+  }
+  await send('PATCH', '/api/tasks/INBOX-1', {
+    status: 'review',
+    result: 'Đã sửa trường email.',
+    comment: 'Xem kỹ thông báo lỗi.',
+  })
+  await send('PATCH', '/api/tasks/INBOX-2', { status: 'review', result: 'Đã viết README.' })
+  await send('PATCH', '/api/tasks/INBOX-3', { status: 'review', result: 'Đã thêm trang.', priority: 'high' })
+  // Other projects' review tasks would share the inbox, so narrow it to this one.
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#review')
+  const inbox = page.getByRole('list', { name: 'Công việc chờ duyệt' })
+  const items = inbox.getByRole('article')
+  await items.first().waitFor()
+  await page.getByRole('searchbox', { name: 'Tìm công việc' }).fill('INBOX')
+  await page.getByText('Hiển thị 3/').waitFor()
+  // Tasks filtered out fade away before they leave the list.
+  await page.waitForFunction(() => document.querySelectorAll('[aria-label="Công việc chờ duyệt"] article').length === 3)
+  // High priority first, then the longest waiting.
+  assert.deepEqual(await items.getByRole('heading').allTextContents(), [
+    'Thêm trang giá',
+    'Sửa lỗi đăng nhập',
+    'Viết tài liệu',
+  ])
+  const login = items.filter({ hasText: 'Sửa lỗi đăng nhập' })
+  await login.getByText('Xem kỹ thông báo lỗi.').waitFor()
+  await login.getByText('codex').waitFor()
+  await login.getByText('Đã sửa trường email.').waitFor()
+
+  await login.getByRole('button', { name: 'Trả lại' }).click()
+  const send_back = login.getByRole('button', { name: 'Gửi và trả lại' })
+  await send_back.click()
+  await login.getByText('Nhập nội dung bình luận.').waitFor()
+  await login.getByRole('textbox', { name: 'Lý do trả lại' }).fill('Thiếu thông báo khi mật khẩu sai.')
+  await send_back.click()
+  await page.getByText('Đã trả INBOX-1 về Đang làm kèm góp ý.').waitFor()
+  await login.waitFor({ state: 'detached' })
+  const events = (await app.inject('/api/tasks/INBOX-1/events')).json()
+  assert.equal(events.at(-1).body, 'Thiếu thông báo khi mật khẩu sai.')
+
+  const approve = items.filter({ hasText: 'Thêm trang giá' }).getByRole('button', { name: 'Duyệt' })
+  await approve.focus()
+  await page.keyboard.press('Enter')
+  await page.getByText('Đã duyệt INBOX-3.').waitFor()
+  assert.equal((await app.inject('/api/tasks/INBOX-3')).json().status, 'done')
+  await items.filter({ hasText: 'Thêm trang giá' }).waitFor({ state: 'detached' })
+  // Focus moved on to the next task instead of falling back to the page.
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.closest('article')?.textContent?.includes('Viết tài liệu')),
+    true,
+  )
+})

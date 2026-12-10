@@ -3,6 +3,7 @@ import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type {
   ActivityEvent,
+  Handoff,
   Project,
   ProjectInput,
   ProjectPatch,
@@ -148,6 +149,20 @@ export function openStore(filename: string, seedDemo = true) {
     close: () => db.close(),
     addProject: (p: ProjectInput) => transaction(() => insertProject(p)),
     addTask: (id: string, t: TaskInput, actor: string) => transaction(() => insertTask(id, t, actor)),
+    handoffs(): Handoff[] {
+      const rows = db
+        .prepare(
+          `SELECT e.taskId, e.actor, e.body AS note, e.createdAt FROM task_events e JOIN tasks t ON t.id = e.taskId
+          WHERE t.status = 'review' AND e.kind = 'updated' AND EXISTS (
+            SELECT 1 FROM json_each(e.changes) c
+            WHERE c.value ->> 'field' = 'status' AND c.value ->> 'to' = 'review'
+          )
+          ORDER BY e.id`,
+        )
+        .all() as unknown as Handoff[]
+      // Later rows win, so a task sent back and handed off again shows its latest hand-off.
+      return [...new Map(rows.map((row) => [row.taskId, row])).values()]
+    },
     recentEvents(limit: number) {
       return db
         .prepare(

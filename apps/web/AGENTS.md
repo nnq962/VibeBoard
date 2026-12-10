@@ -12,7 +12,8 @@ src/
   lib/                 Hàm thuần, không phải React: api.ts (gọi API, lỗi), text.ts (bỏ dấu, gợi ý mã), utils.ts (cn)
   hooks/               Hook dùng ở nhiều nơi: use-workspace, use-polling, use-hash-scope, use-form-feedback
   features/
-    tasks/             Board, TaskList, TaskToolbar + filters, TaskPanel (TaskDetail / TaskForm), TaskActivity
+    tasks/             Board, TaskList, ReviewInbox, TaskToolbar + filters, TaskPanel (TaskDetail / TaskForm), TaskActivity,
+                       review-actions (duyệt / trả lại dùng chung)
     projects/          ProjectForm, ProjectHeader
     shell/             Sidebar, WorkspaceBar, WorkspaceEmpty
     agent/             AgentGuide

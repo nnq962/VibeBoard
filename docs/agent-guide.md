@@ -116,7 +116,7 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 | GET, PATCH, DELETE | /tasks/:id | Đọc, cập nhật hoặc xóa một task |
 | GET | /tasks/:id/events | Lịch sử task: tạo, thay đổi và bình luận, cũ nhất trước |
 | POST | /tasks/:id/comments | Thêm bình luận với `body` |
-| GET | /workspace | Ảnh chụp hiện tại: dự án, task, Agent đang kết nối và 20 hoạt động mới nhất |
+| GET | /workspace | Ảnh chụp hiện tại: dự án, task, Agent đang kết nối, 20 hoạt động mới nhất và lần bàn giao của mỗi task đang chờ duyệt |
 | GET | /guide | Đọc hướng dẫn này |
 | GET | /agent-setup | Địa chỉ API và lệnh chạy MCP server trên máy này |
 | GET | /agents | Các phiên Agent đang kết nối qua MCP |

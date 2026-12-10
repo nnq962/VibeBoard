@@ -18,6 +18,7 @@ import { WorkspaceEmpty, type EmptyKind } from '@/features/shell/WorkspaceEmpty'
 import { Board } from '@/features/tasks/Board'
 import { activeFilterCount, filterTasks, noFilters, type TaskFilters } from '@/features/tasks/filters'
 import { TaskList, type TaskSort } from '@/features/tasks/TaskList'
+import { ReviewInbox } from '@/features/tasks/ReviewInbox'
 import { TaskPanel } from '@/features/tasks/TaskPanel'
 import { TaskToolbar } from '@/features/tasks/TaskToolbar'
 import { useHashScope } from '@/hooks/use-hash-scope'
@@ -208,9 +209,22 @@ export function App() {
               {!projects.length ? (
                 empty
               ) : review ? (
-                <section aria-label="Công việc chờ duyệt" className="mt-6">
+                <section className="mt-6 max-w-4xl">
                   {inScope.length > 0 && <div className="task-toolbar justify-end">{toolbar}</div>}
-                  {empty ?? <TaskList tasks={tasks} sort={sort} onSort={setSort} onOpen={openTask} />}
+                  {empty ?? (
+                    <ReviewInbox
+                      tasks={tasks}
+                      projects={projects}
+                      handoffs={workspace.handoffs}
+                      showProject={projects.length > 1}
+                      onOpen={openTask}
+                      onStale={() => void refresh()}
+                      onSettled={async (message) => {
+                        await refresh()
+                        toast.add({ type: 'success', title: message })
+                      }}
+                    />
+                  )}
                 </section>
               ) : (
                 <Tabs

@@ -6,7 +6,8 @@ import { OverlayLayout } from '@/components/app/OverlayLayout'
 import { Owner, PriorityTag, StatusTag } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import { CheckIcon } from '@/icons'
-import { api, messageOf } from '@/lib/api'
+import { messageOf } from '@/lib/api'
+import { approveTask } from './review-actions'
 import { TaskActivity } from './TaskActivity'
 import { TaskConflict } from './TaskConflict'
 
@@ -39,7 +40,7 @@ export function TaskDetail({
     setBusy(true)
     setError('')
     try {
-      await api('/tasks/' + task.id, 'PATCH', { status: 'done', expectedVersion: task.version })
+      await approveTask(task)
       await onSaved('Đã duyệt ' + task.id + ' và chuyển sang Hoàn tất.')
     } catch (err) {
       setError(messageOf(err))
