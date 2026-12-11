@@ -2563,3 +2563,63 @@ test('the owner writes a project context and keeps or drops what Agents suggest'
     '## Mục tiêu\n\nBán **hàng**\n\n## Ghi nhớ\n\n- Giữ lại',
   )
 })
+
+test('documents have their own tab: found by name, read, downloaded, and reached from the task', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'TL', name: 'Có tài liệu' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/TL' }))
+  const headers = { 'x-actor': 'codex' }
+  const task = { title: 'Viết báo cáo', status: 'review', assignee: 'agent', result: 'Đã viết.' }
+  await app.inject({ method: 'POST', url: '/api/projects/TL/tasks', payload: task, headers })
+  const save = (title: string, body: string, taskId?: string) =>
+    app.inject({ method: 'PUT', url: '/api/projects/TL/documents', payload: { title, body, taskId }, headers })
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#TL')
+  await page.getByRole('tab', { name: /^Tài liệu/ }).click()
+  await page.getByText('Chưa có tài liệu').waitFor()
+  await save('Kế hoạch năm', 'Kế hoạch')
+  await save(
+    'Báo cáo/quý',
+    '# Tổng quan\n\nDoanh thu **tăng**.\n\n## Chi tiết\n\n| A | B |\n|---|---|\n| 1 | 2 |',
+    'TL-1',
+  )
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const list = page.getByRole('list', { name: 'Tài liệu' })
+  // The latest changed first, both new to the owner.
+  await list.getByText('Chưa đọc').nth(1).waitFor()
+  assert.match(await list.getByRole('listitem').first().innerText(), /Báo cáo\/quý/)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await page.getByRole('searchbox', { name: 'Tìm tài liệu' }).fill('bao cao')
+  await list.getByText('Kế hoạch năm').waitFor({ state: 'detached' })
+
+  await list.getByRole('button', { name: 'Báo cáo/quý' }).click()
+  const panel = page.getByRole('dialog', { name: 'Báo cáo/quý' })
+  await panel.getByRole('heading', { name: 'Tổng quan', level: 2 }).waitFor()
+  await panel.getByRole('heading', { name: 'Chi tiết', level: 3 }).waitFor()
+  assert.deepEqual(await findClippedControls(page, '[role=dialog]'), [])
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    panel.getByRole('button', { name: 'Tải về' }).click(),
+  ])
+  assert.equal(file.suggestedFilename(), 'Báo cáo-quý.md')
+  // Opening it counted as reading; a change shows at once and can be undone.
+  await page.waitForFunction(async () =>
+    (await (await fetch('/api/projects/TL/documents')).json()).every(
+      (d: { title: string; unread: boolean }) => d.title !== 'Báo cáo/quý' || !d.unread,
+    ),
+  )
+  await save('Báo cáo/quý', 'Bản mới')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await panel.getByText('Bản mới').waitFor()
+  await panel.getByRole('button', { name: 'Bản trước' }).click()
+  await panel.getByRole('heading', { name: 'Tổng quan' }).waitFor()
+
+  // Back and forth between the document and its task.
+  await panel.getByRole('button', { name: 'TL-1' }).click()
+  const detail = page.getByRole('dialog', { name: 'Viết báo cáo' })
+  await detail.getByRole('button', { name: 'Báo cáo/quý' }).click()
+  await panel.getByRole('button', { name: 'Xóa tài liệu' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Xác nhận xóa' }).click()
+  await panel.waitFor({ state: 'hidden' })
+  assert.equal((await app.inject('/api/projects/TL/documents')).json().length, 1)
+})

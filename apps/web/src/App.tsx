@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { MotionIcon } from '@/components/app/MotionIcon'
-import type { Project, Status, Task } from '@vibeboard/contracts'
+import type { DocumentInfo, Project, Status, Task } from '@vibeboard/contracts'
 import { OverlayHost } from '@/components/app/OverlayLayout'
 import { statusNames } from '@/components/app/presentation'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -12,6 +12,8 @@ import { AgentGuide } from '@/features/agent/AgentGuide'
 import { AgentStatus } from '@/features/agent/AgentStatus'
 import { DocsPage } from '@/features/docs/DocsPage'
 import { QuestionCenter } from '@/features/questions/QuestionCenter'
+import { DocumentList } from '@/features/documents/DocumentList'
+import { DocumentPanel } from '@/features/documents/DocumentPanel'
 import { ContextPanel } from '@/features/projects/ContextPanel'
 import { ProjectForm } from '@/features/projects/ProjectForm'
 import { ProjectHeader } from '@/features/projects/ProjectHeader'
@@ -32,7 +34,7 @@ import { useHashScope } from '@/hooks/use-hash-scope'
 import { useUrlFilters } from '@/hooks/use-url-filters'
 import { useDesktopAlerts, useWorkspaceNotifications } from '@/hooks/use-workspace-notifications'
 import { useWorkspace } from '@/hooks/use-workspace'
-import { BoardIcon, ErrorIcon, ListIcon } from '@/icons'
+import { BoardIcon, DocsIcon, ErrorIcon, ListIcon } from '@/icons'
 import { messageOf } from '@/lib/api'
 
 type Panel =
@@ -42,6 +44,7 @@ type Panel =
   | { kind: 'storage' }
   | { kind: 'system' }
   | { kind: 'context'; project: Project }
+  | { kind: 'document'; document: DocumentInfo }
 /** `serial` remounts the panel for each opening; `returnTo` gets focus back when it closes. */
 interface PanelSession {
   panel: Panel
@@ -84,6 +87,7 @@ export function App() {
   const questions = workspace?.questions ?? []
   const asking = new Set(questions.map((question) => question.taskId))
   const contextNotes = workspace?.contextNotes ?? []
+  const documents = workspace?.documents ?? []
   const review = locationScope === 'review'
   const docs = locationScope === 'docs'
   const scope = project?.id ?? (review ? 'review' : docs ? 'docs' : 'all')
@@ -93,6 +97,7 @@ export function App() {
   )
   const filtering = Boolean(search.trim()) || activeFilterCount(filters) > 0
   const tasks = filterTasks(inScope, search, filters)
+  const docsInScope = documents.filter((document) => !project || document.projectId === project.id)
   const panel = session?.panel
 
   function addTask(status: Status) {
@@ -105,6 +110,9 @@ export function App() {
     const task = allTasks.find((item) => item.id === id)
     if (task) openTask(task, trigger)
     else toast.add({ type: 'error', title: 'Công việc ' + id + ' đã bị xóa.' })
+  }
+  function openDocument(document: DocumentInfo, trigger: HTMLElement | null) {
+    show({ kind: 'document', document }, trigger)
   }
   async function answered(message: string) {
     await refresh()
@@ -277,6 +285,8 @@ export function App() {
                       projects={projects}
                       handoffs={workspace.handoffs}
                       questions={questions}
+                      documents={documents}
+                      onOpenDocument={openDocument}
                       showProject={projects.length > 1}
                       onOpen={openTask}
                       onStale={() => void refresh()}
@@ -298,16 +308,38 @@ export function App() {
                   <div className="task-toolbar justify-between">
                     <TabsList aria-label="Kiểu hiển thị">
                       <TabsTrigger value="board">
-                        <BoardIcon />
-                        Bảng Kanban
+                        <BoardIcon className="hidden sm:block" />
+                        <span>
+                          <span className="sr-only sm:not-sr-only sm:whitespace-pre">Bảng </span>Kanban
+                        </span>
                       </TabsTrigger>
                       <TabsTrigger value="list">
-                        <ListIcon />
+                        <ListIcon className="hidden sm:block" />
                         Danh sách
                       </TabsTrigger>
+                      <TabsTrigger value="documents">
+                        <DocsIcon className="hidden sm:block" />
+                        Tài liệu
+                        {docsInScope.length > 0 && (
+                          <span className="text-xs text-muted-foreground tabular-nums">{docsInScope.length}</span>
+                        )}
+                        {docsInScope.some((document) => document.unread) && (
+                          <span className="size-1.5 rounded-full bg-amber-500">
+                            <span className="sr-only">, có tài liệu chưa đọc</span>
+                          </span>
+                        )}
+                      </TabsTrigger>
                     </TabsList>
-                    {inScope.length > 0 && toolbar}
+                    {inScope.length > 0 && view !== 'documents' && toolbar}
                   </div>
+                  <TabsContent value="documents" className="min-w-0">
+                    <DocumentList
+                      documents={docsInScope}
+                      tasks={allTasks}
+                      projects={project ? [project] : projects}
+                      onOpen={openDocument}
+                    />
+                  </TabsContent>
                   <TabsContent value="board" className="min-w-0">
                     {inScope.length > 0 && empty ? (
                       empty
@@ -344,6 +376,8 @@ export function App() {
               milestones={workspace?.milestones ?? []}
               labels={workspace?.labels ?? []}
               questions={questions.filter((question) => question.taskId === panel.task?.id)}
+              documents={documents.filter((document) => document.taskId === panel.task?.id)}
+              onOpenDocument={openDocument}
               onAnswered={answered}
               initialProject={project?.id ?? projects[0]?.id ?? ''}
               status={panel.status}
@@ -382,6 +416,15 @@ export function App() {
                 navigate(id ?? 'all')
                 toast.add({ type: 'success', title: id ? 'Đã lưu dự án.' : 'Đã xóa dự án.' })
               }}
+            />
+          )}
+          {panel?.kind === 'document' && (
+            <DocumentPanel
+              opened={panel.document}
+              latest={documents.find((document) => document.id === panel.document.id)}
+              onOpenTask={openTaskById}
+              onChanged={refresh}
+              onClose={closePanel}
             />
           )}
           {panel?.kind === 'context' && (

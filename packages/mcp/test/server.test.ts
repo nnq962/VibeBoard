@@ -53,12 +53,15 @@ test('an Agent finds its project, takes the next task, reads feedback and hands 
     'create_task',
     'get_task',
     'hand_off',
+    'list_documents',
     'list_labels',
     'list_milestones',
     'list_projects',
     'list_tasks',
     'next_task',
     'project_context',
+    'read_document',
+    'save_document',
     'suggest_context',
     'update_steps',
     'update_task',
@@ -656,4 +659,86 @@ test('an Agent gets the project context with its task and may only suggest addit
   await owner('POST', '/api/projects', { id: 'CTY', name: 'Bản sao' })
   assert.equal((await owner('POST', '/api/projects/CTY/import', file)).statusCode, 201)
   assert.equal((await app.inject('/api/projects/CTY')).json().context, 'x'.repeat(5990))
+})
+
+test('an Agent writes documents: with a hand-off or alone, over the old one of the same name, for the owner to keep', async (t) => {
+  const { client, call } = await connect()
+  t.after(() => client.close())
+  await owner('POST', '/api/projects', { id: 'DOC', name: 'Tài liệu' })
+  await owner('POST', '/api/projects', { id: 'DOX', name: 'Khác' })
+  await owner('POST', '/api/projects/DOC/tasks', { title: 'Viết báo cáo' })
+  await call('claim_task', { id: 'DOC-1' })
+  const document = { title: 'Báo cáo', body: '# Báo cáo\n\nBản một' }
+  assert.equal((await call('hand_off', { id: 'DOC-1', result: 'Đã viết báo cáo.', document })).error, false)
+  const list = async () => (await call('list_documents', { projectId: 'DOC' })).json()
+  const [saved] = await list()
+  assert.deepEqual([saved.title, saved.taskId, saved.actor], ['Báo cáo', 'DOC-1', 'claude'])
+  assert.match((await call('read_document', { id: saved.id })).text, /Bản một/)
+  // The task names its documents.
+  const detail = (await client.callTool({ name: 'get_task', arguments: { id: 'DOC-1' } })).content as { text: string }[]
+  assert.match(detail.at(-1)!.text, new RegExp(`${saved.id}: Báo cáo`))
+
+  const get = async () => (await app.inject('/api/documents/' + saved.id)).json()
+  assert.equal((await get()).unread, true)
+  const asOwner = (method: 'POST' | 'DELETE', path = '') => owner(method, `/api/documents/${saved.id}${path}`)
+  assert.equal((await asOwner('POST', '/read')).statusCode, 204)
+  assert.equal((await get()).unread, false)
+
+  // The same name, however it is written, is the same document; its old text can be brought back.
+  const again = { projectId: 'DOC', title: 'báo CÁO', body: 'Bản hai' }
+  assert.match((await call('save_document', again)).text, /giữ lại bản trước/)
+  assert.equal((await list()).length, 1)
+  assert.deepEqual([(await get()).body, (await get()).unread, (await get()).taskId], ['Bản hai', true, 'DOC-1'])
+  // Saving it unchanged is no news.
+  await asOwner('POST', '/read')
+  await call('save_document', again)
+  assert.equal((await get()).unread, false)
+  assert.match((await asOwner('POST', '/restore')).json().body, /Bản một/)
+
+  await call('save_document', { projectId: 'DOC', title: 'Kế hoạch', body: 'x' })
+  assert.equal(
+    (await call('save_document', { projectId: 'DOC', id: saved.id, title: 'Kế hoạch', body: 'y' })).error,
+    true,
+  )
+  assert.equal((await call('save_document', { projectId: 'DOC', title: 'Trống', body: '  ' })).error, true)
+  assert.equal(
+    (await call('save_document', { projectId: 'DOX', title: 'Nhầm', body: 'x', taskId: 'DOC-1' })).error,
+    true,
+  )
+  // An Agent writes, but only the owner throws away.
+  const asAgent = { method: 'DELETE', url: '/api/documents/' + saved.id, headers: { 'x-actor': 'claude' } } as const
+  assert.equal((await app.inject(asAgent)).statusCode, 403)
+
+  // Documents and their images outlive the task, and travel with an export.
+  const folder = await mkdtemp(join(tmpdir(), 'vibeboard-'))
+  const file = join(folder, 'hinh.png')
+  await writeFile(
+    file,
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  )
+  await call('save_document', { projectId: 'DOC', title: 'Có ảnh', body: 'Hình:', images: [file] })
+  const exported = (await app.inject('/api/projects/DOC/export')).json()
+  await owner('POST', '/api/projects', { id: 'DOY', name: 'Bản sao' })
+  assert.equal((await owner('POST', '/api/projects/DOY/import', exported)).statusCode, 201)
+  const copies = (await app.inject('/api/projects/DOY/documents')).json() as {
+    id: number
+    title: string
+    taskId: string
+  }[]
+  assert.deepEqual(copies.map((copy) => [copy.title, copy.taskId]).toSorted(), [
+    ['Báo cáo', 'DOY-1'],
+    ['Có ảnh', null],
+    ['Kế hoạch', null],
+  ])
+  const copied = copies.find((copy) => copy.title === 'Có ảnh')!
+  const [image] = attachmentIds((await app.inject('/api/documents/' + copied.id)).json().body)
+  assert.equal((await app.inject('/api/attachments/' + image)).statusCode, 200)
+  await owner('DELETE', '/api/documents/' + copied.id)
+  assert.equal((await app.inject('/api/attachments/' + image)).statusCode, 404)
+  await owner('DELETE', '/api/tasks/DOC-1')
+  assert.equal((await get()).taskId, null)
+  assert.equal((await asOwner('DELETE')).statusCode, 204)
 })

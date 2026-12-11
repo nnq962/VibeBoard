@@ -300,6 +300,12 @@ textarea,
   .rich-text p {
     @apply my-2;
   }
+  .rich-text h2 {
+    @apply mt-7 mb-2 text-xl leading-snug font-semibold text-foreground;
+  }
+  .rich-text h3 {
+    @apply mt-6 mb-2 text-base font-semibold text-foreground;
+  }
   .rich-text h4 {
     @apply mt-4 mb-1.5 font-semibold text-foreground;
   }

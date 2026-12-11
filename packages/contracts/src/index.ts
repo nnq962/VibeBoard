@@ -79,6 +79,23 @@ const taskSteps = z
 export const updateSteps = z.strictObject({ steps: taskSteps })
 export type TaskStep = z.output<typeof taskSteps>[number]
 
+export const documentLimits = { title: 120, body: 200_000 } as const
+const documentTitle = z
+  .string({ error: 'Nhập tên tài liệu.' })
+  .trim()
+  .min(1, 'Nhập tên tài liệu.')
+  .max(documentLimits.title, 'Tên tài liệu tối đa 120 ký tự.')
+const documentBody = z
+  .string({ error: 'Nhập nội dung tài liệu.' })
+  .max(documentLimits.body, 'Tài liệu tối đa 200.000 ký tự.')
+/** Saves a document: over the one with `id`, else over the one with the same title, else as a new one. */
+export const saveDocument = z.strictObject({
+  id: z.number().int().positive().optional(),
+  title: documentTitle,
+  body: documentBody.refine((text) => text.trim() !== '', 'Nhập nội dung tài liệu.'),
+  taskId: z.string().trim().min(1).optional(),
+})
+
 export const contextNoteLimits = { body: 4000, perProject: 20 } as const
 export const createContextNote = z.strictObject({
   body: z.string().trim().min(1, 'Nhập nội dung đề xuất.').max(contextNoteLimits.body, 'Đề xuất tối đa 4.000 ký tự.'),
@@ -373,6 +390,8 @@ export const projectExport = z.object({
     .array(
       z.object({
         ...createTask.shape,
+        /** Only to tell which task a document was written for; the task gets a new one. */
+        id: z.string().optional(),
         steps: taskSteps.default([]),
         createdAt: z.iso.datetime({ error: 'createdAt cần dạng ISO 8601.' }),
         updatedAt: z.iso.datetime({ error: 'updatedAt cần dạng ISO 8601.' }),
@@ -381,7 +400,19 @@ export const projectExport = z.object({
       }),
     )
     .max(10_000, 'Một tệp nhập tối đa 10.000 công việc.'),
-  /** Images the tasks show, as base64. */
+  documents: z
+    .array(
+      z.object({
+        title: documentTitle,
+        body: documentBody,
+        taskId: z.string().nullable().default(null),
+        actor,
+        createdAt: z.iso.datetime(),
+        updatedAt: z.iso.datetime(),
+      }),
+    )
+    .default([]),
+  /** Images the tasks and documents show, as base64. */
   attachments: z
     .array(z.object({ id: z.uuid(), name: z.string().max(imageLimits.name), data: z.base64() }))
     .default([]),
@@ -412,6 +443,26 @@ export interface Project extends ProjectInput {
   activeMilestone: string | null
   /** What every Agent should know about the project, as Markdown. */
   context: string
+}
+
+/** A text an Agent wrote for the owner to read again, without the text itself. */
+export interface DocumentInfo {
+  id: number
+  projectId: string
+  /** The task it was written for. */
+  taskId: string | null
+  title: string
+  /** Who changed it last. */
+  actor: string
+  createdAt: string
+  updatedAt: string
+  /** The owner has not opened it since it last changed. */
+  unread: boolean
+}
+export interface DocumentDetail extends DocumentInfo {
+  body: string
+  /** The text before the latest change is kept and can be brought back. */
+  hasPrevious: boolean
 }
 
 /** Something an Agent suggests adding to a project's context, until the owner takes or drops it. */
@@ -614,6 +665,8 @@ export interface Workspace {
   projects: Project[]
   /** Suggestions waiting for the owner, oldest first. */
   contextNotes: ContextNote[]
+  /** Documents of every project, the latest changed first. */
+  documents: DocumentInfo[]
   /** Milestones of every project, in each project's order. */
   milestones: Milestone[]
   /** Labels of every project, by name. */

@@ -9,6 +9,7 @@ import {
   labelLimits,
   milestoneLimits,
   contextNoteLimits,
+  documentLimits,
   nameKey,
   priorities,
   projectColors,
@@ -18,6 +19,8 @@ import {
   taskLimits,
   type FollowUp,
   type ContextNote,
+  type DocumentDetail,
+  type DocumentInfo,
   type Label,
   type Milestone,
   type Priority,
@@ -35,7 +38,7 @@ const instructions = `VibeBoard là bảng công việc chung giữa chủ dự 
 2. Lấy việc: next_task (ưu tiên việc bị trả lại hoặc có góp ý mới, rồi việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. get_task và claim_task kèm cả ảnh trong task. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
 3. claim_task trước khi bắt tay vào làm; task mà phiên Agent khác đang làm thì không nhận được, hãy chọn việc khác. Kết quả kèm bối cảnh dự án do chủ dự án viết; làm theo nó. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới. Việc có từ 3 bước trở lên thì update_steps ngay sau khi nhận, rồi cập nhật lại mỗi khi xong một bước; task đã có sẵn steps thì làm tiếp từ bước chưa xong.
 4. Trong lúc làm, add_comment để ghi lại quyết định quan trọng. Khi cần chủ dự án trả lời mới làm tiếp được, add_comment với question: true (kèm options nếu có sẵn vài phương án), rồi gọi ngay wait_for_answer để chờ và làm tiếp khi có câu trả lời; đừng kết thúc lượt.
-5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Việc sửa giao diện thì kèm ảnh chụp kết quả qua images. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
+5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Việc sửa giao diện thì kèm ảnh chụp kết quả qua images. Kết quả là thứ để đọc lại (báo cáo, kế hoạch, nghiên cứu, bài viết), hoặc chủ dự án nhờ viết tài liệu, thì đưa toàn bộ vào Tài liệu bằng document của hand_off hay save_document, và result chỉ ghi một hai câu; đừng ghi vào mô tả task. Việc code bình thường không tạo tài liệu. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
 Khi chủ dự án nói ra yêu cầu, sở thích hay quyết định mà phiên sau cũng cần biết và repo không ghi, suggest_context một câu ngắn. Làm việc không qua task thì đọc project_context trước.
 Mặc định để chủ dự án duyệt sang done. Chỉ tự chuyển sang done (update_task với status done, kèm result) khi chủ dự án bảo bạn tự hoàn tất task đó. Khi một thao tác báo xung đột phiên bản, đọc lại task bằng get_task rồi quyết định có gửi lại hay không.`
 
@@ -67,6 +70,12 @@ function brief(task: Task) {
   return { id, projectId, title, status, priority, assignee, milestone, labels, dueDate, version, updatedAt, updatedBy }
 }
 
+const documentTitle = z
+  .string()
+  .min(1)
+  .max(documentLimits.title)
+  .describe('Tên tài liệu, ngắn và nói rõ nội dung. Trùng tên tài liệu đã có thì thay nội dung của nó')
+const documentBody = z.string().min(1).max(documentLimits.body).describe('Nội dung đầy đủ, viết Markdown')
 const imagePaths = z
   .array(z.string().min(1))
   .max(8)
@@ -114,8 +123,20 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
 
   /** A task and its history, followed by the images they show. */
   async function withImages(detail: Awaited<ReturnType<typeof withHistory>>): Promise<CallToolResult> {
-    const { shown, left } = await images(detail)
+    const [{ shown, left }, documents] = await Promise.all([
+      images(detail),
+      // A board still running an older version has none.
+      call<DocumentInfo[]>(`/projects/${detail.task.projectId}/documents`).catch(() => []),
+    ])
     const result = text(detail)
+    const own = documents.filter((document) => document.taskId === detail.task.id)
+    if (own.length)
+      result.content.push({
+        type: 'text',
+        text:
+          'Tài liệu của task (đọc bằng read_document, sửa bằng save_document với cùng tên):\n' +
+          own.map((document) => `- ${document.id}: ${document.title}`).join('\n'),
+      })
     for (const image of shown)
       result.content.push(
         { type: 'text', text: 'Ảnh /api/attachments/' + image.id + ':' },
@@ -244,6 +265,66 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
         await call<ContextNote>(`/projects/${projectId}/context-notes`, 'POST', { body }),
         'Đã gửi đề xuất. Chủ dự án duyệt thì các phiên sau mới thấy.',
       ),
+  )
+
+  tool(
+    'list_documents',
+    {
+      title: 'Liệt kê tài liệu',
+      description: 'Các tài liệu của một dự án (không có nội dung), mới sửa trước. Đọc nội dung bằng read_document.',
+      inputSchema: { projectId },
+      readOnly: true,
+    },
+    async ({ projectId }) =>
+      text(
+        (await call<DocumentInfo[]>(`/projects/${projectId}/documents`)).map(
+          ({ id, title, taskId, actor, updatedAt }) => ({
+            id,
+            title,
+            taskId,
+            actor,
+            updatedAt,
+          }),
+        ),
+      ),
+  )
+
+  tool(
+    'read_document',
+    {
+      title: 'Đọc tài liệu',
+      description: 'Đọc toàn bộ một tài liệu theo id lấy từ list_documents hoặc get_task.',
+      inputSchema: { id: z.number().int().positive() },
+      readOnly: true,
+    },
+    async ({ id }) => {
+      const { title, projectId, taskId, body } = await call<DocumentDetail>('/documents/' + id)
+      return text(`${title} (tài liệu ${id}, ${taskId ?? projectId})\n\n${body}`)
+    },
+  )
+
+  tool(
+    'save_document',
+    {
+      title: 'Lưu tài liệu',
+      description:
+        'Lưu nội dung để chủ dự án đọc lại (báo cáo, kế hoạch, nghiên cứu, bài viết) vào mục Tài liệu của dự án. Dùng khi chủ dự án nhờ viết, hoặc khi kết quả là thứ để đọc lại; việc sửa code bình thường thì không. Sửa tài liệu cũ thì giữ nguyên title, gửi lại toàn bộ nội dung; bảng giữ bản trước. Đang bàn giao thì dùng document của hand_off.',
+      inputSchema: {
+        projectId,
+        title: documentTitle,
+        body: documentBody,
+        taskId: taskId.optional().describe('Task mà tài liệu thuộc về, nếu có'),
+        id: z.number().int().positive().optional().describe('Chỉ cần khi đổi tên một tài liệu đã có'),
+        images: imagePaths,
+      },
+    },
+    async ({ projectId, images: paths, ...document }) => {
+      if (paths?.length) document.body += '\n\n' + (await upload(paths))
+      const saved = await call<DocumentDetail>(`/projects/${projectId}/documents`, 'PUT', document)
+      return text(
+        `Đã lưu tài liệu ${saved.id}: ${saved.title}.` + (saved.hasPrevious ? ' Bảng giữ lại bản trước.' : ''),
+      )
+    },
   )
 
   tool(
@@ -495,7 +576,7 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
           .min(1)
           .max(taskLimits.result)
           .describe(
-            'Đã làm gì: thay đổi chính, lệnh đã chạy, commit hoặc PR. Viết Markdown được: danh sách, bảng, code',
+            'Đã làm gì: thay đổi chính, lệnh đã chạy, commit hoặc PR. Viết Markdown được. Có tài liệu thì chỉ cần một hai câu',
           ),
         verify: z
           .string()
@@ -504,12 +585,19 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
           .describe('Các bước chủ dự án làm để tự thấy kết quả: mở ở đâu, bấm gì, thấy gì'),
         comment: z.string().max(taskLimits.comment).optional().describe('Điều cần chủ dự án chú ý khi duyệt'),
         images: imagePaths,
+        document: z
+          .object({ title: documentTitle, body: documentBody })
+          .optional()
+          .describe(
+            'Nội dung để đọc lại như báo cáo, kế hoạch, bài viết: lưu vào mục Tài liệu của dự án, gắn với task',
+          ),
       },
     },
-    async ({ id, result, verify, comment, images: paths }) => {
+    async ({ id, result, verify, comment, images: paths, document }) => {
       // The version is read before the check, so an owner edit that lands in between is a conflict, not lost.
-      const { version } = await call<Task>('/tasks/' + id)
+      const { version, projectId } = await call<Task>('/tasks/' + id)
       await requireRead(id)
+      if (document) await call(`/projects/${projectId}/documents`, 'PUT', { ...document, taskId: id })
       if (paths?.length) result += '\n\n' + (await upload(paths))
       const task = await change(id, { status: 'review', result, verify, comment }, version)
       const left = task.steps?.filter((step) => !step.done).length

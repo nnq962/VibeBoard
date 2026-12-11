@@ -23,6 +23,7 @@ import {
   imageTypes,
   ownerActor,
   logQuery,
+  saveDocument,
   projectExport,
   sessionHeader,
   type Status,
@@ -226,6 +227,7 @@ export function buildApp({
     version: packageJson.version,
     projects: store.projects(),
     contextNotes: store.contextNotes(),
+    documents: store.documents(),
     milestones: store.milestones(),
     labels: store.labels(),
     tasks: store.tasks(),
@@ -284,6 +286,25 @@ export function buildApp({
       .code(201)
       .send(store.addContextNote(request.params.id, createContextNote.parse(request.body).body, actorOf(request))),
   )
+  app.get<ById>('/api/projects/:id/documents', async (request) => store.documents(request.params.id))
+  app.put<ById>('/api/projects/:id/documents', async (request) =>
+    store.saveDocument(request.params.id, saveDocument.parse(request.body), actorOf(request)),
+  )
+  app.get<ById>('/api/documents/:id', async (request) => store.document(numericId(request.params.id, 'tài liệu')))
+  app.post<ById>('/api/documents/:id/read', async (request, reply) => {
+    ownerOnly(request)
+    store.readDocument(numericId(request.params.id, 'tài liệu'))
+    return reply.code(204).send()
+  })
+  app.post<ById>('/api/documents/:id/restore', async (request) => {
+    ownerOnly(request)
+    return store.restoreDocument(numericId(request.params.id, 'tài liệu'), ownerActor)
+  })
+  app.delete<ById>('/api/documents/:id', async (request, reply) => {
+    ownerOnly(request)
+    store.deleteDocument(numericId(request.params.id, 'tài liệu'))
+    return reply.code(204).send()
+  })
   app.post<ById>('/api/context-notes/:id/take', async (request) => {
     ownerOnly(request)
     return store.takeContextNote(numericId(request.params.id, 'đề xuất'))

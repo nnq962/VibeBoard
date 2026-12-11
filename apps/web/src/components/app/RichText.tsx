@@ -99,6 +99,13 @@ const components: Components = {
   },
 }
 
+/** A document is long enough for its headings to show their levels. */
+const documentComponents: Components = {
+  ...components,
+  h1: ({ children }) => <h2>{children}</h2>,
+  h2: ({ children }) => <h3>{children}</h3>,
+}
+
 /**
  * Text an Agent or the owner wrote, shown as Markdown: headings, lists, tables, code and links. Single line breaks
  * stay line breaks, since most notes are written that way. Raw HTML in the text is shown as text, not run.
@@ -106,15 +113,18 @@ const components: Components = {
 export function RichText({
   text,
   className,
+  document = false,
   ref,
 }: {
   text: string
+  /** A document of its own rather than a note. */
+  document?: boolean
   className?: string
   ref?: RefObject<HTMLDivElement | null>
 }) {
   return (
     <div ref={ref} className={cn('rich-text', className)}>
-      <Markdown remarkPlugins={[remarkGfm]} components={components}>
+      <Markdown remarkPlugins={[remarkGfm]} components={document ? documentComponents : components}>
         {text}
       </Markdown>
     </div>
@@ -161,11 +171,15 @@ export function CopyRichText({
   rendered,
   label,
   className,
+  variant = 'ghost',
+  size = 'xs',
 }: {
   source: string
   rendered: RefObject<HTMLElement | null>
   label: string
   className?: string
+  variant?: 'ghost' | 'default'
+  size?: 'xs' | 'default'
 }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const timer = useRef(0)
@@ -203,9 +217,9 @@ export function CopyRichText({
     >
       <Button
         type="button"
-        variant="ghost"
-        size="xs"
-        className={cn('text-muted-foreground', className)}
+        variant={variant}
+        size={size}
+        className={cn(variant === 'ghost' && 'text-muted-foreground', className)}
         aria-label={label}
         title={state === 'failed' ? 'Trình duyệt chặn sao chép. Hãy chọn đoạn văn bản để sao chép thủ công.' : label}
       >

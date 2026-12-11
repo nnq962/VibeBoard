@@ -18,6 +18,8 @@ import type {
   ActivityEvent,
   Attachment,
   ContextNote,
+  DocumentDetail,
+  DocumentInfo,
   Finished,
   FollowUp,
   Handoff,
@@ -388,11 +390,33 @@ export function openStore(filename: string, seedDemo = true) {
   /** Images just uploaded belong to the first task whose text shows them, and go when it is deleted. */
   function linkAttachments(taskId: string, ...texts: string[]) {
     for (const id of attachmentIds(...texts))
-      db.prepare('UPDATE attachments SET taskId = ? WHERE id = ? AND taskId IS NULL').run(taskId, id)
+      db.prepare('UPDATE attachments SET taskId = ? WHERE id = ? AND taskId IS NULL AND documentId IS NULL').run(
+        taskId,
+        id,
+      )
   }
   // Not an edit of the task: an owner editing or approving it meanwhile is not interrupted by a new version.
   function setSteps(id: string, steps: TaskStep[]) {
     db.prepare('UPDATE tasks SET steps = ? WHERE id = ?').run(JSON.stringify(steps), id)
+  }
+  /** Images uploaded for a document go when it is deleted. */
+  function linkToDocument(id: number, body: string) {
+    for (const image of attachmentIds(body))
+      db.prepare('UPDATE attachments SET documentId = ? WHERE id = ? AND taskId IS NULL AND documentId IS NULL').run(
+        id,
+        image,
+      )
+  }
+  const documentFields = `id, projectId, taskId, title, actor, createdAt, updatedAt, readAt IS NULL AS unread`
+  function asDocument(row: Record<string, unknown>) {
+    return { ...row, unread: Boolean(row.unread) } as unknown as DocumentInfo
+  }
+  function document(id: number): DocumentDetail {
+    const row = db
+      .prepare(`SELECT ${documentFields}, body, previous IS NOT NULL AS hasPrevious FROM documents WHERE id = ?`)
+      .get(id)
+    if (!row) throw new StoreError(404, 'Không tìm thấy tài liệu.')
+    return { ...asDocument(row), body: row.body as string, hasPrevious: Boolean(row.hasPrevious) }
   }
   /** Follows a task's status: the session that starts it holds it, and nobody does once no Agent is working on it. */
   function updateClaim(t: Task, started: boolean, actor: string, sessionId?: string) {
@@ -460,7 +484,7 @@ export function openStore(filename: string, seedDemo = true) {
       }
       db.exec(`PRAGMA user_version = ${migrations.length}`)
       // Images uploaded into a text that was never saved.
-      db.prepare('DELETE FROM attachments WHERE taskId IS NULL AND createdAt < ?').run(
+      db.prepare('DELETE FROM attachments WHERE taskId IS NULL AND documentId IS NULL AND createdAt < ?').run(
         new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
       )
     })
@@ -596,6 +620,75 @@ export function openStore(filename: string, seedDemo = true) {
         updateClaim(created, true, actor, sessionId)
         return created
       }),
+    documents(projectId?: string): DocumentInfo[] {
+      if (projectId !== undefined) project(projectId)
+      return db
+        .prepare(
+          `SELECT ${documentFields} FROM documents WHERE ? = '' OR projectId = ? ORDER BY updatedAt DESC, id DESC`,
+        )
+        .all(projectId ?? '', projectId ?? '')
+        .map(asDocument)
+    },
+    document,
+    saveDocument(
+      projectId: string,
+      { id, title, body, taskId }: { id?: number; title: string; body: string; taskId?: string },
+      actor: string,
+    ): DocumentDetail {
+      return transaction(() => {
+        project(projectId)
+        if (taskId !== undefined && task(taskId).projectId !== projectId)
+          throw new StoreError(400, `${taskId} không thuộc dự án ${projectId}.`)
+        const now = new Date().toISOString()
+        const read = actor === ownerActor ? now : null
+        const same = db
+          .prepare('SELECT id FROM documents WHERE projectId = ? AND titleKey = ?')
+          .get(projectId, nameKey(title))
+        const target = id ?? (same ? Number(same.id) : undefined)
+        if (target === undefined) {
+          const row = db
+            .prepare(
+              `INSERT INTO documents (projectId, taskId, title, titleKey, body, actor, createdAt, updatedAt, readAt)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+            )
+            .get(projectId, taskId ?? null, title, nameKey(title), body, actor, now, now, read)!
+          linkToDocument(Number(row.id), body)
+          return document(Number(row.id))
+        }
+        const current = document(target)
+        if (current.projectId !== projectId) throw new StoreError(404, 'Không tìm thấy tài liệu trong dự án này.')
+        if (same && Number(same.id) !== target) throw new StoreError(409, `Dự án đã có tài liệu khác tên "${title}".`)
+        if (taskId !== undefined) db.prepare('UPDATE documents SET taskId = ? WHERE id = ?').run(taskId, target)
+        if (current.body !== body)
+          db.prepare(
+            'UPDATE documents SET body = ?, previous = ?, actor = ?, updatedAt = ?, readAt = ? WHERE id = ?',
+          ).run(body, current.body, actor, now, read, target)
+        // Found by its title it keeps the spelling it has; only by id is it renamed.
+        if (id !== undefined)
+          db.prepare('UPDATE documents SET title = ?, titleKey = ? WHERE id = ?').run(title, nameKey(title), target)
+        linkToDocument(target, body)
+        return document(target)
+      })
+    },
+    readDocument(id: number) {
+      document(id)
+      db.prepare('UPDATE documents SET readAt = ? WHERE id = ?').run(new Date().toISOString(), id)
+    },
+    /** Swaps a document's text with the one before its latest change; doing it again swaps them back. */
+    restoreDocument(id: number, actor: string) {
+      return transaction(() => {
+        if (!document(id).hasPrevious) throw new StoreError(409, 'Tài liệu chưa có bản trước.')
+        const now = new Date().toISOString()
+        db.prepare(
+          'UPDATE documents SET body = previous, previous = body, actor = ?, updatedAt = ?, readAt = ? WHERE id = ?',
+        ).run(actor, now, now, id)
+        return document(id)
+      })
+    },
+    deleteDocument(id: number) {
+      document(id)
+      db.prepare('DELETE FROM documents WHERE id = ?').run(id)
+    },
     contextNotes() {
       return db.prepare('SELECT * FROM context_notes ORDER BY id').all() as unknown as ContextNote[]
     },
@@ -674,13 +767,16 @@ export function openStore(filename: string, seedDemo = true) {
             .prepare(
               `SELECT description || char(10) || result || char(10) || verify AS text FROM tasks
               WHERE description || result || verify LIKE '%/api/attachments/%'
-              UNION ALL SELECT body FROM task_events WHERE body LIKE '%/api/attachments/%'`,
+              UNION ALL SELECT body FROM task_events WHERE body LIKE '%/api/attachments/%'
+              UNION ALL SELECT body || char(10) || coalesce(previous, '') FROM documents`,
             )
             .all()
             .flatMap((row) => attachmentIds(row.text as string)),
         )
         // One not saved with a task yet may still be in a form someone is filling in.
-        for (const { id } of db.prepare('SELECT id FROM attachments WHERE taskId IS NOT NULL').all())
+        for (const { id } of db
+          .prepare('SELECT id FROM attachments WHERE taskId IS NOT NULL OR documentId IS NOT NULL')
+          .all())
           if (!shown.has(id as string)) db.prepare('DELETE FROM attachments WHERE id = ?').run(id!)
         return found
       })
@@ -717,7 +813,9 @@ export function openStore(filename: string, seedDemo = true) {
         'SELECT actor, kind, body, changes, createdAt, question, options FROM task_events WHERE taskId = ? ORDER BY id',
       )
       const images = db.prepare(
-        'SELECT a.id, a.name, a.data FROM attachments a JOIN tasks t ON t.id = a.taskId WHERE t.projectId = ?',
+        `SELECT a.id, a.name, a.data FROM attachments a
+        LEFT JOIN tasks t ON t.id = a.taskId LEFT JOIN documents d ON d.id = a.documentId
+        WHERE coalesce(t.projectId, d.projectId) = ?`,
       )
       return {
         format: exportFormat,
@@ -745,6 +843,11 @@ export function openStore(filename: string, seedDemo = true) {
               .map(asEvent)
               .map(({ id: _id, taskId: _task, answerTo: _answer, ...event }) => event),
           })),
+        documents: db
+          .prepare(
+            'SELECT title, body, taskId, actor, createdAt, updatedAt FROM documents WHERE projectId = ? ORDER BY id',
+          )
+          .all(id) as unknown as ProjectExport['documents'],
         attachments: images.all(id).map(({ id: imageId, name, data }) => ({
           id: imageId as string,
           name: name as string,
@@ -802,8 +905,9 @@ export function openStore(filename: string, seedDemo = true) {
         )
         const own = (text: string) =>
           attachmentIds(text).reduce((result, old) => result.replaceAll(old, imageIds.get(old) ?? old), text)
+        const taskIds = new Map<string, string>()
         let events = 0
-        for (const { createdAt, updatedAt, updatedBy, events: history, steps, ...t } of data.tasks) {
+        for (const { createdAt, updatedAt, updatedBy, events: history, steps, id: oldId, ...t } of data.tasks) {
           const created = insertTask(
             id,
             { ...t, description: own(t.description), result: own(t.result), verify: own(t.verify) },
@@ -811,7 +915,28 @@ export function openStore(filename: string, seedDemo = true) {
             { createdAt, updatedAt, updatedBy, events: history.map((e) => ({ ...e, body: own(e.body) })) },
           )
           if (steps.length) setSteps(created.id, steps)
+          if (oldId) taskIds.set(oldId, created.id)
           events += Math.max(history.length, 1)
+        }
+        for (const doc of data.documents) {
+          const body = own(doc.body)
+          const row = db
+            .prepare(
+              `INSERT INTO documents (projectId, taskId, title, titleKey, body, actor, createdAt, updatedAt, readAt)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING id`,
+            )
+            .get(
+              id,
+              taskIds.get(doc.taskId ?? '') ?? null,
+              doc.title,
+              nameKey(doc.title),
+              body,
+              doc.actor,
+              doc.createdAt,
+              doc.updatedAt,
+              new Date().toISOString(),
+            )
+          if (row) linkToDocument(Number(row.id), body)
         }
         return { tasks: data.tasks.length, events, createdMilestones, createdLabels }
       })

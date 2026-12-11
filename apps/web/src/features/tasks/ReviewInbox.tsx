@@ -3,13 +3,22 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Collapsible } from '@animate-ui/react/primitives/base-ui/collapsible'
 import { AutoHeight } from '@animate-ui/react/primitives/effects/auto-height'
 import { ReducedMotionConfig, spring, transition, useTempoTransition } from '@animate-ui/react/utils/motion'
-import { priorities, taskLimits, type Handoff, type Project, type Question, type Task } from '@vibeboard/contracts'
+import {
+  priorities,
+  taskLimits,
+  type DocumentInfo,
+  type Handoff,
+  type Project,
+  type Question,
+  type Task,
+} from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
 import { ActorName } from '@/components/app/ActorName'
 import { Textarea } from '@/components/app/form-fields'
 import { PriorityTag, ProjectMark, QuestionTag } from '@/components/app/presentation'
 import { CopyRichText, RichText } from '@/components/app/RichText'
 import { Button } from '@/components/ui/button'
+import { DocumentLinks, type OpenDocument } from '@/features/documents/DocumentLinks'
 import { QuestionReply } from '@/features/questions/QuestionReply'
 import { CheckIcon, LowIcon } from '@/icons'
 import { ApiError, messageOf } from '@/lib/api'
@@ -104,6 +113,9 @@ function InboxText({
 const taskIds = new Intl.Collator('en', { numeric: true })
 
 interface ItemActions {
+  /** Documents of every task. */
+  documents: DocumentInfo[]
+  onOpenDocument: OpenDocument
   onOpen: (task: Task, trigger: HTMLElement | null) => void
   /** Called after an approval or return succeeded, with the message to show. */
   onSettled: (message: string) => Promise<void>
@@ -127,6 +139,8 @@ function ReviewItem({
   task,
   project,
   handoff,
+  documents,
+  onOpenDocument,
   onOpen,
   onSettled,
   onStale,
@@ -208,6 +222,7 @@ function ReviewItem({
           <InboxText collapsible title="Cách kiểm tra" text={task.verify} onMore={(t) => onOpen(task, t)} />
         )}
       </div>
+      <DocumentLinks documents={documents.filter((item) => item.taskId === task.id)} onOpen={onOpenDocument} />
       {handoff?.note && (
         <blockquote className="border-l-2 pl-3">
           <RichText text={handoff.note} className="max-h-40 overflow-hidden text-muted-foreground" />

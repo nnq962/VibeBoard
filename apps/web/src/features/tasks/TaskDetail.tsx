@@ -1,12 +1,13 @@
 import { CopyRichText, RichText } from '@/components/app/RichText'
 import { useRef, useState } from 'react'
-import type { Label, Question, Task } from '@vibeboard/contracts'
+import type { DocumentInfo, Label, Question, Task } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
 import { ActorName } from '@/components/app/ActorName'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
 import { DueTag, LabelChip, Owner, PriorityTag, QuestionTag, StatusTag } from '@/components/app/presentation'
 import { isOverdue } from '@/lib/time'
 import { Button } from '@/components/ui/button'
+import { DocumentLinks, type OpenDocument } from '@/features/documents/DocumentLinks'
 import { QuestionReply } from '@/features/questions/QuestionReply'
 import { CheckIcon } from '@/icons'
 import { messageOf } from '@/lib/api'
@@ -37,6 +38,8 @@ export function TaskDetail({
   projectName,
   labels,
   questions,
+  documents,
+  onOpenDocument,
   onAnswered,
   onEdit,
   onReload,
@@ -48,6 +51,8 @@ export function TaskDetail({
   projectName?: string
   labels: Label[]
   questions: Question[]
+  documents: DocumentInfo[]
+  onOpenDocument: OpenDocument
   onAnswered: (message: string) => Promise<void>
   onEdit: () => void
   onReload: () => void
@@ -178,6 +183,12 @@ export function TaskDetail({
             <TextSection title="Kết quả thực hiện" text={task.result} empty="Chưa có kết quả bàn giao." />
             {task.verify.trim() && <TextSection title="Cách kiểm tra" text={task.verify} />}
           </div>
+        )}
+        {documents.length > 0 && (
+          <section>
+            <h3 className="detail-label">Tài liệu</h3>
+            <DocumentLinks documents={documents} onOpen={onOpenDocument} />
+          </section>
         )}
         <TaskActivity task={task} answered={questions.length} locked={locked} onReturned={onSaved} />
       </div>

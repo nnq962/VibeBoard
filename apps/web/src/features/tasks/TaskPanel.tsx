@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { Label, Milestone, Project, Question, Status, Task } from '@vibeboard/contracts'
+import type { DocumentInfo, Label, Milestone, Project, Question, Status, Task } from '@vibeboard/contracts'
+import type { OpenDocument } from '@/features/documents/DocumentLinks'
 import { TaskDetail } from './TaskDetail'
 import { TaskForm } from './TaskForm'
 
@@ -14,6 +15,8 @@ export function TaskPanel({
   milestones,
   labels,
   questions,
+  documents,
+  onOpenDocument,
   initialProject,
   status,
   onAnswered,
@@ -27,6 +30,9 @@ export function TaskPanel({
   labels: Label[]
   /** Open questions on this task. */
   questions: Question[]
+  /** Documents written for this task. */
+  documents: DocumentInfo[]
+  onOpenDocument: OpenDocument
   initialProject: string
   status: Status
   onAnswered: (message: string) => Promise<void>
@@ -47,6 +53,8 @@ export function TaskPanel({
         projectName={projects.find((p) => p.id === baseline.projectId)?.name}
         labels={labels}
         questions={questions}
+        documents={documents}
+        onOpenDocument={onOpenDocument}
         onAnswered={onAnswered}
         onEdit={() => setEditing(true)}
         onReload={reload}
