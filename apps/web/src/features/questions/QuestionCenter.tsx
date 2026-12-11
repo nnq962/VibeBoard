@@ -29,16 +29,20 @@ export function QuestionCenter({
         render={
           <Button
             variant="ghost"
-            size="sm"
-            className="shrink-0 gap-1.5 bg-amber-100 px-2 text-amber-900 hover:bg-amber-200 hover:text-amber-900 aria-expanded:bg-amber-200 aria-expanded:text-amber-900 dark:bg-amber-950 dark:text-amber-200 dark:hover:bg-amber-900 dark:hover:text-amber-100 dark:aria-expanded:bg-amber-900 dark:aria-expanded:text-amber-100"
+            size="icon"
+            className="relative shrink-0 bg-amber-100 text-amber-900 hover:bg-amber-200 hover:text-amber-900 aria-expanded:bg-amber-200 aria-expanded:text-amber-900 dark:bg-amber-950 dark:text-amber-200 dark:hover:bg-amber-900 dark:hover:text-amber-100 dark:aria-expanded:bg-amber-900 dark:aria-expanded:text-amber-100"
           />
         }
         aria-label={label}
         title={label}
       >
         <MotionIcon name="question" mode="loop" className="size-5" />
-        <span className="tabular-nums">{questions.length}</span>
-        <span className="hidden sm:inline">câu hỏi</span>
+        <span
+          aria-hidden
+          className="absolute -top-1 -right-1 min-w-3.5 rounded-full bg-amber-800 px-0.5 text-center text-[9px] leading-3.5 font-semibold text-white tabular-nums dark:bg-amber-300 dark:text-amber-950"
+        >
+          {questions.length > 99 ? '99+' : questions.length}
+        </span>
       </PopoverTrigger>
       <PopoverContent
         align="end"

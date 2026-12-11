@@ -101,6 +101,7 @@ export function AgentStatus({
         ref={trigger}
         render={<Button variant="ghost" size="sm" className="max-w-64 min-w-0 gap-2 px-2 text-muted-foreground" />}
         aria-label={'Trạng thái Agent: ' + label}
+        title={label}
       >
         {single ? (
           <AgentAvatar actor={single.actor} mascot={single.working ? 'working' : 'idle'} />
@@ -109,7 +110,6 @@ export function AgentStatus({
         ) : (
           <AgentIcon aria-hidden className="size-4" />
         )}
-        <span className={cn('hidden truncate sm:inline', online && 'text-foreground')}>{label}</span>
       </PopoverTrigger>
       <PopoverContent
         align="end"

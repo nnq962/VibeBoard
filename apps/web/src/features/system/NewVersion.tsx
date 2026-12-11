@@ -21,7 +21,13 @@ export function NewVersion({ server }: { server?: string }) {
       </span>
       <Tooltip>
         <TooltipTrigger
-          render={<Button variant="ghost" size="icon" className="bg-primary/10 text-primary pointer-coarse:size-11" />}
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="bg-blue-100 text-blue-800 hover:bg-blue-200 hover:text-blue-900 dark:bg-blue-950 dark:text-blue-200 dark:hover:bg-blue-900 dark:hover:text-blue-100 pointer-coarse:size-11"
+            />
+          }
           aria-label={label}
           onClick={() => window.location.reload()}
         >

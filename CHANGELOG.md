@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.20.7 · 2026-12-11
+
+- Header gom phiên Agent thành dãy mascot, hiển thị số câu hỏi trên biểu tượng tin nhắn và đánh dấu bản cập nhật bằng nút tải lại màu xanh.
+
 ## 1.20.6 · 2026-12-11
 
 - Thanh đầu trang thu gọn tên dự án thành mã và báo đồng bộ bằng ba biểu tượng mây động. Rê chuột hoặc dùng bàn phím để xem giờ đồng bộ hay lý do mất kết nối.
