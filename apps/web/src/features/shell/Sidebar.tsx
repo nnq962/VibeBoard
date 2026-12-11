@@ -72,7 +72,13 @@ export function Sidebar({
             <SidebarMenuButton
               size="lg"
               tooltip={'VibeBoard v' + version}
-              render={<a href="#all" aria-label="VibeBoard, tất cả công việc" onClick={(e) => follow(e, 'all')} />}
+              render={
+                <a
+                  href={location.pathname + '#all'}
+                  aria-label="VibeBoard, tất cả công việc"
+                  onClick={(e) => follow(e, 'all')}
+                />
+              }
             >
               <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                 <MotionIcon name="brand" mode="loop" className="size-5" />
@@ -107,7 +113,7 @@ export function Sidebar({
                       tooltip={label}
                       render={
                         <a
-                          href={'#' + id}
+                          href={location.pathname + '#' + id}
                           aria-current={scope === id ? 'page' : undefined}
                           aria-label={label}
                           onClick={(e) => follow(e, id)}
@@ -146,7 +152,7 @@ export function Sidebar({
                       tooltip={project.name}
                       render={
                         <a
-                          href={'#' + project.id}
+                          href={location.pathname + '#' + project.id}
                           aria-current={scope === project.id ? 'page' : undefined}
                           aria-label={project.name}
                           onClick={(e) => follow(e, project.id)}
@@ -206,7 +212,7 @@ export function Sidebar({
               tooltip="Tài liệu API"
               render={
                 <a
-                  href="#docs"
+                  href={location.pathname + '#docs'}
                   aria-current={scope === 'docs' ? 'page' : undefined}
                   aria-label="Tài liệu API"
                   onClick={(e) => follow(e, 'docs')}

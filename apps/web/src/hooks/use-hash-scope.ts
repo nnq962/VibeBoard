@@ -11,7 +11,11 @@ export function useHashScope(onChange: () => void) {
       changed()
     }
     window.addEventListener('hashchange', handleHash)
-    return () => window.removeEventListener('hashchange', handleHash)
+    window.addEventListener('popstate', handleHash)
+    return () => {
+      window.removeEventListener('popstate', handleHash)
+      window.removeEventListener('hashchange', handleHash)
+    }
   }, [])
 
   function navigate(next: string) {

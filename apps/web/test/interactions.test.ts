@@ -1154,6 +1154,20 @@ test('filters by milestone, label and due date live in the URL and come back whe
   assert.equal(new URL(page.url()).search, '?m=1.1&l=ui%2Cbug')
   await page.getByRole('button', { name: 'Bộ lọc 2', exact: true }).waitFor()
 
+  // Each scope has its own tab, ordering and filters, including after reloading.
+  await page.getByRole('tab', { name: 'Danh sách' }).click()
+  await page.getByRole('button', { name: 'Ưu tiên', exact: true }).click()
+  await page.getByRole('link', { name: 'VibeBoard, tất cả công việc' }).click()
+  await page.getByRole('tab', { name: /Kanban/, selected: true }).waitFor()
+  assert.equal(new URL(page.url()).search, '')
+  await page.goBack()
+  await page.getByRole('tab', { name: 'Danh sách', selected: true }).waitFor()
+  await page.locator('th[aria-sort="descending"]').waitFor()
+  assert.equal(new URL(page.url()).search, '?m=1.1&l=ui%2Cbug')
+  await page.reload()
+  await page.getByRole('tab', { name: 'Danh sách', selected: true }).waitFor()
+  await page.getByRole('tab', { name: /Kanban/ }).click()
+
   // Reopening a filtered URL brings the same view back; the search finds label and milestone names.
   await page.goto(origin + '/?due=overdue&q=ui#FLT')
   await page.locator('[data-task="FLT-1"]').waitFor()

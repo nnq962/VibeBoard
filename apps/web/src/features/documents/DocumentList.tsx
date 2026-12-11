@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { searchable, type DocumentInfo, type Project, type Task } from '@vibeboard/contracts'
 import { ActorName } from '@/components/app/ActorName'
 import { ProjectMark } from '@/components/app/presentation'
@@ -11,6 +10,8 @@ import type { OpenDocument } from './DocumentLinks'
 
 /** Every document of a project, or of all, the latest changed first, with a box to find one by name or task. */
 export function DocumentList({
+  search,
+  onSearchChange,
   documents,
   tasks,
   projects,
@@ -18,6 +19,8 @@ export function DocumentList({
   onContext,
   onOpen,
 }: {
+  search: string
+  onSearchChange: (value: string) => void
   documents: DocumentInfo[]
   tasks: Task[]
   /** Named on each document when there are several. */
@@ -28,7 +31,6 @@ export function DocumentList({
   onContext?: (trigger: HTMLElement | null) => void
   onOpen: OpenDocument
 }) {
-  const [search, setSearch] = useState('')
   const unreadTone = 'shrink-0 bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'
   const context = onContext && (
     <div className="relative flex items-center gap-3 rounded-xl border bg-muted/50 px-4 py-3 hover:bg-muted">
@@ -86,12 +88,12 @@ export function DocumentList({
           placeholder="Tìm tài liệu…"
           className="pl-8"
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => onSearchChange(event.target.value)}
         />
       </div>
       {!shown.length && <p className="py-6 text-sm text-muted-foreground">Không tìm thấy tài liệu phù hợp.</p>}
       {shown.length > 0 && (
-        <ul aria-label="Tài liệu" className="divide-y rounded-xl border bg-card">
+        <ul aria-label="Tài liệu" className="divide-y overflow-clip rounded-xl border bg-card">
           {shown.map((document) => {
             const project = projects.length > 1 ? projects.find((p) => p.id === document.projectId) : undefined
             return (

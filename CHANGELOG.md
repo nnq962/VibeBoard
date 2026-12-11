@@ -2,6 +2,11 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.21.0 · 2026-12-11
+
+- Mỗi dự án nhớ bộ lọc, từ khóa tìm công việc và tài liệu, tab đang mở và thứ tự danh sách trên trình duyệt.
+- Nền khi rê chuột lên tài liệu bám theo góc bo của danh sách.
+
 ## 1.20.8 · 2026-12-11
 
 - Nút tải lại trang dùng cùng nền hổ phách với nút câu hỏi của Agent, ở cả giao diện sáng và tối.

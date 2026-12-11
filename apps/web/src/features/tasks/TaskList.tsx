@@ -22,6 +22,9 @@ const columns = [
   { value: 'priority', label: 'Ưu tiên' },
 ] as const
 type Column = (typeof columns)[number]['value']
+export function isSortColumn(value: string | null): value is Column {
+  return columns.some((column) => column.value === value)
+}
 type Direction = 'ascending' | 'descending'
 export type TaskSort = { column: Column; direction: Direction } | null
 const sortOptions = [{ value: 'default', label: 'Mặc định' }, ...columns] as const

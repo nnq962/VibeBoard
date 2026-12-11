@@ -26,12 +26,12 @@ import { WorkspaceBar } from '@/features/shell/WorkspaceBar'
 import { WorkspaceEmpty, type EmptyKind } from '@/features/shell/WorkspaceEmpty'
 import { Board } from '@/features/tasks/Board'
 import { activeFilterCount, filterTasks } from '@/features/tasks/filters'
-import { TaskList, type TaskSort } from '@/features/tasks/TaskList'
+import { TaskList } from '@/features/tasks/TaskList'
 import { ReviewInbox } from '@/features/tasks/ReviewInbox'
 import { TaskPanel } from '@/features/tasks/TaskPanel'
 import { TaskToolbar } from '@/features/tasks/TaskToolbar'
 import { useHashScope } from '@/hooks/use-hash-scope'
-import { useUrlFilters } from '@/hooks/use-url-filters'
+import { useProjectView } from '@/hooks/use-project-view'
 import { useDesktopAlerts, useWorkspaceNotifications } from '@/hooks/use-workspace-notifications'
 import { useWorkspace } from '@/hooks/use-workspace'
 import { BoardIcon, DocsIcon, ErrorIcon, ListIcon } from '@/icons'
@@ -57,9 +57,6 @@ export function App() {
   const desktop = useDesktopAlerts()
   const { workspace, refresh, connectionError, failures, syncedAt, moveTask, moves } = useWorkspace(desktop.enabled)
   useWorkspaceNotifications(workspace, desktop.enabled)
-  const [view, setView] = useState('board')
-  const [sort, setSort] = useState<TaskSort>(null)
-  const { search, filters, setSearch, setFilters, reset: resetSearch } = useUrlFilters()
   const [session, setSession] = useState<PanelSession | null>(null)
 
   function closePanel() {
@@ -73,10 +70,7 @@ export function App() {
       returnTo: from === document.body ? null : from,
     }))
   }
-  const { scope: locationScope, navigate } = useHashScope(() => {
-    resetSearch()
-    closePanel()
-  })
+  const { scope: locationScope, navigate } = useHashScope(closePanel)
 
   const projects = workspace?.projects ?? []
   const allTasks = workspace?.tasks ?? []
@@ -91,6 +85,19 @@ export function App() {
   const review = locationScope === 'review'
   const docs = locationScope === 'docs'
   const scope = project?.id ?? (review ? 'review' : docs ? 'docs' : 'all')
+  const {
+    search,
+    filters,
+    setSearch,
+    setFilters,
+    resetSearch,
+    view,
+    setView,
+    sort,
+    setSort,
+    documentSearch,
+    setDocumentSearch,
+  } = useProjectView(workspace ? scope : null)
   const pageTitle = project?.name ?? (review ? 'Chờ tôi duyệt' : docs ? 'Tài liệu API' : 'Tất cả công việc')
   const inScope = allTasks.filter((task) =>
     project ? task.projectId === project.id : !review || task.status === 'review' || asking.has(task.id),
@@ -333,6 +340,8 @@ export function App() {
                   </div>
                   <TabsContent value="documents" className="min-w-0">
                     <DocumentList
+                      search={documentSearch}
+                      onSearchChange={setDocumentSearch}
                       documents={docsInScope}
                       tasks={allTasks}
                       projects={project ? [project] : projects}
