@@ -31,7 +31,9 @@ export function DocumentList({
             <DocsIcon />
           </EmptyMedia>
           <EmptyTitle>Chưa có tài liệu</EmptyTitle>
-          <EmptyDescription>Nhờ Agent viết báo cáo, kế hoạch hay bài viết, tài liệu sẽ nằm ở đây.</EmptyDescription>
+          <EmptyDescription>
+            Khi bạn nhờ Agent viết báo cáo, kế hoạch hay bài viết, tài liệu sẽ nằm ở đây.
+          </EmptyDescription>
         </EmptyHeader>
       </Empty>
     )

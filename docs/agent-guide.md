@@ -19,7 +19,7 @@ Nếu công cụ Agent hỗ trợ MCP, dùng server `vibeboard` thay cho các l�
 | `hand_off` | Ghi `result` và `verify`, rồi chuyển sang review; `images` đính kèm ảnh kết quả từ đường dẫn trên máy; bị từ chối khi chủ dự án có góp ý mà phiên này chưa đọc (gọi `get_task` rồi bàn giao lại) |
 | `add_comment` | Ghi chú mà không đổi task, đính ảnh được qua `images`; kèm `question: true` khi cần chủ dự án trả lời mới làm tiếp được, và `options` là các phương án để bấm chọn |
 | `wait_for_answer` | Đứng chờ chủ dự án trả lời các câu hỏi đang mở của task, rồi trả về câu trả lời để làm tiếp; hết giờ thì gọi lại |
-| `save_document` | Lưu báo cáo, kế hoạch, bài viết vào mục Tài liệu của dự án; trùng tên thì thay bản cũ. Khi bàn giao, gửi luôn qua `document` của `hand_off` và chỉ ghi `result` một hai câu |
+| `save_document` | Chỉ khi chủ dự án yêu cầu: lưu báo cáo, kế hoạch, bài viết vào mục Tài liệu của dự án; trùng tên thì thay bản cũ. Khi bàn giao, gửi luôn qua `document` của `hand_off` và chỉ ghi `result` một hai câu |
 | `list_documents`, `read_document` | Liệt kê và đọc tài liệu của dự án |
 | `project_context` | Đọc bối cảnh dự án do chủ dự án viết; `claim_task` đã kèm sẵn |
 | `suggest_context` | Đề xuất điều mọi phiên sau nên biết; chủ dự án duyệt mới được lưu |

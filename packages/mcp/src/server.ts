@@ -38,7 +38,7 @@ const instructions = `VibeBoard là bảng công việc chung giữa chủ dự 
 2. Lấy việc: next_task (ưu tiên việc bị trả lại hoặc có góp ý mới, rồi việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. get_task và claim_task kèm cả ảnh trong task. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
 3. claim_task trước khi bắt tay vào làm; task mà phiên Agent khác đang làm thì không nhận được, hãy chọn việc khác. Kết quả kèm bối cảnh dự án do chủ dự án viết; làm theo nó. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới. Việc có từ 3 bước trở lên thì update_steps ngay sau khi nhận, rồi cập nhật lại mỗi khi xong một bước; task đã có sẵn steps thì làm tiếp từ bước chưa xong.
 4. Trong lúc làm, add_comment để ghi lại quyết định quan trọng. Khi cần chủ dự án trả lời mới làm tiếp được, add_comment với question: true (kèm options nếu có sẵn vài phương án), rồi gọi ngay wait_for_answer để chờ và làm tiếp khi có câu trả lời; đừng kết thúc lượt.
-5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Việc sửa giao diện thì kèm ảnh chụp kết quả qua images. Kết quả là thứ để đọc lại (báo cáo, kế hoạch, nghiên cứu, bài viết), hoặc chủ dự án nhờ viết tài liệu, thì đưa toàn bộ vào Tài liệu bằng document của hand_off hay save_document, và result chỉ ghi một hai câu; đừng ghi vào mô tả task. Việc code bình thường không tạo tài liệu. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
+5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Việc sửa giao diện thì kèm ảnh chụp kết quả qua images. Chỉ tạo tài liệu khi chủ dự án yêu cầu, trong chat hay trong task (ví dụ nhờ viết báo cáo, kế hoạch, bài viết): đưa toàn bộ vào Tài liệu bằng document của hand_off hay save_document, result chỉ ghi một hai câu, đừng ghi vào mô tả task. Không ai yêu cầu thì không tạo, dù kết quả dài. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
 Khi chủ dự án nói ra yêu cầu, sở thích hay quyết định mà phiên sau cũng cần biết và repo không ghi, suggest_context một câu ngắn. Làm việc không qua task thì đọc project_context trước.
 Mặc định để chủ dự án duyệt sang done. Chỉ tự chuyển sang done (update_task với status done, kèm result) khi chủ dự án bảo bạn tự hoàn tất task đó. Khi một thao tác báo xung đột phiên bản, đọc lại task bằng get_task rồi quyết định có gửi lại hay không.`
 
@@ -308,7 +308,7 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
     {
       title: 'Lưu tài liệu',
       description:
-        'Lưu nội dung để chủ dự án đọc lại (báo cáo, kế hoạch, nghiên cứu, bài viết) vào mục Tài liệu của dự án. Dùng khi chủ dự án nhờ viết, hoặc khi kết quả là thứ để đọc lại; việc sửa code bình thường thì không. Sửa tài liệu cũ thì giữ nguyên title, gửi lại toàn bộ nội dung; bảng giữ bản trước. Đang bàn giao thì dùng document của hand_off.',
+        'Lưu báo cáo, kế hoạch, nghiên cứu hay bài viết vào mục Tài liệu của dự án. Chỉ dùng khi chủ dự án yêu cầu tài liệu; không tự tạo. Sửa tài liệu cũ thì giữ nguyên title, gửi lại toàn bộ nội dung; bảng giữ bản trước. Đang bàn giao thì dùng document của hand_off.',
       inputSchema: {
         projectId,
         title: documentTitle,
@@ -589,7 +589,7 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
           .object({ title: documentTitle, body: documentBody })
           .optional()
           .describe(
-            'Nội dung để đọc lại như báo cáo, kế hoạch, bài viết: lưu vào mục Tài liệu của dự án, gắn với task',
+            'Chỉ khi chủ dự án yêu cầu tài liệu (báo cáo, kế hoạch, bài viết): lưu vào mục Tài liệu của dự án, gắn với task',
           ),
       },
     },
