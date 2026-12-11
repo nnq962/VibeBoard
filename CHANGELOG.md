@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.18.1 · 2026-12-11
+
+- Trang Hệ thống: mục Nhật ký đổi tên thành Logs, gồm Hoạt động và Cập nhật.
+
 ## 1.18.0 · 2026-12-11
 
 - Bảng chạy ngầm trên macOS: cài một lần bằng `pnpm board install`, từ đó tự chạy khi đăng nhập, tự bật lại khi lỗi và tự cập nhật khi có commit mới trên `main`. Bản mới bị lỗi thì bảng giữ bản cũ.

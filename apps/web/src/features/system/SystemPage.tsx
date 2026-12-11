@@ -63,7 +63,7 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
   )
 }
 
-const logNames: Record<LogSource, string> = { board: 'Bảng', update: 'Cập nhật' }
+const logNames: Record<LogSource, string> = { board: 'Hoạt động', update: 'Cập nhật' }
 
 function LogView({ source }: { source: LogSource }) {
   const [lines, setLines] = useState<LogLine[] | null>(null)
@@ -105,7 +105,7 @@ function LogView({ source }: { source: LogSource }) {
         ref={box}
         // Focusable so a keyboard can scroll it.
         role="region"
-        aria-label={'Nhật ký ' + logNames[source].toLowerCase()}
+        aria-label={'Logs ' + logNames[source].toLowerCase()}
         tabIndex={0}
         className="h-80 overflow-auto overscroll-contain rounded-xl border bg-muted/40 p-3 font-mono text-xs leading-5"
         onScroll={(event) => {
@@ -117,7 +117,7 @@ function LogView({ source }: { source: LogSource }) {
           {error && !lines ? (
             <p className="text-destructive">{error}</p>
           ) : !lines ? (
-            <p className="text-muted-foreground">Đang tải nhật ký…</p>
+            <p className="text-muted-foreground">Đang tải logs…</p>
           ) : !shown.length ? (
             <p className="text-muted-foreground">{onlyErrors ? 'Không có lỗi nào.' : 'Chưa có gì.'}</p>
           ) : (
@@ -343,9 +343,9 @@ export function SystemPage() {
             <Tabs defaultValue="board" className="gap-2">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 id="system-log" className="font-semibold">
-                  Nhật ký
+                  Logs
                 </h2>
-                <TabsList aria-label="Nguồn nhật ký">
+                <TabsList aria-label="Loại logs">
                   <TabsTrigger value="board">{logNames.board}</TabsTrigger>
                   <TabsTrigger value="update">{logNames.update}</TabsTrigger>
                 </TabsList>
