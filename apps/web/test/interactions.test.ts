@@ -2542,7 +2542,6 @@ test('the system panel shows how the board runs, and a page left open offers to 
   )
   await page.getByRole('button', { name: 'Chỉ lỗi và cảnh báo' }).click()
   await page.getByRole('log').getByText('Không có lỗi nào.').waitFor()
-  assert.equal(await page.getByText('Tải lại trang để dùng bản mới.').count(), 0)
 
   // As a service, with an update that failed; at 320px nothing sticks out.
   await page.setViewportSize({ width: 320, height: 800 })
@@ -2568,7 +2567,6 @@ test('the system panel shows how the board runs, and a page left open offers to 
   await page.getByRole('button', { name: 'Bật/tắt thanh bên' }).click()
   await page.getByRole('button', { name: 'Hệ thống' }).click()
   await page.getByText('Bản mới bị lỗi nên bảng vẫn chạy bản cũ.').waitFor()
-  await page.getByText('VibeBoard đã cập nhật lên v99.0.0.').waitFor()
   assert.equal(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth), true)
   await page.getByRole('button', { name: 'Thử lại' }).click()
   await page.getByRole('button', { name: 'Khởi động lại' }).click()
@@ -2678,4 +2676,20 @@ test('documents have their own tab: found by name, read, downloaded, and reached
   await page.getByRole('alertdialog').getByRole('button', { name: 'Xác nhận xóa' }).click()
   await panel.waitFor({ state: 'hidden' })
   assert.equal((await app.inject('/api/projects/TL/documents')).json().length, 1)
+})
+
+test('a newer server version offers a reload in the header until the page is updated', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 } })
+  t.after(() => page.close())
+  await page.route('**/api/workspace', async (route) => {
+    const data = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...data, version: '99.0.0' } })
+  })
+  await page.goto(origin + '/#all')
+  const reload = page.locator('header').getByRole('button', { name: 'Tải lại trang để dùng VibeBoard v99.0.0' })
+  await reload.locator('[data-motion-icon="refresh"] svg').waitFor()
+  await page.unroute('**/api/workspace')
+  await Promise.all([page.waitForEvent('domcontentloaded'), reload.click()])
+  await page.getByRole('button', { name: 'Đã đồng bộ. Bấm để làm mới.' }).waitFor()
+  assert.equal(await reload.count(), 0)
 })

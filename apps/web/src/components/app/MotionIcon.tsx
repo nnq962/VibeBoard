@@ -7,6 +7,7 @@ const sources = {
   brand: () => import('@/assets/iconly/motion/layers.json'),
   sparks: () => import('@/assets/iconly/motion/sparks-ai.json'),
   agentWorking: () => import('@/assets/iconly/motion/loading-ai-generate.json'),
+  refresh: () => import('@/assets/iconly/motion/refresh.json'),
   cloudRefresh: () => import('@/assets/iconly/motion/cloud-refresh.json'),
   loading: () => import('@/assets/iconly/motion/loading-circle.json'),
   celebrate: () => import('@/assets/iconly/motion/celebration-stars.json'),

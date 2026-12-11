@@ -1,4 +1,5 @@
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { MotionIcon } from '@/components/app/MotionIcon'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { version } from '../../../package.json'
 
@@ -12,14 +13,24 @@ function newer(a: string, b: string) {
 /** Shown when the board was updated while this page stayed open, which still runs the version it was opened with. */
 export function NewVersion({ server }: { server?: string }) {
   if (!server || !newer(server, version)) return null
+  const label = `Tải lại trang để dùng VibeBoard v${server}`
   return (
-    <Alert className="mb-4">
-      <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p role="status">VibeBoard đã cập nhật lên v{server}. Tải lại trang để dùng bản mới.</p>
-        <Button size="sm" variant="outline" onClick={() => window.location.reload()}>
-          Tải lại
-        </Button>
-      </AlertDescription>
-    </Alert>
+    <>
+      <span role="status" className="sr-only">
+        {label}
+      </span>
+      <Tooltip>
+        <TooltipTrigger
+          render={<Button variant="ghost" size="icon" className="bg-primary/10 text-primary pointer-coarse:size-11" />}
+          aria-label={label}
+          onClick={() => window.location.reload()}
+        >
+          <MotionIcon name="refresh" mode="loop" className="size-5" />
+        </TooltipTrigger>
+        <TooltipContent side="bottom" align="end">
+          {label}
+        </TooltipContent>
+      </Tooltip>
+    </>
   )
 }

@@ -206,6 +206,7 @@ export function App() {
                   onGuide={(from) => show({ kind: 'guide' }, from)}
                 />
               )}
+              <NewVersion server={workspace?.version} />
               <SyncStatus syncedAt={syncedAt} error={connectionError} onRetry={() => void refresh()} />
             </>
           }
@@ -229,7 +230,6 @@ export function App() {
               </AlertDescription>
             </Alert>
           )}
-          <NewVersion server={workspace?.version} />
           {docs ? (
             <DocsPage />
           ) : !workspace ? (

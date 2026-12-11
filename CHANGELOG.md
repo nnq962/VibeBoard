@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.20.5 · 2026-12-11
+
+- Khi có bản mới, nút tải lại với biểu tượng Iconly Pro chuyển động xuất hiện trên thanh đầu trang, giúp bảng công việc có thêm không gian.
+
 ## 1.20.4 · 2026-12-11
 
 - Khi đổi dự án, thẻ ở mọi cột Kanban cùng trượt một đoạn ngắn trong 420 ms, kể cả khi danh sách dài.
