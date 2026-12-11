@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.22.4 · 2026-12-11
+
+- Nhấp nhiều lần để chọn đoạn cuối tài liệu vẫn mở được Góp ý khi trình duyệt chọn thêm ngắt dòng cuối đoạn.
+
 ## 1.22.3 · 2026-12-11
 
 - Nút Góp ý hiện phía trên vùng chọn khi đoạn cuối tài liệu nằm sát chân panel.

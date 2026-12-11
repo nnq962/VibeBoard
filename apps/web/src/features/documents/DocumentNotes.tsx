@@ -65,10 +65,14 @@ export function NotableText({
     if (writing) return
     function track() {
       const selection = window.getSelection()
-      const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null
+      const selected = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null
       const text = root.current
       const box = frame.current?.getBoundingClientRect()
-      if (!range || !text?.contains(range.commonAncestorContainer) || !box) return setPicked(null)
+      if (!selected || !text?.contains(selected.startContainer) || !box) return setPicked(null)
+      // A triple-click on the final paragraph can end beyond the document, after its paragraph break.
+      // Clip our copy so both the quote and the button position come only from document content.
+      const range = selected.cloneRange()
+      if (!text.contains(range.endContainer)) range.setEnd(text, text.childNodes.length)
       const quote = quoteOf(range, text)
       const rects = [...range.getClientRects()]
       const last = rects.at(-1)

@@ -2774,7 +2774,8 @@ test('a selected passage of a document gets a note, and what an Agent changed sh
   await panel.getByRole('textbox', { name: 'Góp ý' }).waitFor({ state: 'detached' })
   assert.equal(await panel.isVisible(), true)
   await page.evaluate(() => window.getSelection()!.removeAllRanges())
-  await select()
+  // A native paragraph selection at the very end can extend into the sheet footer.
+  await lastWord.click({ clickCount: 3, position: { x: 8, y: 8 } })
   await panel.getByRole('button', { name: 'Góp ý', exact: true }).click()
   await panel.getByRole('textbox', { name: 'Góp ý' }).fill('Viết khác đi')
   await panel.getByRole('button', { name: 'Lưu góp ý' }).click()
