@@ -1,4 +1,6 @@
 import type { Project } from '@vibeboard/contracts'
+import { AutoHeight } from '@animate-ui/react/primitives/effects/auto-height'
+import { transition } from '@animate-ui/react/utils/motion'
 import { ProjectMark } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -42,34 +44,36 @@ export function ProjectHeader({
         )}
         <div className="min-w-0">
           <h1 className="text-2xl leading-tight font-semibold tracking-tight wrap-anywhere sm:text-3xl">{title}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:text-sm">
-            {showProgress && (
-              <div className="inline-flex max-w-full items-center gap-2" title={progressLabel}>
-                <Progress
-                  value={done}
-                  max={total}
-                  locale="vi"
-                  aria-label="Tiến độ hoàn tất"
-                  getAriaValueText={(percent) => progressLabel + ' (' + percent + ')'}
-                  className="w-12 shrink sm:w-16 [&_[data-slot=progress-indicator]]:bg-emerald-600 dark:[&_[data-slot=progress-indicator]]:bg-emerald-400"
-                />
-                <span className="whitespace-nowrap" aria-hidden>
-                  <span className="font-medium text-foreground tabular-nums">
-                    {done}/{total}
+          <AutoHeight initial={false} transition={transition.disclosure} className="mt-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:text-sm">
+              {showProgress && (
+                <div className="inline-flex max-w-full items-center gap-2" title={progressLabel}>
+                  <Progress
+                    value={done}
+                    max={total}
+                    locale="vi"
+                    aria-label="Tiến độ hoàn tất"
+                    getAriaValueText={(percent) => progressLabel + ' (' + percent + ')'}
+                    className="w-12 shrink sm:w-16 [&_[data-slot=progress-indicator]]:bg-emerald-600 dark:[&_[data-slot=progress-indicator]]:bg-emerald-400"
+                  />
+                  <span className="whitespace-nowrap" aria-hidden>
+                    <span className="font-medium text-foreground tabular-nums">
+                      {done}/{total}
+                    </span>{' '}
+                    công việc
+                  </span>
+                </div>
+              )}
+              {(filteredCount !== undefined || !showProgress) && (
+                <span role="status">
+                  <span className="tabular-nums">
+                    {filteredCount === undefined ? total : `Hiển thị ${filteredCount}/${total}`}
                   </span>{' '}
                   công việc
                 </span>
-              </div>
-            )}
-            {(filteredCount !== undefined || !showProgress) && (
-              <span role="status">
-                <span className="tabular-nums">
-                  {filteredCount === undefined ? total : `Hiển thị ${filteredCount}/${total}`}
-                </span>{' '}
-                công việc
-              </span>
-            )}
-          </div>
+              )}
+            </div>
+          </AutoHeight>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">

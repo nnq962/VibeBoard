@@ -262,6 +262,7 @@ test('theme follows the system until toggled, persists before first render, and 
   await toggle.press('Enter')
   await other.getByRole('button', { name: 'Giao diện tối', pressed: true }).waitFor()
   // The weather icons animate after a switch, and stop immediately if motion is reduced.
+  await page.bringToFront()
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await toggle.press('Space')
   const sun = toggle.locator('[data-motion-icon="sun"]')

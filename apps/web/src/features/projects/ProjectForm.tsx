@@ -167,7 +167,7 @@ export function ProjectForm({
       {!confirmDelete && error && <ActionError title="Chưa lưu được thay đổi" message={error} />}
       {project && (
         <div className="mb-4">
-          <h3 className="text-sm font-medium">Thông tin chung</h3>
+          <h3 className="text-base font-semibold">Thông tin chung</h3>
           <p className="mt-1 text-xs text-muted-foreground">Bấm Lưu thông tin để lưu thay đổi trong phần này.</p>
         </div>
       )}

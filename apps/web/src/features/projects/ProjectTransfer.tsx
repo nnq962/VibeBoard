@@ -83,15 +83,10 @@ export function ProjectTransfer({
   }
 
   return (
-    <section aria-labelledby="transfer-title" className="grid gap-3 border-t pt-4">
-      <div>
-        <h3 id="transfer-title" className="detail-label mb-1">
-          Nhập và xuất
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          Tệp JSON lưu công việc, lịch sử, mốc và nhãn. Chỉ nhập khi dự án chưa có công việc.
-        </p>
-      </div>
+    <div className="grid gap-3">
+      <p className="text-sm text-muted-foreground">
+        Tệp JSON lưu công việc, lịch sử, mốc và nhãn. Chỉ nhập khi dự án chưa có công việc.
+      </p>
       {error && <ActionError title="Chưa nhập được" message={error} className="" />}
       <div className="flex flex-wrap gap-2">
         <a
@@ -160,6 +155,6 @@ export function ProjectTransfer({
           </div>
         </div>
       )}
-    </section>
+    </div>
   )
 }

@@ -2,6 +2,11 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.23.1 · 2026-12-11
+
+- Tiêu đề nhóm thu gọn rõ cấp hơn: chữ lớn và đậm hơn, nội dung thụt vào với đường dẫn nhẹ; thống nhất biểu mẫu công việc, thông tin phụ và cài đặt dự án.
+- Hàng điều kiện lọc mở/đóng mượt để Kanban trượt theo, kể cả khi nhãn hoặc số lượng kết quả xuống dòng trên điện thoại. Giữ đúng tiêu điểm bàn phím và tôn trọng chế độ giảm chuyển động.
+
 ## 1.23.0 · 2026-12-11
 
 - Biểu tượng Agent, ngày/đêm và đồng bộ trên header chuyển động liên tục; dừng khi ẩn tab, ra khỏi vùng nhìn hoặc bật giảm chuyển động.

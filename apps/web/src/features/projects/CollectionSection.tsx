@@ -30,9 +30,9 @@ export function CollectionSection({
     <section aria-labelledby={id + '-title'} className="grid min-w-0 gap-2.5 border-t pt-4">
       <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <h3 id={id + '-title'} className="text-sm font-semibold">
+          <h4 id={id + '-title'} className="text-sm font-medium">
             {title}
-          </h3>
+          </h4>
           <span className="rounded-md bg-muted px-1.5 text-xs leading-5 text-muted-foreground tabular-nums">
             {count}
           </span>
