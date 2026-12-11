@@ -38,6 +38,7 @@ export function DocumentPanel({
   onChanged: () => Promise<void>
   onClose: () => void
 }) {
+  const [floatingLayer, setFloatingLayer] = useState<HTMLDivElement | null>(null)
   const rendered = useRef<HTMLDivElement>(null)
   const [detail, setDetail] = useState<DocumentDetail | null>(null)
   const [error, setError] = useState('')
@@ -132,6 +133,7 @@ export function DocumentPanel({
   return (
     <OverlayLayout
       drawer
+      floatingLayerRef={setFloatingLayer}
       title={info.title}
       onClose={onClose}
       busy={busy}
@@ -266,6 +268,7 @@ export function DocumentPanel({
             <RichText ref={rendered} text={body} document className="pb-4" />
           ) : (
             <NotableText
+              floatingLayer={floatingLayer}
               document={detail}
               root={rendered}
               onNoted={(next) => {

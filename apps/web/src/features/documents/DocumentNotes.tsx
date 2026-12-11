@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { documentLimits, type DocumentDetail, type DocumentNote } from '@vibeboard/contracts'
 import { Collapsible } from '@animate-ui/react/primitives/base-ui/collapsible'
 import { Textarea } from '@/components/app/form-fields'
@@ -34,7 +35,6 @@ function usePassages(name: string, quotes: TextQuote[], root: RefObject<HTMLElem
 
 interface Picked extends TextQuote {
   /** Under the end of the selection, from the top left of the page. */
-  top: number
   left: number
   buttonTop: number
 }
@@ -46,17 +46,19 @@ interface Picked extends TextQuote {
 export function NotableText({
   document: doc,
   root,
+  floatingLayer,
   onNoted,
   children,
 }: {
   document: DocumentDetail
   root: RefObject<HTMLDivElement | null>
+  floatingLayer: HTMLDivElement | null
   onNoted: (next: DocumentDetail) => void
   children: ReactNode
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const [picked, setPicked] = useState<Picked | null>(null)
-  const [writing, setWriting] = useState(false)
+  const [writing, setWriting] = useState<'top' | 'bottom' | null>(null)
   const open = doc.notes.filter((note) => !note.resolved && note.quote)
   usePassages('document-notes', open, root, doc.body)
   usePassages('document-note-draft', writing && picked ? [picked] : [], root, doc.body)
@@ -89,7 +91,6 @@ export function NotableText({
         buttonTop: buttonY - box.top,
         quote: quote.quote.slice(0, documentLimits.quote),
         before: quote.before,
-        top: below - box.top,
         left: Math.max(0, Math.min(last.right - box.left - 40, box.width - 96)),
       })
     }
@@ -108,28 +109,40 @@ export function NotableText({
           style={{ top: picked.buttonTop, left: picked.left }}
           // Keeps the selection while it is pressed.
           onPointerDown={(event) => event.preventDefault()}
-          onClick={() => setWriting(true)}
+          onClick={(event) => {
+            if (!floatingLayer) return
+            const bounds = floatingLayer.getBoundingClientRect()
+            setWriting(
+              event.currentTarget.getBoundingClientRect().top > bounds.top + bounds.height / 2 ? 'top' : 'bottom',
+            )
+          }}
         >
           Góp ý
         </Button>
       )}
-      {picked && writing && (
-        <NoteForm
-          documentId={doc.id}
-          about={picked}
-          style={{ top: picked.top }}
-          className="absolute inset-x-0 z-10 rounded-xl border bg-popover p-3 shadow-lg"
-          onCancel={() => {
-            setWriting(false)
-            setPicked(null)
-          }}
-          onNoted={(next) => {
-            setWriting(false)
-            setPicked(null)
-            onNoted(next)
-          }}
-        />
-      )}
+      {picked &&
+        writing &&
+        floatingLayer &&
+        createPortal(
+          <NoteForm
+            documentId={doc.id}
+            about={picked}
+            className={
+              'pointer-events-auto absolute inset-x-3 mx-auto max-h-[calc(100%-1rem)] max-w-md overflow-y-auto overscroll-contain rounded-xl border bg-popover p-3 shadow-lg sm:inset-x-5 ' +
+              (writing === 'top' ? 'top-2' : 'bottom-2')
+            }
+            onCancel={() => {
+              setWriting(null)
+              setPicked(null)
+            }}
+            onNoted={(next) => {
+              setWriting(null)
+              setPicked(null)
+              onNoted(next)
+            }}
+          />,
+          floatingLayer,
+        )}
     </div>
   )
 }
@@ -138,14 +151,12 @@ function NoteForm({
   documentId,
   about,
   className = '',
-  style,
   onNoted,
   onCancel,
 }: {
   documentId: number
   about: TextQuote
   className?: string
-  style?: React.CSSProperties
   onNoted: (next: DocumentDetail) => void
   onCancel: () => void
 }) {
@@ -156,9 +167,7 @@ function NoteForm({
   const cancel = useEffectEvent(onCancel)
   useEffect(() => {
     const element = form.current
-    element?.querySelector('textarea')?.focus()
-    // Opened under a passage near the end it would be half out of sight.
-    element?.scrollIntoView({ block: 'nearest' })
+    element?.querySelector('textarea')?.focus({ preventScroll: true })
     // Escape leaves the note, not the document it is on, which listens further up.
     const leave = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
@@ -183,7 +192,12 @@ function NoteForm({
     }
   }
   return (
-    <form ref={form} noValidate style={style} className={'grid gap-2.5 ' + className} onSubmit={send}>
+    <form ref={form} noValidate className={'grid gap-2.5 ' + className} onSubmit={send}>
+      {about.quote && (
+        <blockquote className="line-clamp-2 border-l-2 border-amber-500 pl-2 text-xs text-muted-foreground wrap-anywhere">
+          {about.quote}
+        </blockquote>
+      )}
       <Textarea
         label={about.quote ? 'Góp ý' : 'Góp ý cả tài liệu'}
         name="note"

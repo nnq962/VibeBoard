@@ -31,15 +31,35 @@ interface OverlayProps {
   onClose: (reason: string) => void
   busy?: boolean
   children: ReactNode
+  floatingLayerRef?: (element: HTMLDivElement | null) => void
   footer: ReactNode
 }
 
-export function OverlayLayout({ title, label, description, drawer, onClose, busy, children, footer }: OverlayProps) {
+export function OverlayLayout({
+  title,
+  label,
+  description,
+  drawer,
+  onClose,
+  busy,
+  children,
+  footer,
+  floatingLayerRef,
+}: OverlayProps) {
   const { open, returnTo } = useContext(OverlayContext)
   const content = useRef<HTMLDivElement>(null)
   const [Root, Content, Header, Title, Description, Footer] = drawer
     ? ([Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter] as const)
     : ([Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter] as const)
+
+  const scrollArea = (
+    <div
+      data-overlay-scroll
+      className={'min-h-0 overflow-y-auto overscroll-contain px-5 pb-5' + (drawer ? ' flex-1' : '')}
+    >
+      {children}
+    </div>
+  )
 
   return (
     <Root
@@ -76,12 +96,14 @@ export function OverlayLayout({ title, label, description, drawer, onClose, busy
           <Title className="text-lg leading-snug font-semibold wrap-anywhere">{title}</Title>
           {description && <Description className="wrap-anywhere">{description}</Description>}
         </Header>
-        <div
-          data-overlay-scroll
-          className={'min-h-0 overflow-y-auto overscroll-contain px-5 pb-5' + (drawer ? ' flex-1' : '')}
-        >
-          {children}
-        </div>
+        {floatingLayerRef ? (
+          <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
+            {scrollArea}
+            <div ref={floatingLayerRef} className="pointer-events-none absolute inset-0 z-20" />
+          </div>
+        ) : (
+          scrollArea
+        )}
         <Footer className="m-0 shrink-0 border-t bg-muted/40 px-5 py-3.5">{footer}</Footer>
       </Content>
     </Root>
