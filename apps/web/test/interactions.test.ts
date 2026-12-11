@@ -1290,6 +1290,11 @@ test('several Agents show their own logos without extra tiles, with busy Agents 
   assert.equal(await claude.locator('img').getAttribute('data-agent-logo'), 'claudecode-color')
   assert.equal(await rows.nth(1).locator('img').getAttribute('data-agent-logo'), 'codex-color')
   assert.equal(await rows.nth(2).locator('img').getAttribute('data-agent-logo'), 'cursor')
+  for (const surface of [status, panel]) {
+    const codex = surface.locator('[data-agent-avatar="codex"]')
+    assert.match((await codex.locator('img').getAttribute('src'))!, /codex-idle/)
+    assert.match((await codex.locator('source').getAttribute('srcset'))!, /codex-working/)
+  }
   await rows.last().locator('[data-agent-avatar="zeta"] svg').waitFor()
   const disclosure = claude.getByRole('button', { name: '2 phiên của claude' })
   assert.equal(await disclosure.getAttribute('aria-expanded'), 'false')

@@ -7,6 +7,7 @@ import { timeAgo } from '@/lib/time'
 export interface AgentGroup {
   actor: string
   sessions: AgentSession[]
+  working: boolean
   task: Task | undefined
 }
 
@@ -15,7 +16,7 @@ export function AgentSessionRow({ group, onTask }: { group: AgentGroup; onTask: 
   return (
     <li data-agent={actor}>
       <Collapsible.Root className="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-2.5 px-3.5 py-2">
-        <AgentAvatar actor={actor} className="size-8 text-xs" />
+        <AgentAvatar actor={actor} mascot={group.working ? 'working' : 'idle'} className="size-8 text-xs" />
         <div className="min-w-0">
           <p className="truncate text-sm leading-5 font-semibold" title={actor}>
             {actor}
@@ -24,10 +25,11 @@ export function AgentSessionRow({ group, onTask }: { group: AgentGroup; onTask: 
             <button
               type="button"
               className="block w-full min-w-0 truncate rounded-sm text-left text-xs leading-6 text-teal-800 underline-offset-2 hover:underline focus-visible:outline-ring dark:text-teal-300"
-              aria-label={actor + ' đang làm ' + task.id + ' · ' + task.title}
+              aria-label={actor + (group.working ? ' đang làm ' : ' chờ phản hồi ') + task.id + ' · ' + task.title}
               title={task.title}
               onClick={() => onTask(task.id)}
             >
+              {!group.working && 'Chờ phản hồi · '}
               <span className="font-mono font-medium">{task.id}</span> · {task.title}
             </button>
           ) : (

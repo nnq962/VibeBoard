@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { ActivityEvent, AgentSession, Task } from '@vibeboard/contracts'
+import type { ActivityEvent, AgentSession, Question, Task } from '@vibeboard/contracts'
 import { ActorName, isAgent } from '@/components/app/ActorName'
 import { AgentAvatar } from '@/components/app/AgentAvatar'
 import { eventSummary } from '@/components/app/event-summary'
@@ -11,24 +11,25 @@ import { AgentSessionRow, type AgentGroup } from './AgentSessionRow'
 import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
 
-/** The task an Agent most recently moved into progress, if it is still there. */
-function currentTask(actor: string, tasks: Task[]) {
-  return tasks
-    .filter((task) => task.status === 'in_progress' && task.updatedBy === actor)
-    .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
-}
-
-/** Sessions grouped by Agent name: Agents on a task first, then by name. */
-function groupAgents(agents: AgentSession[], tasks: Task[]): AgentGroup[] {
+/** Prefer active work, then the most recent task awaiting a reply. */
+function groupAgents(agents: AgentSession[], tasks: Task[], questions: Question[]): AgentGroup[] {
+  const waiting = new Set(questions.map((question) => question.taskId))
   const byActor = new Map<string, AgentSession[]>()
   for (const agent of agents) byActor.set(agent.actor, [...(byActor.get(agent.actor) ?? []), agent])
+  const candidates = tasks
+    .filter((task) => task.status === 'in_progress' && task.assignee === 'agent')
+    .toSorted((a, b) => Number(waiting.has(a.id)) - Number(waiting.has(b.id)) || b.updatedAt.localeCompare(a.updatedAt))
   return [...byActor]
-    .map(([actor, sessions]) => ({
-      actor,
-      sessions: sessions.toSorted((a, b) => a.connectedAt.localeCompare(b.connectedAt)),
-      task: currentTask(actor, tasks),
-    }))
-    .toSorted((a, b) => Number(!a.task) - Number(!b.task) || a.actor.localeCompare(b.actor))
+    .map(([actor, sessions]) => {
+      const task = candidates.find((entry) => entry.updatedBy === actor)
+      return {
+        actor,
+        sessions: sessions.toSorted((a, b) => a.connectedAt.localeCompare(b.connectedAt)),
+        task,
+        working: !!task && !waiting.has(task.id),
+      }
+    })
+    .toSorted((a, b) => Number(b.working) - Number(a.working) || a.actor.localeCompare(b.actor))
 }
 
 /** Up to three Agent logos, then "+n". */
@@ -37,7 +38,12 @@ function AvatarStack({ groups }: { groups: AgentGroup[] }) {
   return (
     <span aria-hidden className="flex shrink-0 items-center gap-1">
       {shown.map((group) => (
-        <AgentAvatar key={group.actor} actor={group.actor} className="size-4" />
+        <AgentAvatar
+          key={group.actor}
+          actor={group.actor}
+          mascot={group.working ? 'working' : 'idle'}
+          className="size-4"
+        />
       ))}
       {groups.length > 3 && (
         <span className="text-[10px] font-semibold text-muted-foreground">+{groups.length - 3}</span>
@@ -53,11 +59,13 @@ function AvatarStack({ groups }: { groups: AgentGroup[] }) {
 export function AgentStatus({
   agents,
   activity,
+  questions,
   tasks,
   onOpenTask,
   onGuide,
 }: {
   agents: AgentSession[]
+  questions: Question[]
   activity: ActivityEvent[]
   tasks: Task[]
   onOpenTask: (id: string, trigger: HTMLElement | null) => void
@@ -67,12 +75,12 @@ export function AgentStatus({
   const trigger = useRef<HTMLButtonElement>(null)
   const recent = activity.filter((event) => isAgent(event.actor)).slice(0, 6)
   const online = agents.length > 0
-  const groups = groupAgents(agents, tasks)
-  const busy = groups.filter((group) => group.task).length
+  const groups = groupAgents(agents, tasks, questions)
+  const busy = groups.filter((group) => group.working).length
   const single = groups.length === 1 ? groups[0] : undefined
   const label = single
     ? single.task
-      ? `${single.actor} đang làm ${single.task.id}`
+      ? `${single.actor} ${single.working ? 'đang làm' : 'chờ phản hồi'} ${single.task.id}`
       : `${single.actor} đã kết nối`
     : online
       ? busy
@@ -95,7 +103,7 @@ export function AgentStatus({
         aria-label={'Trạng thái Agent: ' + label}
       >
         {single ? (
-          <AgentAvatar actor={single.actor} />
+          <AgentAvatar actor={single.actor} mascot={single.working ? 'working' : 'idle'} />
         ) : online ? (
           <AvatarStack groups={groups} />
         ) : (
@@ -167,7 +175,7 @@ export function AgentStatus({
                       title={event.taskTitle}
                     >
                       <span className="flex min-w-0 items-center gap-2 text-xs">
-                        <ActorName actor={event.actor} />
+                        <ActorName actor={event.actor} mascot="idle" />
                         <span className="shrink-0 font-mono text-muted-foreground">{event.taskId}</span>
                         <time dateTime={event.createdAt} className="ml-auto shrink-0 text-muted-foreground">
                           {timeAgo(event.createdAt)}

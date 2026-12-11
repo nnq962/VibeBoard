@@ -183,6 +183,7 @@ export function App() {
               {workspace && (
                 <AgentStatus
                   agents={workspace.agents}
+                  questions={questions}
                   activity={workspace.activity}
                   tasks={allTasks}
                   onOpenTask={openTaskById}
