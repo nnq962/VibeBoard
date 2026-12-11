@@ -5,7 +5,7 @@ import { ProjectMark } from '@/components/app/presentation'
 import { Badge } from '@/components/ui/badge'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
-import { DocsIcon, SearchIcon } from '@/icons'
+import { DocsIcon, GuideIcon, SearchIcon } from '@/icons'
 import { timeAgo } from '@/lib/time'
 import type { OpenDocument } from './DocumentLinks'
 
@@ -14,28 +14,61 @@ export function DocumentList({
   documents,
   tasks,
   projects,
+  suggestions,
+  onContext,
   onOpen,
 }: {
   documents: DocumentInfo[]
   tasks: Task[]
   /** Named on each document when there are several. */
   projects: Project[]
+  /** How many things Agents suggest for the project's context. */
+  suggestions: number
+  /** Opens the project's context, pinned above its documents; left out where several projects show. */
+  onContext?: (trigger: HTMLElement | null) => void
   onOpen: OpenDocument
 }) {
   const [search, setSearch] = useState('')
+  const unreadTone = 'shrink-0 bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'
+  const context = onContext && (
+    <div className="relative flex items-center gap-3 rounded-xl border bg-muted/50 px-4 py-3 hover:bg-muted">
+      <GuideIcon className="size-5 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          className="text-left text-sm font-medium after:absolute after:inset-0"
+          onClick={(event) => onContext(event.currentTarget)}
+        >
+          Bối cảnh dự án
+        </button>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {projects[0]?.context?.trim() ? 'Agent đọc mỗi khi nhận việc' : 'Chưa viết. Agent sẽ đọc mỗi khi nhận việc.'}
+        </p>
+      </div>
+      {suggestions > 0 && (
+        <Badge variant="secondary" className={unreadTone}>
+          {suggestions} đề xuất
+        </Badge>
+      )}
+    </div>
+  )
   if (!documents.length)
     return (
-      <Empty className="empty-work">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <DocsIcon />
-          </EmptyMedia>
-          <EmptyTitle>Chưa có tài liệu</EmptyTitle>
-          <EmptyDescription>
-            Khi bạn nhờ Agent viết báo cáo, kế hoạch hay bài viết, tài liệu sẽ nằm ở đây.
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <div className="grid gap-3">
+        {context}
+        <Empty className="empty-work">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <DocsIcon />
+            </EmptyMedia>
+            <EmptyTitle>Chưa có tài liệu</EmptyTitle>
+            <EmptyDescription>
+              Khi bạn nhờ Agent viết báo cáo, kế hoạch hay bài viết, tài liệu sẽ nằm ở đây.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </div>
     )
   const titleOf = (id: string | null) => tasks.find((task) => task.id === id)?.title ?? ''
   const wanted = searchable(search.trim())
@@ -44,6 +77,7 @@ export function DocumentList({
   )
   return (
     <div className="grid gap-3">
+      {context}
       <div className="relative sm:max-w-xs">
         <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -92,10 +126,7 @@ export function DocumentList({
                   </div>
                 </div>
                 {document.unread && (
-                  <Badge
-                    variant="secondary"
-                    className="shrink-0 bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-                  >
+                  <Badge variant="secondary" className={unreadTone}>
                     Chưa đọc
                   </Badge>
                 )}

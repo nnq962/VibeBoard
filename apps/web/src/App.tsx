@@ -98,6 +98,7 @@ export function App() {
   const filtering = Boolean(search.trim()) || activeFilterCount(filters) > 0
   const tasks = filterTasks(inScope, search, filters)
   const docsInScope = documents.filter((document) => !project || document.projectId === project.id)
+  const suggestions = contextNotes.filter((note) => note.projectId === project?.id).length
   const panel = session?.panel
 
   function addTask(status: Status) {
@@ -248,8 +249,6 @@ export function App() {
                 total={inScope.length}
                 filteredCount={filtering ? tasks.length : undefined}
                 canAdd={projects.length > 0}
-                suggestions={contextNotes.filter((note) => note.projectId === project?.id).length}
-                onContext={() => project && show({ kind: 'context', project })}
                 onSettings={() => show({ kind: 'project', project })}
                 onAdd={() => addTask(review ? 'review' : 'todo')}
               />
@@ -323,9 +322,9 @@ export function App() {
                         {docsInScope.length > 0 && (
                           <span className="text-xs text-muted-foreground tabular-nums">{docsInScope.length}</span>
                         )}
-                        {docsInScope.some((document) => document.unread) && (
+                        {(suggestions > 0 || docsInScope.some((document) => document.unread)) && (
                           <span className="size-1.5 rounded-full bg-amber-500">
-                            <span className="sr-only">, có tài liệu chưa đọc</span>
+                            <span className="sr-only">, có nội dung mới</span>
                           </span>
                         )}
                       </TabsTrigger>
@@ -337,6 +336,8 @@ export function App() {
                       documents={docsInScope}
                       tasks={allTasks}
                       projects={project ? [project] : projects}
+                      suggestions={suggestions}
+                      onContext={project && ((from) => show({ kind: 'context', project }, from))}
                       onOpen={openDocument}
                     />
                   </TabsContent>
