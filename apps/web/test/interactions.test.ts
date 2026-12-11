@@ -2451,11 +2451,25 @@ test('an image in a question opens large without closing the list of questions',
   assert.equal((await app.inject('/api/tasks/QIMG-1/events')).json().at(-1).body, 'Hai')
 })
 
-test('the system page shows how the board runs, and a page left open offers to load a newer version', async (t) => {
+test('the system panel shows how the board runs, and a page left open offers to load a newer version', async (t) => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
   t.after(() => page.close())
-  await page.goto(origin + '/#system')
-  await page.getByRole('heading', { name: 'Hệ thống', level: 1 }).waitFor()
+  await page.goto(origin + '/#VB')
+  // The links at the foot of the sidebar, the most used first.
+  const foot = page.locator('[data-slot="sidebar-footer"]')
+  await foot.waitFor()
+  assert.deepEqual(await foot.locator('[data-slot="sidebar-menu-button"]').allInnerTexts(), [
+    'Hệ thống',
+    'Dung lượng',
+    'Hướng dẫn Agent',
+    'Tài liệu API',
+  ])
+  await foot.getByRole('button', { name: 'Hệ thống' }).click()
+  const panel = page.getByRole('dialog', { name: 'Hệ thống' })
+  await panel.waitFor()
+  // It opens over the work rather than in place of it.
+  assert.equal(await page.evaluate(() => location.hash), '#VB')
+  assert.deepEqual(await findClippedControls(page, '[role=dialog]'), [])
   await page.getByRole('figure', { name: 'Bộ nhớ (RAM)' }).waitFor()
   await page.getByText('pnpm board install').waitFor()
   // Run by hand there is nothing to restart it.
@@ -2466,7 +2480,7 @@ test('the system page shows how the board runs, and a page left open offers to l
     .waitFor()
   await page.getByRole('button', { name: 'Chỉ lỗi và cảnh báo' }).click()
   await page.getByRole('log').getByText('Không có lỗi nào.').waitFor()
-  assert.equal(await page.getByRole('button', { name: 'Tải lại' }).count(), 0)
+  assert.equal(await page.getByText('Tải lại trang để dùng bản mới.').count(), 0)
 
   // As a service, with an update that failed; at 320px nothing sticks out.
   await page.setViewportSize({ width: 320, height: 800 })
@@ -2489,9 +2503,11 @@ test('the system page shows how the board runs, and a page left open offers to l
     await route.fulfill({ response, json: { ...(await response.json()), version: '99.0.0' } })
   })
   await page.reload()
+  await page.getByRole('button', { name: 'Bật/tắt thanh bên' }).click()
+  await page.getByRole('button', { name: 'Hệ thống' }).click()
   await page.getByText('Bản mới bị lỗi nên bảng vẫn chạy bản cũ.').waitFor()
   await page.getByText('VibeBoard đã cập nhật lên v99.0.0.').waitFor()
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  assert.equal(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth), true)
   await page.getByRole('button', { name: 'Thử lại' }).click()
   await page.getByRole('button', { name: 'Khởi động lại' }).click()
   await page.waitForTimeout(300)

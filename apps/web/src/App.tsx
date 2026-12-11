@@ -16,7 +16,7 @@ import { ProjectForm } from '@/features/projects/ProjectForm'
 import { ProjectHeader } from '@/features/projects/ProjectHeader'
 import { Sidebar } from '@/features/shell/Sidebar'
 import { NewVersion } from '@/features/system/NewVersion'
-import { SystemPage } from '@/features/system/SystemPage'
+import { SystemPanel } from '@/features/system/SystemPanel'
 import { SyncStatus } from '@/features/shell/SyncStatus'
 import { StoragePanel } from '@/features/shell/StoragePanel'
 import { WorkspaceBar } from '@/features/shell/WorkspaceBar'
@@ -39,6 +39,7 @@ type Panel =
   | { kind: 'project'; project?: Project }
   | { kind: 'guide' }
   | { kind: 'storage' }
+  | { kind: 'system' }
 /** `serial` remounts the panel for each opening; `returnTo` gets focus back when it closes. */
 interface PanelSession {
   panel: Panel
@@ -82,10 +83,8 @@ export function App() {
   const asking = new Set(questions.map((question) => question.taskId))
   const review = locationScope === 'review'
   const docs = locationScope === 'docs'
-  const system = locationScope === 'system'
-  const scope = project?.id ?? (review ? 'review' : docs ? 'docs' : system ? 'system' : 'all')
-  const pageTitle =
-    project?.name ?? (review ? 'Chờ tôi duyệt' : docs ? 'Tài liệu API' : system ? 'Hệ thống' : 'Tất cả công việc')
+  const scope = project?.id ?? (review ? 'review' : docs ? 'docs' : 'all')
+  const pageTitle = project?.name ?? (review ? 'Chờ tôi duyệt' : docs ? 'Tài liệu API' : 'Tất cả công việc')
   const inScope = allTasks.filter((task) =>
     project ? task.projectId === project.id : !review || task.status === 'review' || asking.has(task.id),
   )
@@ -176,12 +175,12 @@ export function App() {
         onCreate={(from) => show({ kind: 'project' }, from)}
         onGuide={(from) => show({ kind: 'guide' }, from)}
         onStorage={(from) => show({ kind: 'storage' }, from)}
+        onSystem={(from) => show({ kind: 'system' }, from)}
       />
       <SidebarInset className="min-w-0">
         <WorkspaceBar
           project={project}
           docs={docs}
-          system={system}
           status={
             <>
               <QuestionCenter questions={questions} tasks={allTasks} onOpenTask={openTaskById} onAnswered={answered} />
@@ -221,8 +220,6 @@ export function App() {
           <NewVersion server={workspace?.version} />
           {docs ? (
             <DocsPage />
-          ) : system ? (
-            <SystemPage />
           ) : !workspace ? (
             !connectionError && (
               <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -382,6 +379,7 @@ export function App() {
               }}
             />
           )}
+          {panel?.kind === 'system' && <SystemPanel onClose={closePanel} />}
           {panel?.kind === 'storage' && <StoragePanel projects={projects} onChanged={refresh} onClose={closePanel} />}
           {panel?.kind === 'guide' && <AgentGuide project={project} onClose={closePanel} />}
         </OverlayHost>

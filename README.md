@@ -29,7 +29,7 @@ pnpm install --frozen-lockfile
 pnpm board install
 ```
 
-Mỗi commit mới trên `main` được build thành một bản riêng trong `data/app`, chạy thử trên bản sao dữ liệu rồi mới thay bản đang chạy; bản lỗi thì bảng giữ bản cũ. Code đang sửa dở trong thư mục repo không ảnh hưởng tới bảng. Trang **Hệ thống** (cuối thanh bên) cho xem RAM, CPU, nhật ký, khởi động lại và cập nhật. Trong Terminal có `pnpm board status`, `logs`, `update`, `restart` và `uninstall`.
+Mỗi commit mới trên `main` được build thành một bản riêng trong `data/app`, chạy thử trên bản sao dữ liệu rồi mới thay bản đang chạy; bản lỗi thì bảng giữ bản cũ. Code đang sửa dở trong thư mục repo không ảnh hưởng tới bảng. Mục **Hệ thống** (cuối thanh bên) cho xem RAM, CPU, nhật ký, khởi động lại và cập nhật. Trong Terminal có `pnpm board status`, `logs`, `update`, `restart` và `uninstall`.
 
 **Chạy tay**, trên mọi hệ điều hành: build một lần rồi chạy một tiến trình duy nhất phục vụ cả web lẫn API:
 

@@ -3,20 +3,10 @@ import type { Project } from '@vibeboard/contracts'
 import { ThemeToggle } from '@/components/app/ThemeToggle'
 import { Separator } from '@/components/ui/separator'
 import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
-import { DocsIcon, FolderIcon, ListIcon, SystemIcon } from '@/icons'
+import { DocsIcon, FolderIcon, ListIcon } from '@/icons'
 
 /** Top bar: sidebar toggle, breadcrumb for the current scope, `status` (Agents, sync) and the theme switch. */
-export function WorkspaceBar({
-  project,
-  docs,
-  system,
-  status,
-}: {
-  project?: Project
-  docs?: boolean
-  system?: boolean
-  status?: ReactNode
-}) {
+export function WorkspaceBar({ project, docs, status }: { project?: Project; docs?: boolean; status?: ReactNode }) {
   const { isMobile, state, openMobile } = useSidebar()
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
@@ -32,11 +22,6 @@ export function WorkspaceBar({
               /
             </span>
             <span className="truncate font-mono text-xs text-foreground">{project.id}</span>
-          </>
-        ) : system ? (
-          <>
-            <SystemIcon className="size-4" />
-            <span>Hệ thống</span>
           </>
         ) : docs ? (
           <>

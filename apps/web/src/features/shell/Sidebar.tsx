@@ -32,6 +32,7 @@ interface NavProps {
   onCreate: (from: HTMLElement | null) => void
   onGuide: (from: HTMLElement | null) => void
   onStorage: (from: HTMLElement | null) => void
+  onSystem: (from: HTMLElement | null) => void
 }
 
 export function Sidebar({
@@ -43,6 +44,7 @@ export function Sidebar({
   onCreate,
   onGuide,
   onStorage,
+  onSystem,
 }: NavProps) {
   const { isMobile, setOpenMobile } = useSidebar()
   function follow(event: MouseEvent<HTMLAnchorElement>, id: string) {
@@ -175,6 +177,19 @@ export function Sidebar({
       <SidebarSeparator className="data-horizontal:w-auto" />
       <SidebarFooter>
         <SidebarMenu>
+          {/* Most used first. Those that take a quick look open over the work; the docs are long and get a page. */}
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip="Hệ thống" aria-label="Hệ thống" onClick={(e) => launch(e, onSystem)}>
+              <SystemIcon />
+              <span>Hệ thống</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip="Dung lượng" aria-label="Dung lượng" onClick={(e) => launch(e, onStorage)}>
+              <StorageIcon />
+              <span>Dung lượng</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip="Hướng dẫn Agent"
@@ -200,29 +215,6 @@ export function Sidebar({
             >
               <DocsIcon />
               <span>Tài liệu API</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              isActive={scope === 'system'}
-              tooltip="Hệ thống"
-              render={
-                <a
-                  href="#system"
-                  aria-current={scope === 'system' ? 'page' : undefined}
-                  aria-label="Hệ thống"
-                  onClick={(e) => follow(e, 'system')}
-                />
-              }
-            >
-              <SystemIcon />
-              <span>Hệ thống</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Dung lượng" aria-label="Dung lượng" onClick={(e) => launch(e, onStorage)}>
-              <StorageIcon />
-              <span>Dung lượng</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

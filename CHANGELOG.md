@@ -2,6 +2,11 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.18.2 · 2026-12-11
+
+- Mục Hệ thống mở thành bảng bên phải như Dung lượng, không còn rời trang đang xem.
+- Cuối thanh bên xếp lại theo mức hay dùng: Hệ thống, Dung lượng, Hướng dẫn Agent, Tài liệu API.
+
 ## 1.18.1 · 2026-12-11
 
 - Trang Hệ thống: mục Nhật ký đổi tên thành Logs, gồm Hoạt động và Cập nhật.
