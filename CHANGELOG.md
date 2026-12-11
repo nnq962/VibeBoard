@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.20.3 · 2026-12-11
+
+- Thẻ Kanban giảm tốc đến đúng vị trí khi đổi giữa tất cả công việc và một dự án, kể cả khi danh sách Chờ duyệt hoặc Hoàn tất rất dài.
+
 ## 1.20.2 · 2026-12-11
 
 - Bối cảnh dự án ghim ở đầu tab Tài liệu, thay cho nút ở dòng tiêu đề.

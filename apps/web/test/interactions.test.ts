@@ -1918,6 +1918,58 @@ test('a Kanban card keeps one cursor, the arrow, everywhere but its drag handle'
   assert.deepEqual([...cursors], ['default'])
 })
 
+test('switching project scopes lets review and done cards settle without reversing', async (t) => {
+  for (const id of ['SCOPE', 'OTHER']) {
+    await app.inject({ method: 'POST', url: '/api/projects', payload: { id, name: id } })
+    t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/' + id }))
+    for (const status of ['review', 'done']) {
+      for (let i = 0; i < (id === 'SCOPE' ? 1 : 18); i++) {
+        await app.inject({
+          method: 'POST',
+          url: '/api/projects/' + id + '/tasks',
+          headers: { 'x-actor': 'me' },
+          payload: { title: status + i, status },
+        })
+      }
+    }
+  }
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  t.after(() => page.close())
+  await page.goto(origin + '/#all')
+  await page.locator('[data-card-slot="SCOPE-1"]').waitFor()
+  for (const scope of ['SCOPE', 'all']) {
+    await page.evaluate((next) => {
+      location.hash = next
+    }, scope)
+    // Sample the actual compositor timing at fixed intervals, including the last frame.
+    const traces = await page.waitForFunction(() => {
+      const slots = [...document.querySelectorAll<HTMLElement>('[data-card-slot^="SCOPE-"]')]
+      if (slots.length !== 2 || slots.some((slot) => !slot.getAnimations().length)) return false
+      return slots.map((slot) => {
+        const animation = slot.getAnimations()[0]!
+        const duration = Number(animation.effect!.getTiming().duration)
+        animation.pause()
+        const positions = Array.from({ length: 101 }, (_, i) => {
+          animation.currentTime = (duration * i) / 100
+          return slot.getBoundingClientRect().top
+        })
+        animation.finish()
+        return positions
+      })
+    })
+    const samples = await traces.jsonValue()
+    assert.ok(samples)
+    for (const positions of samples) {
+      const direction = Math.sign(positions.at(-1)! - positions[0]!)
+      assert.ok(Math.abs(positions.at(-1)! - positions[0]!) > 100)
+      assert.ok(
+        positions.every((y, i) => !i || direction * (y - positions[i - 1]!) >= -0.1),
+        'card reversed before settling',
+      )
+    }
+  }
+})
+
 test('a card pushed again while it is still gliding carries on from where it is, without snapping back', async (t) => {
   const me = { 'x-actor': 'me' }
   const agent = { 'x-actor': 'codex' }

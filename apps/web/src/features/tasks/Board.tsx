@@ -4,7 +4,7 @@ import { DragDropProvider, KeyboardSensor, PointerSensor, useDraggable, useDropp
 import { Feedback } from '@dnd-kit/dom'
 import { ScrollFade } from '@animate-ui/react/primitives/effects/scroll-fade'
 import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number'
-import { spring, toCssTiming, useTempoTransition } from '@animate-ui/react/utils/motion'
+import { transition, toCssTiming, useTempoTransition } from '@animate-ui/react/utils/motion'
 import {
   statuses,
   withoutImages,
@@ -370,7 +370,8 @@ export function Board({
   const [dragging, setDragging] = useState(false)
   const laneDrop = useLaneDrop()
   const flashing = useAgentChanges(tasks)
-  const move = useTempoTransition(spring.reflow)
+  // A scope change can move a slot thousands of pixels. Ease to its target without spring overshoot.
+  const move = useTempoTransition(transition.reveal)
   const returnedTasks = new Map(returns.map((note) => [note.taskId, note]))
   const openQuestions = new Map(questions.map((question) => [question.taskId, question]))
   const suppressClick = useRef(0)
