@@ -30,10 +30,11 @@ function Change({ change }: { change: BlockChange }) {
   return (
     <Tag
       className={cn(
-        'block rounded-lg border-l-4 px-3 py-2 no-underline',
+        // A straight bar inside the box: a border along the side would bend around its corners.
+        'relative block rounded-xl py-2.5 pr-3.5 pl-5 no-underline before:absolute before:inset-y-3 before:left-2 before:w-[3px] before:rounded-full',
         change.kind === 'added'
-          ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50'
-          : 'border-rose-500 bg-rose-50 dark:bg-rose-950/50',
+          ? 'bg-emerald-50 before:bg-emerald-500 dark:bg-emerald-950/50'
+          : 'bg-rose-50 before:bg-rose-500 dark:bg-rose-950/50',
       )}
     >
       <span className="sr-only">{change.kind === 'added' ? 'Thêm: ' : 'Bỏ: '}</span>
@@ -42,9 +43,21 @@ function Change({ change }: { change: BlockChange }) {
   )
 }
 
+/** Blocks put in, or taken out, one after the other as one. */
+function joined(changes: BlockChange[]) {
+  const rows: BlockChange[] = []
+  for (const change of changes) {
+    const last = rows.at(-1)
+    if (last && (change.kind === 'added' || change.kind === 'removed') && last.kind === change.kind)
+      rows[rows.length - 1] = { ...change, block: last.block + '\n\n' + change.block }
+    else rows.push(change)
+  }
+  return rows
+}
+
 /** A document with what an update put in and took out; long stretches left alone are folded. */
 export function DocumentChanges({ before, after }: { before: string; after: string }) {
-  const changes = useMemo(() => documentChanges(before, after), [before, after])
+  const changes = useMemo(() => joined(documentChanges(before, after)), [before, after])
   if (changes.every((change) => change.kind === 'same'))
     return <p className="text-sm text-muted-foreground">Nội dung hai bản giống nhau.</p>
   const rows: (BlockChange | number)[] = []
