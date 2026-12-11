@@ -505,7 +505,7 @@ textarea,
     @apply flex items-center justify-between border-b px-3 py-1 text-xs font-medium text-muted-foreground;
   }
   .docs-code pre {
-    @apply overflow-x-auto p-4 font-mono text-[13px] leading-6 text-foreground;
+    @apply scrollbar-thin overflow-x-auto p-4 font-mono text-[13px] leading-6 text-foreground;
     /* Focus shows inside: the figure clips anything drawn outside its border. */
     outline-offset: -2px;
   }
@@ -527,9 +527,42 @@ textarea,
   }
 }
 
-/* Used by components/ui/code-block.tsx. */
+/* Shared by the scrollports inside rounded log and code panels. */
 @utility scrollbar-thin {
-  scrollbar-width: thin;
+  @supports selector(::-webkit-scrollbar) {
+    &::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+      background: transparent;
+    }
+    &::-webkit-scrollbar-track,
+    &::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    &::-webkit-scrollbar-track:vertical {
+      margin-block: 5px;
+    }
+    &::-webkit-scrollbar-track:horizontal {
+      margin-inline: 5px;
+    }
+    &::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background: color-mix(in oklab, var(--muted-foreground) 56%, transparent) padding-box;
+    }
+    &::-webkit-scrollbar-thumb:hover {
+      background-color: var(--muted-foreground);
+    }
+    @media (forced-colors: active) {
+      &::-webkit-scrollbar-thumb {
+        background-color: ButtonText;
+      }
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--muted-foreground) transparent;
+  }
 }
 
 @keyframes working-edge-lap {

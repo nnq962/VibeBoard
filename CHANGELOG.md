@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.18.3 · 2026-12-11
+
+- Thanh cuộn trong khung logs và khối mã có tay kéo bo tròn, rãnh trong suốt và khoảng lùi ở hai đầu.
+
 ## 1.18.2 · 2026-12-11
 
 - Mục Hệ thống mở thành bảng bên phải như Dung lượng, không còn rời trang đang xem.

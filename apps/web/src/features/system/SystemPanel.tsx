@@ -101,44 +101,46 @@ function LogView({ source }: { source: LogSource }) {
           Chỉ lỗi và cảnh báo
         </Button>
       </div>
-      <div
-        ref={box}
-        // Focusable so a keyboard can scroll it.
-        role="region"
-        aria-label={'Logs ' + logNames[source].toLowerCase()}
-        tabIndex={0}
-        className="h-80 overflow-auto overscroll-contain rounded-xl border bg-muted/40 p-3 font-mono text-xs leading-5"
-        onScroll={(event) => {
-          const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
-          atEnd.current = scrollHeight - scrollTop - clientHeight < 24
-        }}
-      >
-        <div role="log">
-          {error && !lines ? (
-            <p className="text-destructive">{error}</p>
-          ) : !lines ? (
-            <p className="text-muted-foreground">Đang tải logs…</p>
-          ) : !shown.length ? (
-            <p className="text-muted-foreground">{onlyErrors ? 'Không có lỗi nào.' : 'Chưa có gì.'}</p>
-          ) : (
-            shown.map((line, index) => (
-              <div key={index} className="grid gap-x-3 sm:grid-cols-[10.5rem_minmax(0,1fr)]">
-                <span className="text-muted-foreground">{line.at ? stamp.format(new Date(line.at)) : ''}</span>
-                <span
-                  className={cn(
-                    'whitespace-pre-wrap wrap-anywhere',
-                    line.level === 'error' && 'text-destructive',
-                    line.level === 'warn' && 'text-amber-800 dark:text-amber-300',
-                  )}
-                >
-                  {line.level !== 'info' && (
-                    <span className="sr-only">{line.level === 'error' ? 'Lỗi: ' : 'Cảnh báo: '}</span>
-                  )}
-                  {line.message}
-                </span>
-              </div>
-            ))
-          )}
+      <div className="h-80 overflow-hidden rounded-xl border bg-muted/40 p-1 focus-within:ring-2 focus-within:ring-ring/50">
+        <div
+          ref={box}
+          // Focusable so a keyboard can scroll it.
+          role="region"
+          aria-label={'Logs ' + logNames[source].toLowerCase()}
+          tabIndex={0}
+          className="h-full scrollbar-thin overflow-auto overscroll-contain rounded-lg p-2 outline-none font-mono text-xs leading-5"
+          onScroll={(event) => {
+            const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
+            atEnd.current = scrollHeight - scrollTop - clientHeight < 24
+          }}
+        >
+          <div role="log">
+            {error && !lines ? (
+              <p className="text-destructive">{error}</p>
+            ) : !lines ? (
+              <p className="text-muted-foreground">Đang tải logs…</p>
+            ) : !shown.length ? (
+              <p className="text-muted-foreground">{onlyErrors ? 'Không có lỗi nào.' : 'Chưa có gì.'}</p>
+            ) : (
+              shown.map((line, index) => (
+                <div key={index} className="grid gap-x-3 sm:grid-cols-[10.5rem_minmax(0,1fr)]">
+                  <span className="text-muted-foreground">{line.at ? stamp.format(new Date(line.at)) : ''}</span>
+                  <span
+                    className={cn(
+                      'whitespace-pre-wrap wrap-anywhere',
+                      line.level === 'error' && 'text-destructive',
+                      line.level === 'warn' && 'text-amber-800 dark:text-amber-300',
+                    )}
+                  >
+                    {line.level !== 'info' && (
+                      <span className="sr-only">{line.level === 'error' ? 'Lỗi: ' : 'Cảnh báo: '}</span>
+                    )}
+                    {line.message}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -325,7 +327,7 @@ export function SystemPanel({ onClose }: { onClose: () => void }) {
               {state === 'failed' && (
                 <>
                   <p className="text-sm">Bản mới bị lỗi nên bảng vẫn chạy bản cũ.</p>
-                  <pre className="max-h-48 overflow-auto rounded-lg bg-muted/60 p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere">
+                  <pre className="max-h-48 scrollbar-thin overflow-auto rounded-lg bg-muted/60 p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere">
                     {update.last!.error}
                   </pre>
                 </>

@@ -111,7 +111,7 @@ export function AgentGuide({ project, onClose }: { project?: Project; onClose: (
             <p className="mb-3 text-sm leading-relaxed text-muted-foreground">
               Chạy một lần trong Terminal. Dùng Codex hoặc Cursor? Xem Tài liệu API.
             </p>
-            <pre className="mb-3 overflow-x-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">
+            <pre className="mb-3 scrollbar-thin overflow-x-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">
               {command}
             </pre>
             <div className="action-row">
