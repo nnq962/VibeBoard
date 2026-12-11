@@ -1,12 +1,11 @@
 import { useRef, useState } from 'react'
 import type { ActivityEvent, AgentSession, Question, Task } from '@vibeboard/contracts'
 import { ActorName, isAgent } from '@/components/app/ActorName'
-import { AgentAvatar } from '@/components/app/AgentAvatar'
+import { MotionIcon } from '@/components/app/MotionIcon'
 import { eventSummary } from '@/components/app/event-summary'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { AgentIcon } from '@/icons'
 import { AgentSessionRow, type AgentGroup } from './AgentSessionRow'
 import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -30,26 +29,6 @@ function groupAgents(agents: AgentSession[], tasks: Task[], questions: Question[
       }
     })
     .toSorted((a, b) => Number(b.working) - Number(a.working) || a.actor.localeCompare(b.actor))
-}
-
-/** Up to three Agent logos, then "+n". */
-function AvatarStack({ groups }: { groups: AgentGroup[] }) {
-  const shown = groups.slice(0, 3)
-  return (
-    <span aria-hidden className="flex shrink-0 items-center gap-1">
-      {shown.map((group) => (
-        <AgentAvatar
-          key={group.actor}
-          actor={group.actor}
-          mascot={group.working ? 'working' : 'idle'}
-          className="size-4"
-        />
-      ))}
-      {groups.length > 3 && (
-        <span className="text-[10px] font-semibold text-muted-foreground">+{groups.length - 3}</span>
-      )}
-    </span>
-  )
 }
 
 /**
@@ -99,17 +78,27 @@ export function AgentStatus({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         ref={trigger}
-        render={<Button variant="ghost" size="sm" className="max-w-64 min-w-0 gap-2 px-2 text-muted-foreground" />}
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn('relative pointer-coarse:size-11', busy ? 'text-foreground' : 'text-muted-foreground')}
+          />
+        }
         aria-label={'Trạng thái Agent: ' + label}
-        title={label}
+        title={`${busy} Agent đang làm · ${groups.length} đã kết nối`}
       >
-        {single ? (
-          <AgentAvatar actor={single.actor} mascot={single.working ? 'working' : 'idle'} />
-        ) : online ? (
-          <AvatarStack groups={groups} />
-        ) : (
-          <AgentIcon aria-hidden className="size-4" />
-        )}
+        <MotionIcon name="aiSquareSpark" mode="hover" className="size-5" />
+        <span
+          aria-hidden
+          data-agent-count
+          className={cn(
+            'absolute -top-0.5 right-0 min-w-3.5 rounded-full px-0.5 text-center text-[9px] leading-3.5 font-semibold tabular-nums ring-2 ring-background',
+            busy ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground',
+          )}
+        >
+          {busy > 99 ? '99+' : busy}
+        </span>
       </PopoverTrigger>
       <PopoverContent
         align="end"

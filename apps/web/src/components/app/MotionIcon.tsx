@@ -7,6 +7,9 @@ const sources = {
   brand: () => import('@/assets/iconly/motion/layers.json'),
   sparks: () => import('@/assets/iconly/motion/sparks-ai.json'),
   agentWorking: () => import('@/assets/iconly/motion/loading-ai-generate.json'),
+  aiSquareSpark: () => import('@/assets/iconly/motion/ai-square-spark.json'),
+  sun: () => import('@/assets/iconly/motion/sun.json'),
+  moon: () => import('@/assets/iconly/motion/moon.json'),
   refresh: () => import('@/assets/iconly/motion/refresh.json'),
   cloudCheck: () => import('@/assets/iconly/motion/cloud-check.json'),
   cloudError: () => import('@/assets/iconly/motion/cloud-error.json'),
@@ -26,13 +29,13 @@ export type MotionIconName = keyof typeof sources
 /**
  * - `loop`: plays on repeat, for work that is going on right now.
  * - `once`: plays one time when it appears and again whenever `replay` changes.
- * - `hover`: plays one time when the pointer enters the closest button or link around it, or the icon itself.
+ * - `hover`: plays once when its control is hovered or focused with the keyboard.
  * - `still`: shows the first frame.
  * Under reduced motion every mode shows the first frame, and a loop pauses while the icon is off screen.
  */
 export type MotionIconMode = 'loop' | 'once' | 'hover' | 'still'
 
-// The light player renders SVG without expressions, which is all these icons use. Loaded once, on first use.
+// The light player renders keyframed SVG motion. Loaded once, on first use.
 let player: Promise<typeof import('lottie-web/build/player/lottie_light').default> | undefined
 const loadPlayer = () => (player ??= import('lottie-web/build/player/lottie_light').then((module) => module.default))
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -97,16 +100,26 @@ export function MotionIcon({
   }, [name])
 
   useEffect(() => apply(false), [mode])
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => apply(true)
+    preference.addEventListener('change', sync)
+    return () => preference.removeEventListener('change', sync)
+  }, [])
   // A new replay value plays a `once` icon again.
   useEffect(() => restart(), [replay])
 
-  // Hover: play once when the pointer enters the control the icon sits in.
+  // Hover and keyboard focus share the same feedback on the containing control.
   useEffect(() => {
     if (mode !== 'hover' || !host.current) return
     const target = host.current.closest<HTMLElement>('button, a') ?? host.current
     const play = () => playOnce()
     target.addEventListener('pointerenter', play)
-    return () => target.removeEventListener('pointerenter', play)
+    target.addEventListener('focusin', play)
+    return () => {
+      target.removeEventListener('pointerenter', play)
+      target.removeEventListener('focusin', play)
+    }
   }, [mode])
 
   // A loop off screen or in a hidden tab only costs battery. It pauses there and picks up again once it is back on

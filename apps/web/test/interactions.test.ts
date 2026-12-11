@@ -245,9 +245,11 @@ test('theme follows the system until toggled, persists before first render, and 
   const toggle = page.getByRole('button', { name: 'Giao diện tối' })
   await toggle.waitFor()
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false')
+  await toggle.locator('[data-motion-icon="sun"] svg').waitFor()
 
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.locator('html.dark').waitFor()
+  await toggle.locator('[data-motion-icon="moon"] svg').waitFor()
   await toggle.press('Space')
   await page.locator('html.light').waitFor()
   await page.reload()
@@ -258,6 +260,26 @@ test('theme follows the system until toggled, persists before first render, and 
   const other = await context.newPage()
   await other.goto(origin)
   await toggle.press('Enter')
+  await other.getByRole('button', { name: 'Giao diện tối', pressed: true }).waitFor()
+  // The weather icons animate after a switch, and stop immediately if motion is reduced.
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await toggle.press('Space')
+  const sun = toggle.locator('[data-motion-icon="sun"]')
+  await sun.locator('svg').waitFor()
+  const sampleFrames = () =>
+    sun.evaluate(async (element) => {
+      const frames = new Set<string>()
+      for (let frame = 0; frame < 12; frame++) {
+        await new Promise(requestAnimationFrame)
+        frames.add(element.innerHTML)
+      }
+      return frames.size
+    })
+  assert.ok((await sampleFrames()) > 1, 'the sun plays after switching to light')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await sun.evaluate(() => new Promise(requestAnimationFrame))
+  assert.equal(await sampleFrames(), 1, 'reduced motion freezes the icon')
+  await toggle.press('Space')
   await other.getByRole('button', { name: 'Giao diện tối', pressed: true }).waitFor()
   await other.route('**/assets/*.js', (route) => route.abort())
   await other.reload()
@@ -312,6 +334,8 @@ test('the header shows which Agent is connected and what it works on, and opens 
   await page.goto(origin + '/#LIVE')
   const status = page.getByRole('button', { name: /^Trạng thái Agent/ })
   await page.getByRole('button', { name: 'Đã đồng bộ. Bấm để làm mới.' }).waitFor()
+  const idleWidth = (await status.boundingBox())!.width
+  assert.equal(await status.locator('[data-agent-count]').textContent(), '0')
 
   const sessionId = '5d3f7a2c-1b4e-4c8a-9f60-2a7e1c9b0d44'
   await app.inject({
@@ -329,8 +353,11 @@ test('the header shows which Agent is connected and what it works on, and opens 
   })
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('button', { name: 'Trạng thái Agent: claude đang làm LIVE-1' }).waitFor()
-  // The header identifies the connected Agent while its card keeps the animated working mark.
-  await status.locator('[data-agent-logo="claudecode-color"]').waitFor()
+  // A single fixed-width icon counts active Agents; their identities remain in the panel and cards.
+  await status.locator('[data-motion-icon="aiSquareSpark"] svg').waitFor()
+  assert.equal(await status.locator('[data-agent-count]').textContent(), '1')
+  assert.equal((await status.boundingBox())!.width, idleWidth)
+  assert.equal(await status.locator('[data-agent-avatar]').count(), 0)
   const mascot = await page.locator('[data-task="LIVE-1"] [data-agent-avatar] img').elementHandle()
   await page.waitForFunction(
     (img) => img instanceof HTMLImageElement && img.currentSrc.includes('clawd-working'),
@@ -381,6 +408,8 @@ test('the header shows which Agent is connected and what it works on, and opens 
   await app.inject({ method: 'DELETE', url: '/api/agents/' + sessionId })
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await page.getByRole('button', { name: /^Trạng thái Agent: claude hoạt động/ }).waitFor()
+  assert.equal(await status.locator('[data-agent-count]').textContent(), '0')
+  assert.equal((await status.boundingBox())!.width, idleWidth)
   // Once the Agent has gone, its card is an ordinary card again.
   await page.locator('[data-task="LIVE-1"][data-working]').waitFor({ state: 'detached' })
 })
@@ -1251,7 +1280,7 @@ test('project settings export a project to JSON and import it into an empty one 
   await bad.getByText(/ghi-chu\.json chưa đúng dạng bản xuất VibeBoard/).waitFor()
 })
 
-test('several Agents show their own logos without extra tiles, with busy Agents first and expandable sessions', async (t) => {
+test('several Agents share one compact header count, with busy Agents first and expandable sessions', async (t) => {
   await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'MANY', name: 'Nhiều Agent' } })
   t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/MANY' }))
   for (const title of ['Một', 'Hai'])
@@ -1287,8 +1316,11 @@ test('several Agents show their own logos without extra tiles, with busy Agents 
   await page.goto(origin + '/#MANY')
   const status = page.getByRole('button', { name: 'Trạng thái Agent: 4 Agent · 2 đang làm' })
   await status.waitFor()
-  assert.equal(await status.locator('[data-agent-avatar]').count(), 3) // three logos, then +1
-  await status.getByText('+1').waitFor()
+  assert.equal(await status.locator('[data-agent-avatar]').count(), 0)
+  assert.equal(await status.locator('[data-agent-count]').textContent(), '2')
+  assert.equal((await status.boundingBox())!.width, 32)
+  assert.equal(await status.evaluate((el) => el.closest('header')!.getBoundingClientRect().height), 48)
+  assert.deepEqual(await findClippedControls(page, 'header:has([data-agent-count])'), [])
 
   await status.click()
   const panel = page.getByRole('dialog', { name: 'Agent' })
@@ -1304,11 +1336,9 @@ test('several Agents show their own logos without extra tiles, with busy Agents 
   assert.equal(await claude.locator('img').getAttribute('data-agent-logo'), 'claudecode-color')
   assert.equal(await rows.nth(1).locator('img').getAttribute('data-agent-logo'), 'codex-color')
   assert.equal(await rows.nth(2).locator('img').getAttribute('data-agent-logo'), 'cursor')
-  for (const surface of [status, panel]) {
-    const codex = surface.locator('[data-agent-avatar="codex"]')
-    assert.match((await codex.locator('img').getAttribute('src'))!, /codex-idle/)
-    assert.match((await codex.locator('source').getAttribute('srcset'))!, /codex-working/)
-  }
+  const codex = panel.locator('[data-agent-avatar="codex"]')
+  assert.match((await codex.locator('img').getAttribute('src'))!, /codex-idle/)
+  assert.match((await codex.locator('source').getAttribute('srcset'))!, /codex-working/)
   await rows.last().locator('[data-agent-avatar="zeta"] svg').waitFor()
   const disclosure = claude.getByRole('button', { name: '2 phiên của claude' })
   assert.equal(await disclosure.getAttribute('aria-expanded'), 'false')
@@ -1319,7 +1349,7 @@ test('several Agents show their own logos without extra tiles, with busy Agents 
   const box = await panel.boundingBox()
   assert(box && box.x >= 0 && box.x + box.width <= 320 && box.y >= 0 && box.y + box.height <= 568, JSON.stringify(box))
 
-  // The same bare mark identifies the Agent on the card, in the header and inside its session row.
+  // The same bare mark identifies the Agent on its card and inside its session row.
   assert.equal(await page.locator('[data-task="MANY-2"] img[data-agent-logo="claudecode-color"]').count(), 1)
   const logoFrames = await page.locator('[data-agent-avatar]:has(img)').evaluateAll((elements) =>
     elements.map((element) => ({
@@ -1331,6 +1361,20 @@ test('several Agents show their own logos without extra tiles, with busy Agents 
   assert(logoFrames.every((frame) => frame.background === 'rgba(0, 0, 0, 0)' && frame.shadow === 'none'))
   await claude.getByRole('button', { name: /đang làm MANY-2/ }).click()
   await page.getByRole('dialog', { name: 'Hai' }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog', { name: 'Hai' }).waitFor({ state: 'hidden' })
+  await app.inject({
+    method: 'POST',
+    url: '/api/tasks/MANY-2/comments',
+    headers: { 'x-actor': 'claude' },
+    payload: { body: 'Chọn cách nào?', question: true, options: ['A', 'B'] },
+  })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const waiting = page.getByRole('button', { name: 'Trạng thái Agent: 4 Agent · 1 đang làm' })
+  await waiting.waitFor()
+  assert.equal(await waiting.locator('[data-agent-count]').textContent(), '1')
+  assert.equal((await waiting.boundingBox())!.width, 32)
+  assert.deepEqual(await findClippedControls(page, 'header:has([data-agent-count])'), [])
 })
 
 test('results and verify steps show as Markdown and copy with their formatting', async (t) => {
@@ -2706,15 +2750,43 @@ test('documents have their own tab: found by name, read, downloaded, and reached
 })
 
 test('a newer server version offers a reload in the header until the page is updated', async (t) => {
-  const page = await browser.newPage({ viewport: { width: 320, height: 800 } })
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, hasTouch: true })
   t.after(() => page.close())
   await page.route('**/api/workspace', async (route) => {
     const data = await (await route.fetch()).json()
-    await route.fulfill({ json: { ...data, version: '99.0.0' } })
+    await route.fulfill({
+      json: {
+        ...data,
+        version: '99.0.0',
+        questions: [
+          {
+            id: 999,
+            taskId: 'VB-1',
+            actor: 'codex',
+            body: 'Cần chọn màu',
+            options: [],
+            waiting: false,
+            createdAt: new Date().toISOString(),
+          },
+        ],
+      },
+    })
   })
   await page.goto(origin + '/#all')
   const reload = page.locator('header').getByRole('button', { name: 'Tải lại trang để dùng VibeBoard v99.0.0' })
   await reload.locator('[data-motion-icon="refresh"] svg').waitFor()
+  assert.deepEqual(await findClippedControls(page, 'header:has([data-agent-count])'), [])
+  const targets = await page.locator('header:has([data-agent-count]) button').evaluateAll((buttons) =>
+    buttons.map((button) => ({
+      width: button.getBoundingClientRect().width,
+      height: button.getBoundingClientRect().height,
+    })),
+  )
+  assert.equal(targets.length, 6)
+  assert.ok(
+    targets.every(({ width, height }) => width >= 44 && height >= 44),
+    'touch targets stay roomy',
+  )
   await page.unroute('**/api/workspace')
   await Promise.all([page.waitForEvent('domcontentloaded'), reload.click()])
   await page.getByRole('button', { name: 'Đã đồng bộ. Bấm để làm mới.' }).waitFor()

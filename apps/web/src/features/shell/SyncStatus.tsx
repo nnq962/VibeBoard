@@ -39,7 +39,7 @@ export function SyncStatus({
             <Button
               variant="ghost"
               size="icon"
-              className={error && !pending ? 'text-destructive' : 'text-muted-foreground'}
+              className={`pointer-coarse:size-11 ${error && !pending ? 'text-destructive' : 'text-muted-foreground'}`}
             />
           }
           aria-label={label}

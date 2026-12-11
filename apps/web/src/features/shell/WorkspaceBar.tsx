@@ -9,11 +9,15 @@ import { DocsIcon, FolderIcon, ListIcon } from '@/icons'
 export function WorkspaceBar({ project, docs, status }: { project?: Project; docs?: boolean; status?: ReactNode }) {
   const { isMobile, state, openMobile } = useSidebar()
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4 sm:px-6">
-      <SidebarTrigger aria-label="Bật/tắt thanh bên" aria-expanded={isMobile ? openMobile : state === 'expanded'} />
+    <header className="flex h-12 shrink-0 items-center gap-1.5 border-b px-3 sm:gap-2 sm:px-4">
+      <SidebarTrigger
+        className="size-8 pointer-coarse:size-11"
+        aria-label="Bật/tắt thanh bên"
+        aria-expanded={isMobile ? openMobile : state === 'expanded'}
+      />
       <Separator orientation="vertical" className="data-vertical:h-4 data-vertical:self-center" />
       {/* On a narrow screen the place name gives way to the status buttons. */}
-      <div className="flex min-w-0 items-center gap-2.5 overflow-hidden text-sm whitespace-nowrap text-muted-foreground">
+      <div className="flex min-w-0 items-center gap-2 overflow-hidden text-sm whitespace-nowrap text-muted-foreground">
         {project ? (
           <>
             <FolderIcon className="size-4 shrink-0" />
@@ -34,7 +38,7 @@ export function WorkspaceBar({ project, docs, status }: { project?: Project; doc
           </>
         )}
       </div>
-      <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1 sm:shrink sm:gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
         {status}
         <ThemeToggle />
       </div>

@@ -1,7 +1,7 @@
 import { useTheme } from 'next-themes'
 import { ThemeTogglerButton, ThemeTogglerButtonIcon } from '@/components/animate-ui/buttons/theme-toggler'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { MoonIcon, SunIcon } from '@/icons'
+import { MotionIcon } from './MotionIcon'
 
 export function ThemeToggle() {
   const { theme, resolvedTheme, setTheme } = useTheme()
@@ -15,6 +15,7 @@ export function ThemeToggle() {
           <ThemeTogglerButton
             type="button"
             variant="ghost"
+            size="sm"
             className="text-muted-foreground pointer-coarse:size-11"
             theme={selection}
             resolvedTheme={resolved}
@@ -25,7 +26,10 @@ export function ThemeToggle() {
           />
         }
       >
-        <ThemeTogglerButtonIcon light={<SunIcon className="size-5" />} dark={<MoonIcon className="size-5" />} />
+        <ThemeTogglerButtonIcon
+          light={<MotionIcon name="sun" mode="once" className="size-5" />}
+          dark={<MotionIcon name="moon" mode="once" className="size-5" />}
+        />
       </TooltipTrigger>
       <TooltipContent side="bottom" align="end">
         {dark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
