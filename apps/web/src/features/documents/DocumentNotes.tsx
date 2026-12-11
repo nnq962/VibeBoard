@@ -36,6 +36,7 @@ interface Picked extends TextQuote {
   /** Under the end of the selection, from the top left of the page. */
   top: number
   left: number
+  buttonTop: number
 }
 
 /**
@@ -69,12 +70,22 @@ export function NotableText({
       const box = frame.current?.getBoundingClientRect()
       if (!range || !text?.contains(range.commonAncestorContainer) || !box) return setPicked(null)
       const quote = quoteOf(range, text)
-      const last = [...range.getClientRects()].at(-1)
+      const rects = [...range.getClientRects()]
+      const last = rects.at(-1)
       if (!quote || !last) return setPicked(null)
+      const viewport = frame.current?.closest('[data-overlay-scroll]')?.getBoundingClientRect()
+      const below = last.bottom + 6
+      // The small action is 1.75rem high. Keep the whole button above the sheet footer.
+      const buttonHeight = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.75
+      const buttonY =
+        viewport && below + buttonHeight > viewport.bottom
+          ? Math.max(viewport.top + 2, rects[0]!.top - 6 - buttonHeight)
+          : below
       setPicked({
+        buttonTop: buttonY - box.top,
         quote: quote.quote.slice(0, documentLimits.quote),
         before: quote.before,
-        top: last.bottom - box.top + 6,
+        top: below - box.top,
         left: Math.max(0, Math.min(last.right - box.left - 40, box.width - 96)),
       })
     }
@@ -90,7 +101,7 @@ export function NotableText({
           type="button"
           size="sm"
           className="absolute z-10 shadow-md"
-          style={{ top: picked.top, left: picked.left }}
+          style={{ top: picked.buttonTop, left: picked.left }}
           // Keeps the selection while it is pressed.
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => setWriting(true)}

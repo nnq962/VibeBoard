@@ -2731,7 +2731,7 @@ test('a selected passage of a document gets a note, and what an Agent changed sh
       payload: { title: 'Bài viết', body, resolves },
       headers: { 'x-actor': 'claude' },
     })
-  const filler = Array.from({ length: 6 }, (_, i) => 'Đoạn phụ số ' + i).join('\n\n')
+  const filler = Array.from({ length: 36 }, (_, i) => 'Đoạn phụ số ' + i).join('\n\n')
   await save(`# Mở đầu\n\nCâu **giống nhau** ở đây.\n\n${filler}\n\nCâu **giống nhau** ở đây.`)
   const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: 'reduce' })
   t.after(() => page.close())
@@ -2740,6 +2740,26 @@ test('a selected passage of a document gets a note, and what an Agent changed sh
   await page.getByRole('button', { name: 'Bài viết' }).click()
   const panel = page.getByRole('dialog', { name: 'Bài viết', exact: true })
   await panel.getByText('Đoạn phụ số 5').waitFor()
+  const lastWord = panel.locator('.rich-text p').last().getByText('giống nhau')
+  await lastWord.evaluate((word) => {
+    const scroller = word.closest<HTMLElement>('[data-overlay-scroll]')!
+    scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - 26
+  })
+  await lastWord.dblclick({ position: { x: 8, y: 8 } })
+  const action = panel.getByRole('button', { name: 'Góp ý', exact: true })
+  await action.waitFor()
+  // Check before Playwright can scroll a clipped button into view on click.
+  assert.ok(
+    await action.evaluate((button) => {
+      const box = button.getBoundingClientRect()
+      const viewport = button.closest('[data-overlay-scroll]')!.getBoundingClientRect()
+      return (
+        box.bottom <= viewport.bottom &&
+        box.top >= viewport.top &&
+        button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      )
+    }),
+  )
   // The last of two passages that read the same, across bold text.
   const select = () =>
     page.evaluate(() => {

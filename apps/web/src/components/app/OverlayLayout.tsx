@@ -76,7 +76,10 @@ export function OverlayLayout({ title, label, description, drawer, onClose, busy
           <Title className="text-lg leading-snug font-semibold wrap-anywhere">{title}</Title>
           {description && <Description className="wrap-anywhere">{description}</Description>}
         </Header>
-        <div className={'min-h-0 overflow-y-auto overscroll-contain px-5 pb-5' + (drawer ? ' flex-1' : '')}>
+        <div
+          data-overlay-scroll
+          className={'min-h-0 overflow-y-auto overscroll-contain px-5 pb-5' + (drawer ? ' flex-1' : '')}
+        >
           {children}
         </div>
         <Footer className="m-0 shrink-0 border-t bg-muted/40 px-5 py-3.5">{footer}</Footer>
