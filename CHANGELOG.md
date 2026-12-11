@@ -2,6 +2,14 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.23.0 · 2026-12-11
+
+- Biểu tượng Agent, ngày/đêm và đồng bộ trên header chuyển động liên tục; dừng khi ẩn tab, ra khỏi vùng nhìn hoặc bật giảm chuyển động.
+- Giữ bản nháp góp ý tài liệu khi đóng, đổi bản hoặc xem thay đổi; giữ nguyên nội dung và đoạn trích trong lúc viết.
+- Hiện các điều kiện đang lọc để gỡ nhanh; Danh sách có hạn chót và sắp xếp sớm/muộn, luôn đặt việc chưa có hạn ở cuối.
+- Đặt Trả lại cạnh Duyệt trong chi tiết công việc, có ô lý do và bảo vệ bản nháp. Thu gọn thông tin phụ trên điện thoại và các trường bổ sung khi tạo việc.
+- Cài đặt dự án tách rõ thông tin chung chờ lưu với mốc và nhãn lưu riêng; thu gọn nhập/xuất và báo đúng phần vừa lưu.
+
 ## 1.22.7 · 2026-12-11
 
 - Header gọn hơn: một biểu tượng Iconly AI Square Spark kèm số Agent đang làm, bấm để xem đầy đủ các phiên. Biểu tượng sáng/tối dùng chuyển động Iconly; nút giữ vùng chạm rộng trên điện thoại và tôn trọng chế độ giảm chuyển động.

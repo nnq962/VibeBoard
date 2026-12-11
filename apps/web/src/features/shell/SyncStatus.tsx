@@ -46,7 +46,7 @@ export function SyncStatus({
           aria-disabled={pending || undefined}
           onClick={retry}
         >
-          <MotionIcon name={icon} mode={pending ? 'loop' : 'once'} replay={syncedAt} className="size-5" />
+          <MotionIcon name={icon} mode="loop" className="size-5" />
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end" className="max-w-72 wrap-anywhere">
           {hint}

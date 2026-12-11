@@ -13,6 +13,7 @@ import { api, messageOf } from '@/lib/api'
 import { timeAgo } from '@/lib/time'
 import { DocumentChanges } from './DocumentChanges'
 import { NotableText, NoteList } from './DocumentNotes'
+import { useNoteDrafts } from './use-note-drafts'
 
 function download({ title, body }: DocumentDetail) {
   const link = document.createElement('a')
@@ -44,7 +45,9 @@ export function DocumentPanel({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const changed = useEffectEvent(onChanged)
-  const info = latest ?? opened
+  const drafts = useNoteDrafts()
+  const { active: hasDraft, editing } = drafts
+  const info = editing && detail ? detail : (latest ?? opened)
 
   // Which version shows, by id; null for the document as it is. Texts of versions are kept once loaded.
   const [shown, setShown] = useState<number | null>(null)
@@ -57,7 +60,7 @@ export function DocumentPanel({
     let cancelled = false
     api<DocumentDetail>('/documents/' + opened.id).then(
       async (next) => {
-        if (cancelled) return
+        if (cancelled || hasDraft()) return
         setDetail(next)
         setError('')
         if (!next.unread) return
@@ -71,7 +74,7 @@ export function DocumentPanel({
     return () => {
       cancelled = true
     }
-  }, [opened.id, info.updatedAt, info.openNotes])
+  }, [opened.id, latest?.updatedAt, latest?.openNotes, editing, hasDraft])
 
   const versions = detail?.versions ?? []
   const at = shown === null ? -1 : versions.findIndex((version) => version.id === shown)
@@ -104,12 +107,13 @@ export function DocumentPanel({
   }, [missing, opened.id])
 
   function choose(id: number | null) {
-    setShown(id)
     setHistory(false)
+    drafts.request(() => setShown(id))
   }
   async function reload() {
     try {
-      setDetail(await api<DocumentDetail>('/documents/' + opened.id))
+      const next = await api<DocumentDetail>('/documents/' + opened.id)
+      if (!hasDraft()) setDetail(next)
     } catch (err) {
       setError(messageOf(err))
     }
@@ -135,7 +139,7 @@ export function DocumentPanel({
       drawer
       floatingLayerRef={setFloatingLayer}
       title={info.title}
-      onClose={onClose}
+      onClose={(reason) => drafts.request(onClose, reason)}
       busy={busy}
       footer={
         <div className="action-row">
@@ -179,7 +183,10 @@ export function DocumentPanel({
             type="button"
             aria-haspopup="dialog"
             className="rounded font-mono underline underline-offset-2 hover:text-foreground"
-            onClick={(event) => onOpenTask(info.taskId!, event.currentTarget)}
+            onClick={(event) => {
+              const trigger = event.currentTarget
+              drafts.request(() => onOpenTask(info.taskId!, trigger))
+            }}
           >
             {info.taskId}
           </button>
@@ -227,7 +234,12 @@ export function DocumentPanel({
             </Popover>
           )}
           {older && (
-            <Button size="xs" variant="outline" aria-pressed={changes} onClick={() => setChanges(!changes)}>
+            <Button
+              size="xs"
+              variant="outline"
+              aria-pressed={changes}
+              onClick={() => drafts.request(() => setChanges(!changes))}
+            >
               {changes ? 'Ẩn thay đổi' : 'Xem thay đổi'}
             </Button>
           )}
@@ -255,7 +267,7 @@ export function DocumentPanel({
               </span>
             </div>
           )}
-          {!version && !comparing && <NoteList document={detail} root={rendered} onChanged={reload} />}
+          {!version && !comparing && <NoteList document={detail} root={rendered} onChanged={reload} drafts={drafts} />}
           {comparing ? (
             body === undefined || olderBody === undefined ? (
               <p className="text-sm text-muted-foreground">Đang so sánh…</p>
@@ -268,6 +280,7 @@ export function DocumentPanel({
             <RichText ref={rendered} text={body} document className="pb-4" />
           ) : (
             <NotableText
+              drafts={drafts}
               floatingLayer={floatingLayer}
               document={detail}
               root={rendered}

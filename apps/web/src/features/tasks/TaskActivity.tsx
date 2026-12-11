@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
 import { usePolling } from '@/hooks/use-polling'
 import { api, messageOf } from '@/lib/api'
-import { reasonError, returnTask } from './review-actions'
+import { reasonError } from './review-actions'
 
 const time = new Intl.DateTimeFormat('vi', { dateStyle: 'short', timeStyle: 'short' })
 function ActivityList({ events }: { events: TaskEvent[] }) {
@@ -36,18 +36,14 @@ function ActivityList({ events }: { events: TaskEvent[] }) {
   )
 }
 
-/** History of a task plus a box to comment or, while it waits for review, send it back with a reason. */
+/** History of a task and a separate comment draft. */
 export function TaskActivity({
   task,
   answered,
-  locked,
-  onReturned,
 }: {
   task: Task
   /** Open questions; the history loads again when one is answered. */
   answered: number
-  locked: boolean
-  onReturned: (message: string) => Promise<void>
 }) {
   const [events, setEvents] = useState<TaskEvent[] | null>(null)
   const [loadError, setLoadError] = useState('')
@@ -56,7 +52,7 @@ export function TaskActivity({
   const [draft, setDraft] = useState('')
   const [fieldError, setFieldError] = useState('')
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState<'' | 'comment' | 'return'>('')
+  const [busy, setBusy] = useState<'' | 'comment'>('')
   const latest = useRef(0)
 
   const load = useCallback(async () => {
@@ -96,21 +92,6 @@ export function TaskActivity({
     } catch (err) {
       setError(messageOf(err))
     } finally {
-      setBusy('')
-    }
-  }
-
-  async function sendBack() {
-    if (busy || locked) return
-    setError('')
-    const body = check()
-    if (!body) return
-    setBusy('return')
-    try {
-      await returnTask(task, body)
-      await onReturned('Đã trả ' + task.id + ' về Đang làm kèm góp ý.')
-    } catch (err) {
-      setError(messageOf(err))
       setBusy('')
     }
   }
@@ -155,11 +136,6 @@ export function TaskActivity({
           placeholder={task.status === 'review' ? 'Góp ý hoặc nội dung cần sửa' : 'Viết bình luận'}
         />
         <div className="action-row">
-          {task.status === 'review' && (
-            <Button type="button" variant="outline" disabled={!!busy || locked} onClick={() => void sendBack()}>
-              {busy === 'return' ? 'Đang trả lại…' : 'Trả lại để sửa'}
-            </Button>
-          )}
           <Button type="submit" variant={task.status === 'review' ? 'secondary' : 'outline'} disabled={!!busy}>
             {busy === 'comment' ? 'Đang gửi…' : 'Gửi bình luận'}
           </Button>

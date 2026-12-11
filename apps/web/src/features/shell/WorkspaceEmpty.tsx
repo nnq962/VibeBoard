@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { MotionIcon } from '@/components/app/MotionIcon'
-import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { AddIcon, FolderIcon, ListIcon, SearchIcon } from '@/icons'
 
 export type EmptyKind = 'no-projects' | 'no-tasks' | 'review-clear' | 'no-matches'
@@ -10,7 +10,9 @@ export function WorkspaceEmpty({
   kind,
   onCreateProject,
   onClearSearch,
+  criteria,
 }: {
+  criteria?: string
   kind: EmptyKind
   onCreateProject: () => void
   onClearSearch: () => void
@@ -40,6 +42,7 @@ export function WorkspaceEmpty({
             <SearchIcon />
           </EmptyMedia>
           <EmptyTitle>Không tìm thấy công việc phù hợp</EmptyTitle>
+          {criteria && <EmptyDescription className="wrap-anywhere">Đang lọc: {criteria}.</EmptyDescription>}
         </EmptyHeader>
         <EmptyContent>
           <Button variant="outline" onClick={onClearSearch}>

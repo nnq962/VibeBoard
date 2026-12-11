@@ -11,6 +11,7 @@ import { api, messageOf } from '@/lib/api'
 import { findQuote, quoteOf, type TextQuote } from '@/lib/text-quote'
 import { NoteForm } from './DocumentNoteForm'
 import { PassageNote } from './PassageNote'
+import type { NoteDrafts } from './use-note-drafts'
 
 const highlights = () => (typeof CSS !== 'undefined' && 'highlights' in CSS ? CSS.highlights : undefined)
 
@@ -53,7 +54,9 @@ export function NotableText({
   floatingLayer,
   onNoted,
   children,
+  drafts,
 }: {
+  drafts: NoteDrafts
   document: DocumentDetail
   root: RefObject<HTMLDivElement | null>
   floatingLayer: HTMLDivElement | null
@@ -114,7 +117,7 @@ export function NotableText({
           style={{ top: picked.buttonTop, left: picked.left }}
           // Keeps the selection while it is pressed.
           onPointerDown={(event) => event.preventDefault()}
-          onClick={() => setWriting(true)}
+          onClick={() => drafts.request(() => setWriting(true))}
         >
           Góp ý
         </Button>
@@ -126,6 +129,8 @@ export function NotableText({
               {picked && writing && (
                 <PassageNote range={picked.range} layer={floatingLayer}>
                   <NoteForm
+                    ref={drafts.passage}
+                    onEditing={drafts.onEditing}
                     documentId={doc.id}
                     about={picked}
                     onCancel={() => {
@@ -211,7 +216,9 @@ export function NoteList({
   document: doc,
   root,
   onChanged,
+  drafts,
 }: {
+  drafts: NoteDrafts
   document: DocumentDetail
   root: RefObject<HTMLDivElement | null>
   /** Loads the document again. */
@@ -242,7 +249,7 @@ export function NoteList({
   if (!doc.notes.length && !adding)
     return (
       <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b pb-3">
-        <Button type="button" size="xs" variant="outline" onClick={() => setAdding(true)}>
+        <Button type="button" size="xs" variant="outline" onClick={() => drafts.request(() => setAdding(true))}>
           Góp ý cả tài liệu
         </Button>
         <span className="text-xs text-muted-foreground">Bôi đen một đoạn để góp ý riêng.</span>
@@ -255,7 +262,7 @@ export function NoteList({
           <h3 className="text-sm font-medium">{open.length ? `${open.length} góp ý chờ Agent sửa` : 'Góp ý'}</h3>
           <div className="flex flex-wrap gap-1.5">
             {!adding && (
-              <Button type="button" size="xs" variant="ghost" onClick={() => setAdding(true)}>
+              <Button type="button" size="xs" variant="ghost" onClick={() => drafts.request(() => setAdding(true))}>
                 Góp ý cả tài liệu
               </Button>
             )}
@@ -269,6 +276,8 @@ export function NoteList({
       )}
       {adding && (
         <NoteForm
+          ref={drafts.general}
+          onEditing={drafts.onEditing}
           documentId={doc.id}
           about={{ quote: '', before: '' }}
           onCancel={() => setAdding(false)}

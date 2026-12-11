@@ -54,6 +54,15 @@ export function MotionIcon({
 }) {
   const host = useRef<HTMLSpanElement>(null)
   const item = useRef<AnimationItem | null>(null)
+  const onScreen = useRef(true)
+
+  const syncLoop = useEffectEvent(() => {
+    const animation = item.current
+    if (!animation) return
+    if (reduced()) animation.goToAndStop(0, true)
+    else if (onScreen.current && !document.hidden) animation.play()
+    else animation.pause()
+  })
 
   function playOnce() {
     if (!item.current || reduced()) return
@@ -69,7 +78,7 @@ export function MotionIcon({
       animation.goToAndStop(0, true)
     } else if (mode === 'loop') {
       animation.loop = true
-      animation.play()
+      syncLoop()
     } else if (fresh) playOnce()
   })
   const restart = useEffectEvent(() => {
@@ -126,14 +135,10 @@ export function MotionIcon({
   // screen and the tab is shown, whichever happens last.
   useEffect(() => {
     if (mode !== 'loop' || !host.current) return
-    let onScreen = true
-    const sync = () => {
-      if (!item.current || reduced()) return
-      if (onScreen && !document.hidden) item.current.play()
-      else item.current.pause()
-    }
+    onScreen.current = true
+    const sync = () => syncLoop()
     const observer = new IntersectionObserver(([entry]) => {
-      onScreen = entry?.isIntersecting ?? true
+      onScreen.current = entry?.isIntersecting ?? true
       sync()
     })
     observer.observe(host.current)

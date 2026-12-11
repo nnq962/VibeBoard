@@ -88,7 +88,7 @@ export function AgentStatus({
         aria-label={'Trạng thái Agent: ' + label}
         title={`${busy} Agent đang làm · ${groups.length} đã kết nối`}
       >
-        <MotionIcon name="aiSquareSpark" mode="hover" className="size-5" />
+        <MotionIcon name="aiSquareSpark" mode="loop" className="size-5" />
         <span
           aria-hidden
           data-agent-count

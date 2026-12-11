@@ -12,7 +12,8 @@ import {
 } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { HighIcon, LowIcon, SortIcon } from '@/icons'
-import { Owner, PriorityTag, StatusTag, assigneeNames, priorityNames } from '@/components/app/presentation'
+import { isOverdue } from '@/lib/time'
+import { DueTag, Owner, PriorityTag, StatusTag, assigneeNames, priorityNames } from '@/components/app/presentation'
 
 const columns = [
   { value: 'id', label: 'Mã' },
@@ -20,6 +21,7 @@ const columns = [
   { value: 'status', label: 'Trạng thái' },
   { value: 'assignee', label: 'Phụ trách' },
   { value: 'priority', label: 'Ưu tiên' },
+  { value: 'dueDate', label: 'Hạn chót' },
 ] as const
 type Column = (typeof columns)[number]['value']
 export function isSortColumn(value: string | null): value is Column {
@@ -55,6 +57,7 @@ function nextSort(column: Column, sort: TaskSort): TaskSort {
 function directionLabel({ column, direction }: NonNullable<TaskSort>) {
   const ascending = direction === 'ascending'
   if (column === 'priority') return ascending ? 'Thấp trước' : 'Cao trước'
+  if (column === 'dueDate') return ascending ? 'Sớm trước' : 'Muộn trước'
   if (column === 'status') return ascending ? 'Cần làm trước' : 'Hoàn tất trước'
   return ascending ? 'Tăng dần' : 'Giảm dần'
 }
@@ -65,6 +68,8 @@ function compareColumn(a: Task, b: Task, column: Column) {
       return priorities.indexOf(a.priority) - priorities.indexOf(b.priority)
     case 'status':
       return statuses.indexOf(a.status) - statuses.indexOf(b.status)
+    case 'dueDate':
+      return (a.dueDate ?? '').localeCompare(b.dueDate ?? '')
     case 'assignee':
       return collator.compare(assigneeNames[a.assignee], assigneeNames[b.assignee])
     default:
@@ -130,7 +135,11 @@ export function TaskList({ tasks, sort, onSort, onOpen }: TaskListProps) {
   )
   const visibleColumns = compact ? columns.filter(({ value }) => value === 'title' || value === 'status') : columns
   const orderedTasks = sort
-    ? tasks.toSorted((a, b) => compareColumn(a, b, sort.column) * (sort.direction === 'ascending' ? 1 : -1))
+    ? tasks.toSorted((a, b) => {
+        // Undated work stays last in either direction, preserving its original order.
+        if (sort.column === 'dueDate' && (!a.dueDate || !b.dueDate)) return Number(!a.dueDate) - Number(!b.dueDate)
+        return compareColumn(a, b, sort.column) * (sort.direction === 'ascending' ? 1 : -1)
+      })
     : tasks
   const sortLabel = columns.find(({ value }) => value === sort?.column)?.label
   return (
@@ -196,6 +205,7 @@ export function TaskList({ tasks, sort, onSort, onOpen }: TaskListProps) {
                     <span className="font-mono">{task.id}</span>
                     <span aria-hidden>·</span>
                     <Owner assignee={task.assignee} />
+                    {task.dueDate && <DueTag dueDate={task.dueDate} overdue={isOverdue(task)} />}
                   </span>
                 )}
               </TableCell>
@@ -218,6 +228,15 @@ export function TaskList({ tasks, sort, onSort, onOpen }: TaskListProps) {
                       <span className="sr-only">{priorityNames.normal}</span>
                     ) : (
                       <PriorityTag priority={task.priority} />
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {task.dueDate ? (
+                      <DueTag dueDate={task.dueDate} overdue={isOverdue(task)} />
+                    ) : (
+                      <span aria-label="Không có hạn" className="text-muted-foreground">
+                        —
+                      </span>
                     )}
                   </TableCell>
                 </>

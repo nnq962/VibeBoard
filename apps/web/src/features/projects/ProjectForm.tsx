@@ -12,6 +12,8 @@ import {
 } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
 import { useDiscardGuard } from '@/components/app/DiscardGuard'
+import { DisclosureSection } from '@/components/app/DisclosureSection'
+import { toast } from '@/components/ui/toast'
 import { EditorActions } from '@/components/app/EditorActions'
 import { Choice, Input, Textarea } from '@/components/app/form-fields'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
@@ -67,6 +69,7 @@ export function ProjectForm({
   const draft = { id, name, description, repoPath, color }
   // Project fields and each collection editor save independently.
   const [opened] = useState(() => JSON.stringify(draft))
+  const generalDirty = JSON.stringify(draft) !== opened
   const input = createProject.safeParse(draft)
   const messages = fieldMessages(input.error?.issues ?? [])
   if (!project && !messages.id && projects.some((p) => p.id === id.trim().toUpperCase())) {
@@ -112,7 +115,7 @@ export function ProjectForm({
     }
   }
   const guard = useDiscardGuard(
-    JSON.stringify(draft) !== opened || collectionDirty,
+    generalDirty || collectionDirty,
     onClose,
     feedback.formRef,
     busy || collectionBusy,
@@ -129,32 +132,45 @@ export function ProjectForm({
       onClose={close}
       busy={busy || collectionBusy}
       footer={
-        <EditorActions
-          formId={formId}
-          saveLabel={project ? 'Lưu thay đổi' : 'Tạo dự án'}
-          busy={busy || collectionBusy}
-          disabled={collectionDirty || collectionBusy}
-          error={error}
-          cancelButton={guard.cancelButton}
-          deciding={guard.deciding}
-          confirming={confirmDelete}
-          setConfirming={(next) => {
-            setError('')
-            setConfirmDelete(next)
-          }}
-          deletion={
-            project
-              ? {
-                  label: 'Xóa dự án',
-                  question: 'Xóa dự án ' + project.id + ' và toàn bộ công việc?',
-                  onConfirm: remove,
-                }
-              : undefined
-          }
-        />
+        <div className="grid w-full gap-2">
+          {project && generalDirty && (
+            <p role="status" className="text-xs leading-relaxed text-muted-foreground">
+              Thông tin chung chưa lưu. Mốc và nhãn đã lưu vẫn được giữ khi hủy.
+            </p>
+          )}
+          <EditorActions
+            formId={formId}
+            saveLabel={project ? 'Lưu thông tin' : 'Tạo dự án'}
+            busy={busy || collectionBusy}
+            disabled={collectionDirty || collectionBusy}
+            error={error}
+            cancelButton={guard.cancelButton}
+            deciding={guard.deciding}
+            confirming={confirmDelete}
+            setConfirming={(next) => {
+              setError('')
+              setConfirmDelete(next)
+            }}
+            deletion={
+              project
+                ? {
+                    label: 'Xóa dự án',
+                    question: 'Xóa dự án ' + project.id + ' và toàn bộ công việc?',
+                    onConfirm: remove,
+                  }
+                : undefined
+            }
+          />
+        </div>
       }
     >
       {!confirmDelete && error && <ActionError title="Chưa lưu được thay đổi" message={error} />}
+      {project && (
+        <div className="mb-4">
+          <h3 className="text-sm font-medium">Thông tin chung</h3>
+          <p className="mt-1 text-xs text-muted-foreground">Bấm Lưu thông tin để lưu thay đổi trong phần này.</p>
+        </div>
+      )}
       <form
         id={formId}
         ref={feedback.formRef}
@@ -228,24 +244,41 @@ export function ProjectForm({
             if (event.target.closest('[data-collection-editor]')) collectionFocus.current = event.target
           }}
         >
-          <MilestoneManager
-            onEditorState={setMilestoneState}
-            project={project}
-            milestones={milestones.filter((m) => m.projectId === project.id)}
-            onChanged={onChanged}
-          />
-          <LabelManager
-            onEditorState={setLabelState}
-            project={project}
-            labels={labels.filter((l) => l.projectId === project.id)}
-            onChanged={onChanged}
-          />
-          <ProjectTransfer
-            project={project}
-            hasTasks={hasTasks}
-            editing={collectionDirty || collectionBusy}
-            onImported={onImported}
-          />
+          <DisclosureSection
+            title="Mốc và nhãn"
+            summary={`${milestones.filter((m) => m.projectId === project.id).length} mốc · ${labels.filter((l) => l.projectId === project.id).length} nhãn`}
+            forceOpen={collectionDirty || collectionBusy}
+          >
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Lưu riêng trong từng mục. Các thay đổi đã lưu vẫn được giữ khi đóng cài đặt.
+            </p>
+            <MilestoneManager
+              onEditorState={setMilestoneState}
+              project={project}
+              milestones={milestones.filter((m) => m.projectId === project.id)}
+              onChanged={async () => {
+                await onChanged()
+                toast.add({ type: 'success', title: 'Đã lưu thay đổi ở Mốc.' })
+              }}
+            />
+            <LabelManager
+              onEditorState={setLabelState}
+              project={project}
+              labels={labels.filter((l) => l.projectId === project.id)}
+              onChanged={async () => {
+                await onChanged()
+                toast.add({ type: 'success', title: 'Đã lưu thay đổi ở Nhãn.' })
+              }}
+            />
+          </DisclosureSection>
+          <DisclosureSection title="Nhập và xuất" summary="Sao lưu hoặc chuyển dữ liệu dự án.">
+            <ProjectTransfer
+              project={project}
+              hasTasks={hasTasks}
+              editing={generalDirty || collectionDirty || collectionBusy}
+              onImported={onImported}
+            />
+          </DisclosureSection>
         </div>
       )}
     </OverlayLayout>

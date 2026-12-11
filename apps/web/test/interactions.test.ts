@@ -308,10 +308,11 @@ test('the owner reads the Agent hand-off and sends it back with a reason at 320p
   await history.getByText('Xem giúp nội dung mới.').waitFor()
   assert.match(await history.locator('li').nth(1).innerText(), /codex[\s\S]*chuyển từ Đang làm sang Chờ duyệt/)
 
-  const sendBack = drawer.getByRole('button', { name: 'Trả lại để sửa' })
+  await drawer.getByRole('button', { name: 'Trả lại', exact: true }).click()
+  const sendBack = drawer.getByRole('button', { name: 'Gửi và trả lại' })
   await sendBack.click()
-  await drawer.getByText('Nhập nội dung bình luận.').waitFor()
-  await drawer.getByRole('textbox', { name: 'Bình luận' }).fill('Thiếu dấu chấm cuối câu.')
+  await drawer.getByText('Nhập lý do trả lại.').waitFor()
+  await drawer.getByRole('textbox', { name: 'Lý do trả lại' }).fill('Thiếu dấu chấm cuối câu.')
   await sendBack.click()
   await page.getByText('Đã trả BACK-1 về Đang làm kèm góp ý.').waitFor()
   const events = (await app.inject('/api/tasks/BACK-1/events')).json()
@@ -830,6 +831,7 @@ test('a form says nothing while it is filled in, shows errors on save, and clear
   await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
   const task = page.getByRole('dialog', { name: 'Thêm công việc' })
   await task.getByRole('textbox', { name: 'Mô tả' }).click()
+  await task.getByRole('button', { name: /^Kết quả và cách kiểm tra/ }).click()
   await task.getByRole('textbox', { name: 'Kết quả thực hiện' }).click()
   await page.waitForTimeout(200)
   assert.equal(await task.getByRole('alert').count(), 0)
@@ -916,6 +918,7 @@ test('milestones are managed in project settings and picked in the task form', a
   await page.goto(origin + '/#MILE')
   await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
   const settings = page.getByRole('dialog', { name: 'Cài đặt dự án' })
+  await settings.getByRole('button', { name: /^Mốc và nhãn/ }).click()
   const section = settings.getByRole('region', { name: 'Mốc', exact: true })
   assert.equal(await section.getByRole('textbox').count(), 0)
   for (const name of ['1.0', '1.1']) {
@@ -939,7 +942,9 @@ test('milestones are managed in project settings and picked in the task form', a
 
   await section.getByRole('checkbox', { name: 'Đã đóng' }).check()
   await section.getByRole('button', { name: 'Lưu mốc' }).click()
+  await section.getByRole('form', { name: 'Sửa mốc 1.1', exact: true }).waitFor({ state: 'detached' })
   await section.getByRole('button', { name: 'Sửa mốc 1.0' }).click()
+  await section.getByRole('textbox', { name: 'Tên mốc 1.0', exact: true }).waitFor()
   await section.getByRole('button', { name: 'Đặt làm mốc đang làm' }).click()
   await section.locator('[data-milestone="1.0"]').getByText('Đang làm', { exact: true }).waitFor()
   await section.getByRole('button', { name: 'Hủy', exact: true }).click()
@@ -951,6 +956,7 @@ test('milestones are managed in project settings and picked in the task form', a
 
   await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
   const form = page.getByRole('dialog', { name: 'Thêm công việc' })
+  await form.getByRole('button', { name: /^Thông tin bổ sung/ }).click()
   const milestone = form.getByRole('combobox', { name: 'Mốc' })
   assert.match(await milestone.innerText(), /1\.0/)
   await milestone.click()
@@ -966,6 +972,7 @@ test('milestones are managed in project settings and picked in the task form', a
 
   await page.setViewportSize({ width: 320, height: 640 })
   await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
+  await settings.getByRole('button', { name: /^Mốc và nhãn/ }).click()
   await section.getByRole('button', { name: 'Sửa mốc 1.0' }).click()
   const name = section.getByRole('textbox', { name: 'Tên mốc 1.0' })
   await name.fill('1.1')
@@ -1002,9 +1009,11 @@ test('labels are managed in project settings, picked in the task form, and shown
   await page.goto(origin + '/#LAB')
   await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
   const settings = page.getByRole('dialog', { name: 'Cài đặt dự án' })
+  await settings.getByRole('button', { name: /^Mốc và nhãn/ }).click()
+  await settings.getByRole('button', { name: /^Nhập và xuất/ }).click()
   const add = settings.getByRole('button', { name: 'Thêm nhãn', exact: true })
   const save = settings.getByRole('button', { name: 'Lưu nhãn', exact: true })
-  const saveProject = settings.getByRole('button', { name: 'Lưu thay đổi', exact: true })
+  const saveProject = settings.getByRole('button', { name: 'Lưu thông tin', exact: true })
   assert.equal(await settings.getByRole('radiogroup').count(), 0)
   for (const name of ['ui', 'bug', 'docs', 'api']) {
     await add.click()
@@ -1072,6 +1081,7 @@ test('labels are managed in project settings, picked in the task form, and shown
   await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
   const form = page.getByRole('dialog', { name: 'Thêm công việc' })
   await form.getByRole('textbox', { name: 'Tiêu đề' }).fill('Nhiều nhãn')
+  await form.getByRole('button', { name: /^Thông tin bổ sung/ }).click()
   for (const name of ['ui', 'bug', 'tài liệu', 'api']) await form.getByRole('button', { name, exact: true }).click()
   assert.equal(await form.getByRole('button', { name: 'ui', exact: true }).getAttribute('aria-pressed'), 'true')
   await form.getByRole('button', { name: 'Tạo công việc' }).click()
@@ -1103,6 +1113,7 @@ test('due dates show on cards, overdue only while the task is not done', async (
   await page.getByRole('button', { name: 'Thêm công việc' }).first().click()
   const form = page.getByRole('dialog', { name: 'Thêm công việc' })
   await form.getByRole('textbox', { name: 'Tiêu đề' }).fill('Có hạn')
+  await form.getByRole('button', { name: /^Thông tin bổ sung/ }).click()
   await form.getByLabel('Hạn chót').fill('2099-03-04')
   await form.getByRole('button', { name: 'Tạo công việc' }).click()
   await page.locator('[data-task="DUE-3"]').getByText('Hạn 4/3/2099').waitFor()
@@ -1234,6 +1245,7 @@ test('project settings export a project to JSON and import it into an empty one 
   await page.goto(origin + '/#EXP')
   await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
   const settings = page.getByRole('dialog', { name: 'Cài đặt dự án' })
+  await settings.getByRole('button', { name: /^Nhập và xuất/ }).click()
   // A project with tasks can be exported but not imported into.
   assert.equal(await settings.getByRole('button', { name: 'Nhập JSON' }).isDisabled(), true)
   const [download] = await Promise.all([
@@ -1248,6 +1260,7 @@ test('project settings export a project to JSON and import it into an empty one 
   await page.goto(origin + '/#IMP')
   await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
   const target = page.getByRole('dialog', { name: 'Cài đặt dự án' })
+  await target.getByRole('button', { name: /^Nhập và xuất/ }).click()
   const chooser = page.waitForEvent('filechooser')
   await target.getByRole('button', { name: 'Nhập JSON' }).click()
   await (await chooser).setFiles(file)
@@ -1272,6 +1285,7 @@ test('project settings export a project to JSON and import it into an empty one 
   await page.goto(origin + '/#BADF')
   await page.getByRole('button', { name: 'Cài đặt dự án' }).click()
   const bad = page.getByRole('dialog', { name: 'Cài đặt dự án' })
+  await bad.getByRole('button', { name: /^Nhập và xuất/ }).click()
   const badChooser = page.waitForEvent('filechooser')
   await bad.getByRole('button', { name: 'Nhập JSON' }).click()
   await (
@@ -2946,6 +2960,7 @@ test('passage feedback follows its text and fits the reading area at both screen
         assert.equal(await draft.inputValue(), 'Giữ bản nháp khi cuộn')
       }
       await draft.press('Escape')
+      await page.getByRole('button', { name: 'Bỏ thay đổi', exact: true }).click()
       await note.waitFor({ state: 'detached' })
       assert.equal(await panel.isVisible(), true)
     }

@@ -27,8 +27,8 @@ export function ThemeToggle() {
         }
       >
         <ThemeTogglerButtonIcon
-          light={<MotionIcon name="sun" mode="once" className="size-5" />}
-          dark={<MotionIcon name="moon" mode="once" className="size-5" />}
+          light={<MotionIcon name="sun" mode="loop" className="size-5" />}
+          dark={<MotionIcon name="moon" mode="loop" className="size-5" />}
         />
       </TooltipTrigger>
       <TooltipContent side="bottom" align="end">

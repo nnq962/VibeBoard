@@ -1,3 +1,5 @@
+import { useId } from 'react'
+import { FieldError } from '@/components/ui/field'
 import { nameKey, type Label } from '@vibeboard/contracts'
 import { ProjectSwatch } from './presentation'
 
@@ -7,15 +9,23 @@ export function LabelPicker({
   value,
   onChange,
   legend = 'Nhãn',
+  error,
 }: {
   labels: Label[]
   value: string[]
   onChange: (names: string[]) => void
   legend?: string
+  error?: string
 }) {
+  const messageId = useId()
   const picked = new Set(value.map(nameKey))
   return (
-    <fieldset className="grid gap-1.5">
+    <fieldset
+      className="grid min-w-0 gap-1.5"
+      tabIndex={error ? -1 : undefined}
+      aria-invalid={!!error || undefined}
+      aria-describedby={error ? messageId : undefined}
+    >
       <legend className="mb-1.5 text-sm font-medium">{legend}</legend>
       <div className="flex flex-wrap gap-1.5">
         {labels.map((label) => {
@@ -41,6 +51,7 @@ export function LabelPicker({
           )
         })}
       </div>
+      {error && <FieldError id={messageId}>{error}</FieldError>}
     </fieldset>
   )
 }

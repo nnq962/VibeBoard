@@ -10,14 +10,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/compone
 import { CloseIcon, FilterIcon, SearchIcon } from '@/icons'
 import { nameKey, type Label, type Milestone } from '@vibeboard/contracts'
 import { LabelPicker } from '@/components/app/LabelPicker'
-import { activeFilterCount, noFilters, type DueFilter, type TaskFilters } from './filters'
-
-const dueNames: Record<DueFilter, string> = {
-  all: 'Tất cả',
-  overdue: 'Quá hạn',
-  week: 'Trong 7 ngày tới',
-  none: 'Không có hạn',
-}
+import { activeFilterCount, dueNames, noFilters, type TaskFilters } from './filters'
 
 /** One entry per name, case ignored: the "all projects" view lists names shared by several projects once. */
 function uniqueByName<T extends { name: string }>(items: T[]) {

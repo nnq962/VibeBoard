@@ -12,22 +12,14 @@ import {
 import { ActionError } from '@/components/app/ActionError'
 import { useDiscardGuard } from '@/components/app/DiscardGuard'
 import { EditorActions } from '@/components/app/EditorActions'
-import { LabelPicker } from '@/components/app/LabelPicker'
 import { Choice, Input, Textarea } from '@/components/app/form-fields'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
-import {
-  OwnerMark,
-  PriorityDot,
-  StatusMark,
-  assigneeNames,
-  priorityNames,
-  statusNames,
-} from '@/components/app/presentation'
+import { OwnerMark, PriorityDot, assigneeNames, priorityNames } from '@/components/app/presentation'
 import { fieldMessages, useFormFeedback } from '@/hooks/use-form-feedback'
 import { api, ApiError, messageOf } from '@/lib/api'
 import { TaskConflict } from './TaskConflict'
 
-const noMilestone = '__none__'
+import { TaskFormSections } from './TaskFormSections'
 
 /** A new task starts in the project's active milestone while that milestone is open. */
 function defaultMilestone(projectId: string, projects: Project[], milestones: Milestone[]) {
@@ -232,81 +224,32 @@ export function TaskForm({
           rows={4}
           placeholder="Mô tả công việc"
         />
-        <fieldset className="form-section">
-          <legend>Phân loại</legend>
-          <div className="field-grid">
-            <Choice
-              {...feedback.field('status')}
-              label="Trạng thái"
-              value={values.status}
-              choices={statusNames}
-              icon={(status) => <StatusMark status={status} />}
-              onChange={(v) => field('status', v)}
-            />
-            <Choice
-              {...feedback.field('priority')}
-              label="Ưu tiên"
-              value={values.priority}
-              choices={priorityNames}
-              icon={(priority) => <PriorityDot priority={priority} />}
-              onChange={(v) => field('priority', v)}
-            />
-            <Choice
-              {...feedback.field('assignee')}
-              label="Phụ trách"
-              value={values.assignee}
-              choices={assigneeNames}
-              icon={(assignee) => <OwnerMark assignee={assignee} />}
-              onChange={(v) => field('assignee', v)}
-            />
-            <Input
-              {...feedback.field('dueDate')}
-              type="date"
-              label="Hạn chót"
-              value={values.dueDate ?? ''}
-              onChange={(v) => field('dueDate', v || null)}
-            />
-            {milestoneChoices.length > 0 && (
-              <Choice
-                label="Mốc"
-                value={values.milestone ?? noMilestone}
-                choices={{
-                  [noMilestone]: 'Không có mốc',
-                  ...Object.fromEntries(
-                    milestoneChoices.map((m) => [m.name, m.closed ? m.name + ' (đã đóng)' : m.name]),
-                  ),
-                }}
-                onChange={(v) => field('milestone', v === noMilestone ? null : v)}
-              />
-            )}
-          </div>
-          {projectLabels.length > 0 && (
-            <LabelPicker labels={projectLabels} value={values.labels} onChange={(v) => field('labels', v)} />
-          )}
-        </fieldset>
-        <fieldset className="form-section">
-          <legend>Bàn giao</legend>
-          <p className="form-section-hint">Hỗ trợ Markdown.</p>
-          <Textarea
-            {...feedback.field('result')}
-            label="Kết quả thực hiện"
-            images
-            value={values.result}
-            limit={taskLimits.result}
-            onChange={(v) => field('result', v)}
-            rows={4}
-            placeholder="Kết quả đã làm"
+        <div className="grid grid-cols-2 gap-3">
+          <Choice
+            {...feedback.field('assignee')}
+            label="Phụ trách"
+            value={values.assignee}
+            choices={assigneeNames}
+            icon={(assignee) => <OwnerMark assignee={assignee} />}
+            onChange={(v) => field('assignee', v)}
           />
-          <Textarea
-            {...feedback.field('verify')}
-            label="Cách kiểm tra"
-            value={values.verify}
-            limit={taskLimits.verify}
-            onChange={(v) => field('verify', v)}
-            rows={3}
-            placeholder="Các bước kiểm tra kết quả"
+          <Choice
+            {...feedback.field('priority')}
+            label="Ưu tiên"
+            value={values.priority}
+            choices={priorityNames}
+            icon={(priority) => <PriorityDot priority={priority} />}
+            onChange={(v) => field('priority', v)}
           />
-        </fieldset>
+        </div>
+        <TaskFormSections
+          task={task}
+          values={values}
+          field={field}
+          feedback={feedback.field}
+          milestoneChoices={milestoneChoices}
+          projectLabels={projectLabels}
+        />
       </form>
     </OverlayLayout>
   )

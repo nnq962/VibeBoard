@@ -11,6 +11,12 @@ import { isOverdue, localToday } from '@/lib/time'
 
 export const dueFilters = ['all', 'overdue', 'week', 'none'] as const
 export type DueFilter = (typeof dueFilters)[number]
+export const dueNames: Record<DueFilter, string> = {
+  all: 'Tất cả',
+  overdue: 'Quá hạn',
+  week: 'Trong 7 ngày tới',
+  none: 'Không có hạn',
+}
 
 export interface TaskFilters {
   assignee: Assignee | 'all'

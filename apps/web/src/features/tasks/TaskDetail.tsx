@@ -1,17 +1,20 @@
 import { CopyRichText, RichText } from '@/components/app/RichText'
-import { useRef, useState } from 'react'
-import type { DocumentInfo, Label, Question, Task } from '@vibeboard/contracts'
+import { useRef, useState, type FormEvent } from 'react'
+import { AutoHeight } from '@animate-ui/react/primitives/effects/auto-height'
+import { taskLimits, type DocumentInfo, type Label, type Question, type Task } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
 import { ActorName } from '@/components/app/ActorName'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
-import { DueTag, LabelChip, Owner, PriorityTag, QuestionTag, StatusTag } from '@/components/app/presentation'
-import { isOverdue } from '@/lib/time'
+import { QuestionTag } from '@/components/app/presentation'
+import { useDiscardGuard } from '@/components/app/DiscardGuard'
+import { Textarea } from '@/components/app/form-fields'
 import { Button } from '@/components/ui/button'
 import { DocumentLinks, type OpenDocument } from '@/features/documents/DocumentLinks'
 import { QuestionReply } from '@/features/questions/QuestionReply'
 import { CheckIcon } from '@/icons'
 import { messageOf } from '@/lib/api'
-import { approveTask } from './review-actions'
+import { approveTask, reasonError, returnTask } from './review-actions'
+import { TaskProperties } from './TaskProperties'
 import { TaskActivity } from './TaskActivity'
 import { TaskSteps } from './TaskSteps'
 import { TaskConflict } from './TaskConflict'
@@ -61,17 +64,55 @@ export function TaskDetail({
 }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [returning, setReturning] = useState(false)
+  const [heightMoves, setHeightMoves] = useState(false)
+  const [reason, setReason] = useState('')
+  const [fieldError, setFieldError] = useState('')
+  const reasonForm = useRef<HTMLFormElement>(null)
+  const returnButton = useRef<HTMLButtonElement>(null)
+  const guard = useDiscardGuard(
+    returning && reason !== '',
+    () => {
+      setReturning(false)
+      setReason('')
+      setFieldError('')
+      requestAnimationFrame(() => returnButton.current?.focus())
+    },
+    reasonForm,
+    busy,
+  )
+  const leave = (action: () => void, why?: string) => guard.requestClose(why, action)
   const deleted = !latestTask
   const changedOutside = Boolean(latestTask && latestTask.version !== task.version)
   const locked = busy || deleted || changedOutside
 
   async function approve() {
-    if (locked) return
+    if (locked || returning || guard.deciding) return
     setBusy(true)
     setError('')
     try {
       await approveTask(task)
       await onSaved('Đã duyệt ' + task.id + ' và chuyển sang Hoàn tất.')
+    } catch (err) {
+      setError(messageOf(err))
+      setBusy(false)
+    }
+  }
+
+  async function sendBack(event: FormEvent) {
+    event.preventDefault()
+    if (locked || guard.deciding) return
+    const issue = reasonError(reason, taskLimits.comment, 'Nhập lý do trả lại.')
+    setFieldError(issue)
+    if (issue) {
+      reasonForm.current?.querySelector('textarea')?.focus()
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await returnTask(task, reason.trim())
+      await onSaved('Đã trả ' + task.id + ' về Đang làm kèm góp ý.')
     } catch (err) {
       setError(messageOf(err))
       setBusy(false)
@@ -85,26 +126,79 @@ export function TaskDetail({
       title={task.title}
       description={[task.id, projectName].filter(Boolean).join(' · ')}
       busy={busy}
-      onClose={() => {
-        if (!busy) onClose()
-      }}
+      onClose={(why) => leave(onClose, why)}
       footer={
-        <div className="action-row">
-          <Button variant={task.status === 'review' ? 'outline' : 'default'} disabled={locked} onClick={onEdit}>
-            Chỉnh sửa
-          </Button>
-          {task.status === 'review' && (
-            <Button disabled={locked} onClick={() => void approve()}>
-              <CheckIcon />
-              Duyệt hoàn tất
-            </Button>
+        <AutoHeight
+          deps={[returning, fieldError, error]}
+          transition={heightMoves ? undefined : { duration: 0 }}
+          className="-m-1 w-full p-1"
+        >
+          {returning ? (
+            <form ref={reasonForm} onSubmit={sendBack} noValidate className="grid gap-3" aria-busy={busy}>
+              {error && <ActionError title="Chưa trả lại được công việc" message={error} className="" />}
+              <Textarea
+                label="Lý do trả lại"
+                name="reason"
+                value={reason}
+                onChange={(value) => {
+                  setReason(value)
+                  setFieldError('')
+                }}
+                placeholder="Nội dung cần sửa"
+                error={fieldError}
+                limit={taskLimits.comment}
+                trimCount
+                images
+                rows={3}
+                autoFocus
+                data-initial-focus
+                disabled={busy || guard.deciding}
+              />
+              <div className="action-row">
+                {guard.cancelButton}
+                <Button type="submit" disabled={locked || guard.deciding}>
+                  {busy ? 'Đang trả lại…' : 'Gửi và trả lại'}
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <div className="action-row flex-nowrap">
+              <Button
+                variant={task.status === 'review' ? 'ghost' : 'default'}
+                disabled={locked}
+                onClick={() => leave(onEdit)}
+                className="mr-auto"
+              >
+                Chỉnh sửa
+              </Button>
+              {task.status === 'review' && (
+                <>
+                  <Button
+                    ref={returnButton}
+                    variant="outline"
+                    disabled={locked}
+                    onClick={() => {
+                      setHeightMoves(true)
+                      setReturning(true)
+                      setError('')
+                    }}
+                  >
+                    Trả lại
+                  </Button>
+                  <Button aria-label="Duyệt hoàn tất" disabled={locked} onClick={() => void approve()}>
+                    <CheckIcon />
+                    Duyệt
+                  </Button>
+                </>
+              )}
+            </div>
           )}
-        </div>
+        </AutoHeight>
       }
     >
-      {error && <ActionError title="Chưa duyệt được công việc" message={error} />}
+      {error && !returning && <ActionError title="Chưa xử lý được công việc" message={error} />}
       <div className="task-detail">
-        {(deleted || changedOutside) && <TaskConflict deleted={deleted} onReload={onReload} />}
+        {(deleted || changedOutside) && <TaskConflict deleted={deleted} onReload={() => leave(onReload)} />}
         {questions.map((question) => (
           <section
             key={question.id}
@@ -119,62 +213,7 @@ export function TaskDetail({
             <QuestionReply question={question} onAnswered={onAnswered} />
           </section>
         ))}
-        <dl className="task-properties">
-          <div>
-            <dt>Trạng thái</dt>
-            <dd>
-              <StatusTag status={task.status} />
-            </dd>
-          </div>
-          <div>
-            <dt>Phụ trách</dt>
-            <dd>
-              <Owner assignee={task.assignee} />
-            </dd>
-          </div>
-          <div>
-            <dt>Ưu tiên</dt>
-            <dd>
-              <PriorityTag priority={task.priority} />
-            </dd>
-          </div>
-          {task.milestone && (
-            <div>
-              <dt>Mốc</dt>
-              <dd>{task.milestone}</dd>
-            </div>
-          )}
-          {task.dueDate && (
-            <div>
-              <dt>Hạn chót</dt>
-              <dd>
-                <DueTag dueDate={task.dueDate} overdue={isOverdue(task)} />
-              </dd>
-            </div>
-          )}
-          {task.labels.length > 0 && (
-            <div>
-              <dt>Nhãn</dt>
-              <dd className="flex min-w-0 flex-wrap gap-1">
-                {task.labels.map((name) => (
-                  <LabelChip
-                    key={name}
-                    name={name}
-                    color={labels.find((l) => l.projectId === task.projectId && l.name === name)?.color ?? 'neutral'}
-                  />
-                ))}
-              </dd>
-            </div>
-          )}
-          {task.updatedBy && (
-            <div>
-              <dt>Cập nhật bởi</dt>
-              <dd className="min-w-0 text-xs">
-                <ActorName actor={task.updatedBy} />
-              </dd>
-            </div>
-          )}
-        </dl>
+        <TaskProperties task={task} labels={labels} />
         {/* Agents tick steps off without a new version, so the latest are shown rather than those at opening. */}
         <TaskSteps task={latestTask ?? task} />
         {task.description.trim() && <TextSection title="Mô tả" text={task.description} />}
@@ -187,10 +226,10 @@ export function TaskDetail({
         {documents.length > 0 && (
           <section>
             <h3 className="detail-label">Tài liệu</h3>
-            <DocumentLinks documents={documents} onOpen={onOpenDocument} />
+            <DocumentLinks documents={documents} onOpen={(...args) => leave(() => onOpenDocument(...args))} />
           </section>
         )}
-        <TaskActivity task={task} answered={questions.length} locked={locked} onReturned={onSaved} />
+        <TaskActivity task={task} answered={questions.length} />
       </div>
     </OverlayLayout>
   )

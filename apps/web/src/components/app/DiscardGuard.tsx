@@ -12,6 +12,7 @@ export function useDiscardGuard(
 ) {
   const [asking, setAsking] = useState(false)
   const discard = useRef(false)
+  const afterDiscard = useRef<(() => void) | null>(null)
   const [popup, setPopup] = useState<HTMLDivElement | null>(null)
   const deciding = asking || popup !== null
   const triggerId = useId()
@@ -31,17 +32,20 @@ export function useDiscardGuard(
     if (deciding) return
     if (discard.current) {
       discard.current = false
-      onClose()
+      afterDiscard.current?.()
     } else returnTo.current?.focus()
+    afterDiscard.current = null
     returnTo.current = null
   }, [deciding, onClose])
 
-  function requestClose(reason?: string) {
+  function requestClose(reason?: string, action = onClose) {
+    if (busy) return
     if (deciding) {
       if (asking && reason === 'escape-key') setAsking(false)
       return
     }
-    if (!dirty) return onClose()
+    if (!dirty) return action()
+    afterDiscard.current = action
     const active = document.activeElement
     const extra = additionalFocus?.current
     returnTo.current =

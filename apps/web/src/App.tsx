@@ -30,6 +30,7 @@ import { TaskList } from '@/features/tasks/TaskList'
 import { ReviewInbox } from '@/features/tasks/ReviewInbox'
 import { TaskPanel } from '@/features/tasks/TaskPanel'
 import { TaskToolbar } from '@/features/tasks/TaskToolbar'
+import { ActiveFilters, filterItems } from '@/features/tasks/ActiveFilters'
 import { useHashScope } from '@/hooks/use-hash-scope'
 import { useProjectView } from '@/hooks/use-project-view'
 import { useDesktopAlerts, useWorkspaceNotifications } from '@/hooks/use-workspace-notifications'
@@ -168,7 +169,17 @@ export function App() {
         ? 'no-matches'
         : undefined
   const empty = emptyKind && (
-    <WorkspaceEmpty kind={emptyKind} onCreateProject={() => show({ kind: 'project' })} onClearSearch={resetSearch} />
+    <WorkspaceEmpty
+      kind={emptyKind}
+      criteria={filterItems(search, filters)
+        .map((item) => item.label)
+        .join(' · ')}
+      onCreateProject={() => show({ kind: 'project' })}
+      onClearSearch={resetSearch}
+    />
+  )
+  const activeFilters = (
+    <ActiveFilters search={search} filters={filters} onSearch={setSearch} onChange={setFilters} onClear={resetSearch} />
   )
 
   return (
@@ -285,6 +296,7 @@ export function App() {
                       {inScope.length > 0 && toolbar}
                     </div>
                   )}
+                  {activeFilters}
                   {empty ?? (
                     <ReviewInbox
                       tasks={tasks}
@@ -338,6 +350,7 @@ export function App() {
                     </TabsList>
                     {inScope.length > 0 && view !== 'documents' && toolbar}
                   </div>
+                  {view !== 'documents' && activeFilters}
                   <TabsContent value="documents" className="min-w-0">
                     <DocumentList
                       search={documentSearch}
