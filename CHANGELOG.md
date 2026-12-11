@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.14.1 · 2026-12-11
+
+- Nút xóa và thông báo lỗi ở nền tối trở lại màu đỏ rõ, thay cho màu nâu vàng khó nhận ra. Nền sáng giữ nguyên.
+
 ## 1.14.0 · 2026-12-11
 
 - Hỏi xong, Agent đứng chờ và tự làm tiếp ngay khi bạn trả lời trên bảng, không cần nhắn trong chat nữa. Dưới mỗi câu hỏi có dòng cho biết Agent đang chờ hay không.

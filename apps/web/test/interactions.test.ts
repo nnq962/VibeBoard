@@ -2289,3 +2289,48 @@ test('the header shows open questions, answered with one click or with a note', 
   await bell.waitFor({ state: 'detached' })
   assert.equal((await answers()).length, 3)
 })
+
+test('delete buttons read as red, with enough contrast, on both themes', async (t) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme, reducedMotion: 'reduce' })
+    t.after(() => page.close())
+    await page.goto(origin + '/#VB')
+    await page.getByRole('button', { name: 'Thêm công việc' }).click()
+    await page.getByRole('dialog').getByLabel('Tiêu đề').fill('Nháp')
+    await page.keyboard.press('Escape')
+    const discard = page.getByRole('button', { name: 'Bỏ thay đổi' })
+    await discard.waitFor()
+    const read = () =>
+      discard.evaluate((button) => {
+        const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+        // Colours painted over each other, outermost first, as the screen shows them.
+        const paint = (...colors: string[]) => {
+          for (const color of colors) {
+            canvas.fillStyle = color
+            canvas.fillRect(0, 0, 1, 1)
+          }
+          return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3)
+        }
+        const behind: string[] = []
+        for (let el: Element | null = button; el; el = el.parentElement)
+          behind.unshift(getComputedStyle(el).backgroundColor)
+        return { text: paint(...behind, getComputedStyle(button).color), back: paint(...behind) }
+      })
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    for (const hovered of [false, true]) {
+      if (hovered) {
+        await discard.hover()
+        await page.waitForTimeout(300)
+      }
+      const { text, back } = await read()
+      const [light, dark] = [luminance(text), luminance(back)].toSorted((a, b) => b - a)
+      const ratio = (light! + 0.05) / (dark! + 0.05)
+      const where = `${colorScheme}${hovered ? ', hovered' : ''}: text ${text}, on ${back}, ${ratio.toFixed(2)}:1`
+      assert.ok(text[0]! > text[1]! * 1.5 && text[0]! > text[2]! * 1.5, where)
+      assert.ok(ratio >= (colorScheme === 'dark' ? 4.5 : 3), where)
+    }
+  }
+})
