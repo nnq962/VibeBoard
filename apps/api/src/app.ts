@@ -71,15 +71,6 @@ function sessionOf(request: FastifyRequest) {
   return value === undefined ? undefined : agentSessionId.parse(value)
 }
 
-function approvalGuard(status: Status | undefined, actor: string) {
-  if (status === 'done' && actor !== ownerActor)
-    throw new StoreError(
-      403,
-      'Chỉ chủ dự án được chuyển công việc sang Hoàn tất. Hãy chuyển sang review để chủ dự án duyệt.',
-    )
-  return actor
-}
-
 export function buildApp({
   database = defaultDb,
   seedDemo = true,
@@ -273,16 +264,21 @@ export function buildApp({
   })
   app.post<ById>('/api/projects/:id/tasks', async (request, reply) => {
     const input = createTask.parse(request.body)
-    const actor = approvalGuard(input.status, actorOf(request))
+    const actor = actorOf(request)
+    // An Agent may finish a task, but not add one the owner never saw as work to do.
+    if (input.status === 'done' && actor !== ownerActor)
+      throw new StoreError(
+        403,
+        'Agent không tạo được công việc đã hoàn tất sẵn. Hãy tạo ở todo, in_progress hoặc review.',
+      )
     return reply.code(201).send(store.addTask(request.params.id, input, actor, sessionOf(request)))
   })
   app.get('/api/tasks', async (request) => store.tasks(taskQuery.parse(request.query)))
   app.get<ById>('/api/tasks/:id', async (request) => store.task(request.params.id))
   app.patch<ById>('/api/tasks/:id', async (request) => {
     const changes = updateTask.parse(request.body)
-    const actor = approvalGuard(changes.status, actorOf(request))
     claimGuard(request.params.id, changes, request)
-    return store.editTask(request.params.id, changes, actor, sessionOf(request))
+    return store.editTask(request.params.id, changes, actorOf(request), sessionOf(request))
   })
   app.post<ById>('/api/tasks/:id/wait', async (request) => {
     const { id } = store.task(request.params.id)

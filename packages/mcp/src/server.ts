@@ -34,7 +34,7 @@ const instructions = `VibeBoard là bảng công việc chung giữa chủ dự 
 3. claim_task trước khi bắt tay vào làm; task mà phiên Agent khác đang làm thì không nhận được, hãy chọn việc khác. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới. Việc có từ 3 bước trở lên thì update_steps ngay sau khi nhận, rồi cập nhật lại mỗi khi xong một bước; task đã có sẵn steps thì làm tiếp từ bước chưa xong.
 4. Trong lúc làm, add_comment để ghi lại quyết định quan trọng. Khi cần chủ dự án trả lời mới làm tiếp được, add_comment với question: true (kèm options nếu có sẵn vài phương án), rồi gọi ngay wait_for_answer để chờ và làm tiếp khi có câu trả lời; đừng kết thúc lượt.
 5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Việc sửa giao diện thì kèm ảnh chụp kết quả qua images. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
-Chỉ chủ dự án được duyệt sang done. Khi một thao tác báo xung đột phiên bản, đọc lại task bằng get_task rồi quyết định có gửi lại hay không.`
+Mặc định để chủ dự án duyệt sang done. Chỉ tự chuyển sang done (update_task với status done, kèm result) khi chủ dự án bảo bạn tự hoàn tất task đó. Khi một thao tác báo xung đột phiên bản, đọc lại task bằng get_task rồi quyết định có gửi lại hay không.`
 
 const priorityRank: Record<Priority, number> = { high: 0, normal: 1, low: 2 }
 const taskId = z.string().trim().min(1).describe('Mã công việc, ví dụ WEB-3')
@@ -43,7 +43,8 @@ const followUpReason: Record<FollowUp['reason'], string> = {
   returned: 'Chủ dự án đã trả lại, cần làm tiếp',
   feedback: 'Chủ dự án có góp ý mới; đọc rồi quyết định có cần làm tiếp không',
 }
-const agentStatuses = statuses.filter((s) => s !== 'done') as ['todo', 'in_progress', 'review']
+/** A task can be finished by an Agent but not created finished. */
+const newStatuses = statuses.filter((s) => s !== 'done') as ['todo', 'in_progress', 'review']
 
 function brief(task: Task) {
   const {
@@ -121,12 +122,12 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
     return result
   }
 
-  /** Refuses to put a task up for review while the owner has said something this session has not read. */
-  async function requireRead(id: string) {
+  /** Refuses to put a task up for review, or finish it, while the owner has said something this session has not read. */
+  async function requireRead(id: string, status: 'review' | 'done' = 'review') {
     const feedback = await unread(id)
     if (feedback.length)
       throw new VibeBoardError(
-        `${id} có góp ý của chủ dự án mà bạn chưa đọc, nên chưa chuyển sang review:\n\n${feedbackText(feedback)}\n\n` +
+        `${id} có góp ý của chủ dự án mà bạn chưa đọc, nên chưa chuyển sang ${status}:\n\n${feedbackText(feedback)}\n\n` +
           `Gọi get_task để đọc lại task, xử lý góp ý rồi bàn giao lại.`,
         409,
       )
@@ -356,7 +357,7 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
         description: z.string().optional(),
         priority: z.enum(priorities).optional(),
         assignee: z.enum(assignees).optional().describe('Mặc định unassigned; dùng agent nếu bạn sẽ tự làm'),
-        status: z.enum(agentStatuses).optional(),
+        status: z.enum(newStatuses).optional(),
         ...planningFields,
       },
     },
@@ -387,14 +388,14 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
     {
       title: 'Cập nhật công việc',
       description:
-        'Sửa các trường của task. Truyền expectedVersion nếu bạn sửa dựa trên nội dung đã đọc trước đó; bỏ trống thì dùng phiên bản hiện tại. Không thể chuyển sang done.',
+        'Sửa các trường của task. Truyền expectedVersion nếu bạn sửa dựa trên nội dung đã đọc trước đó; bỏ trống thì dùng phiên bản hiện tại. Chỉ chuyển sang done khi chủ dự án bảo bạn tự hoàn tất; còn lại dùng hand_off để chủ dự án duyệt. Chuyển sang review hoặc done bị từ chối khi chủ dự án có góp ý mà bạn chưa đọc.',
       inputSchema: {
         id: taskId,
         expectedVersion: z.number().int().positive().optional(),
         title: z.string().optional(),
         description: z.string().optional(),
         result: z.string().optional(),
-        status: z.enum(agentStatuses).optional(),
+        status: z.enum(statuses).optional(),
         priority: z.enum(priorities).optional(),
         assignee: z.enum(assignees).optional(),
         ...planningFields,
@@ -402,7 +403,7 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
       },
     },
     async ({ id, expectedVersion, ...changes }) => {
-      if (changes.status === 'review') await requireRead(id)
+      if (changes.status === 'review' || changes.status === 'done') await requireRead(id, changes.status)
       const task = await change(id, changes, expectedVersion)
       return text(brief(task), await feedbackNote(id))
     },

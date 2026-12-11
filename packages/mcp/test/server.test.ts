@@ -97,8 +97,6 @@ test('an Agent finds its project, takes the next task, reads feedback and hands 
     'Mở trang đăng nhập › bỏ trống email › thấy thông báo lỗi',
   )
   assert.match(handed.text, /review/)
-  const approve = await call('update_task', { id: 'WEB-3', status: 'done' })
-  assert.equal(approve.error, true)
 
   await owner('PATCH', '/api/tasks/WEB-3', { status: 'in_progress', comment: 'Thiếu kiểm thử' })
   const reopened = (await call('get_task', { id: 'WEB-3' })).json()
@@ -564,4 +562,35 @@ test('an Agent splits a task into steps and ticks them off without touching its 
   assert.equal((await owner('POST', '/api/projects/STC/import', file)).statusCode, 201)
   assert.deepEqual((await app.inject('/api/tasks/STC-1')).json().steps, steps(2))
   assert.match((await call('hand_off', { id: 'STP-1', result: 'Xong' })).text, /Còn 1 bước chưa đánh dấu xong/)
+})
+
+test('an Agent may finish a task, but not over unread feedback or while another session holds it', async (t) => {
+  const { client, call } = await connect('claude', baseUrl, randomUUID())
+  t.after(() => client.close())
+  await owner('POST', '/api/projects', { id: 'FIN', name: 'Hoàn tất' })
+  await owner('POST', '/api/projects/FIN/tasks', { title: 'Sửa lỗi' })
+  const status = async () => (await app.inject('/api/tasks/FIN-1')).json().status
+  await call('claim_task', { id: 'FIN-1' })
+
+  const other = await connect('codex', baseUrl, randomUUID())
+  t.after(() => other.client.close())
+  assert.equal((await other.call('update_task', { id: 'FIN-1', status: 'done' })).error, true)
+
+  await owner('POST', '/api/tasks/FIN-1/comments', { body: 'Còn thiếu' })
+  const refused = await call('update_task', { id: 'FIN-1', status: 'done' })
+  assert.equal(refused.error, true)
+  assert.match(refused.text, /chưa chuyển sang done[^]*Còn thiếu/)
+  assert.equal(await status(), 'in_progress')
+
+  await call('get_task', { id: 'FIN-1' })
+  assert.equal((await call('update_task', { id: 'FIN-1', status: 'done', result: 'Xong' })).error, false)
+  assert.equal(await status(), 'done')
+  // Creating one already finished is still refused.
+  const made = await app.inject({
+    method: 'POST',
+    url: '/api/projects/FIN/tasks',
+    payload: { title: 'x', status: 'done' },
+    headers: { 'x-actor': 'claude' },
+  })
+  assert.equal(made.statusCode, 403)
 })

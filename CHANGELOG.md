@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.16.0 · 2026-12-11
+
+- Agent chuyển được công việc sang Hoàn tất khi bạn bảo. Mặc định Agent vẫn bàn giao qua Chờ duyệt, và không hoàn tất được khi còn góp ý của bạn chưa đọc.
+
 ## 1.15.2 · 2026-12-11
 
 - Ô tìm công việc chỉ hiển thị một nút xóa khi nhập từ khóa.

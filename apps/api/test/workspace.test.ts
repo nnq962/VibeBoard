@@ -62,9 +62,6 @@ test('Agent creates and claims a task, sends it to review, and the owner approve
   assert.equal((await app.inject('/api/projects/P/tasks?status=review&assignee=agent')).json().length, 1)
   assert.equal((await app.inject('/api/tasks?projectId=Q&status=review')).json().length, 0)
   const approve = { status: 'done', expectedVersion: 3 }
-  const byAgent = await patch(url, approve)
-  assert.equal(byAgent.statusCode, 403)
-  assert.match(byAgent.json().error, /Chỉ chủ dự án/)
   assert.equal((await post('/api/projects/P/tasks', { title: 'Skip review', status: 'done' })).statusCode, 403)
   const approved = await app.inject({ method: 'PATCH', url, payload: approve, headers: { 'x-actor': 'me' } })
   assert.equal(approved.json().result, 'Checked')

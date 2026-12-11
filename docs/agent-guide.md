@@ -109,7 +109,7 @@ curl -fsS -X POST "$base/tasks/VB-1/comments" \
   -d '{"body":"Nên giữ thông báo lỗi bằng tiếng Việt hay song ngữ?","question":true,"options":["Tiếng Việt","Song ngữ"]}'
 ```
 
-Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và kéo sang `done`, hoặc trả lại `in_progress` kèm bình luận nêu điều cần sửa. Chỉ yêu cầu có `X-Actor: me` mới được chuyển task sang `done`; Agent nhận lỗi 403 nếu thử.
+Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và kéo sang `done`, hoặc trả lại `in_progress` kèm bình luận nêu điều cần sửa. Agent tự chuyển task sang `done` được, nhưng chỉ làm vậy khi chủ dự án bảo; mặc định vẫn bàn giao ở `review`. Agent không tạo được task ở sẵn `done` (lỗi 403).
 
 ## Tham chiếu
 
@@ -153,5 +153,5 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 - Mỗi mục lịch sử có `actor`, `kind` (`created`, `updated`, `comment`), `body` và `changes`. Mỗi phần tử của `changes` có `field`, và có thêm `from`, `to` trừ khi trường là `description`, `result` hoặc `verify`. Với `milestone` và `labels`, `from`/`to` là tên (nhiều nhãn nối bằng `, `); chuỗi rỗng nghĩa là không có.
 - Giá trị `me` chỉ người dùng VibeBoard, `agent` chỉ Agent và `unassigned` là chưa giao cho ai.
 - GET /tasks nhận bộ lọc `projectId`, `status`, `assignee`, `updatedSince` (ISO 8601, chỉ lấy task đổi sau thời điểm đó), `milestone` (tên, hoặc `none` cho task chưa có mốc), `label` (lặp lại được, lấy task có ít nhất một nhãn), `dueBefore` (`YYYY-MM-DD`, lấy task có hạn từ ngày đó trở về trước) và `q` (từ khóa tìm trong mã, tiêu đề, mô tả, tên mốc và nhãn, không phân biệt dấu). GET /projects/:id/tasks nhận các bộ lọc đó trừ `projectId`.
-- POST trả 201, GET và PATCH trả 200, DELETE trả 204. Lỗi có dạng `{"error":"..."}`. Mã 400 báo dữ liệu không hợp lệ, 403 báo Agent thử duyệt `done`, 404 báo thiếu bản ghi, 409 báo trùng mã dự án hoặc xung đột phiên bản, 423 báo task đang do một phiên Agent khác làm.
+- POST trả 201, GET và PATCH trả 200, DELETE trả 204. Lỗi có dạng `{"error":"..."}`. Mã 400 báo dữ liệu không hợp lệ, 403 báo thao tác chỉ dành cho chủ bảng, 404 báo thiếu bản ghi, 409 báo trùng mã dự án hoặc xung đột phiên bản, 423 báo task đang do một phiên Agent khác làm.
 - Khi PATCH trả 409, đọc lại task và đối chiếu với thay đổi của người khác trước khi gửi lại. Nếu mất phản hồi của POST, kiểm tra danh sách trong dự án trước khi thử tạo lại.

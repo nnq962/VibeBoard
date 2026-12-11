@@ -16,7 +16,7 @@ export const actorHeader = 'x-actor'
 /** The Agent session making a request, so a task one session works on is not taken by another. */
 export const sessionHeader = 'x-agent-session'
 export const defaultActor = 'agent'
-/** Only the board owner may approve work, so `done` is reserved for this actor. */
+/** The board owner, who decides what is asked for and may do everything on the board. */
 export const ownerActor = 'me'
 
 export const actor = z
