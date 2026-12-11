@@ -12,6 +12,7 @@ import {
   agentHeartbeatSeconds,
   agentSessionId,
   createComment,
+  createContextNote,
   createLabel,
   createMilestone,
   createProject,
@@ -224,6 +225,7 @@ export function buildApp({
   app.get('/api/workspace', async () => ({
     version: packageJson.version,
     projects: store.projects(),
+    contextNotes: store.contextNotes(),
     milestones: store.milestones(),
     labels: store.labels(),
     tasks: store.tasks(),
@@ -271,9 +273,26 @@ export function buildApp({
     reply.code(201).send(store.addProject(createProject.parse(request.body))),
   )
   app.get<ById>('/api/projects/:id', async (request) => store.project(request.params.id))
-  app.patch<ById>('/api/projects/:id', async (request) =>
-    store.editProject(request.params.id, updateProject.parse(request.body)),
+  app.patch<ById>('/api/projects/:id', async (request) => {
+    const changes = updateProject.parse(request.body)
+    if (changes.context !== undefined && actorOf(request) !== ownerActor)
+      throw new StoreError(403, 'Chỉ chủ dự án sửa được bối cảnh. Agent gửi đề xuất tới /context-notes của dự án.')
+    return store.editProject(request.params.id, changes)
+  })
+  app.post<ById>('/api/projects/:id/context-notes', async (request, reply) =>
+    reply
+      .code(201)
+      .send(store.addContextNote(request.params.id, createContextNote.parse(request.body).body, actorOf(request))),
   )
+  app.post<ById>('/api/context-notes/:id/take', async (request) => {
+    ownerOnly(request)
+    return store.takeContextNote(numericId(request.params.id, 'đề xuất'))
+  })
+  app.delete<ById>('/api/context-notes/:id', async (request, reply) => {
+    ownerOnly(request)
+    store.dropContextNote(numericId(request.params.id, 'đề xuất'))
+    return reply.code(204).send()
+  })
   app.delete<ById>('/api/projects/:id', async (request, reply) => {
     store.deleteProject(request.params.id)
     return reply.code(204).send()

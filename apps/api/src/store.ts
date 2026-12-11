@@ -3,7 +3,10 @@ import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
+  addToContext,
   attachmentIds,
+  contextNoteLimits,
+  projectLimits,
   defaultProjectColor,
   exportFormat,
   imageLimits,
@@ -14,6 +17,7 @@ import {
 import type {
   ActivityEvent,
   Attachment,
+  ContextNote,
   Finished,
   FollowUp,
   Handoff,
@@ -151,7 +155,7 @@ export function openStore(filename: string, seedDemo = true) {
     }
   }
 
-  const projectSelect = `SELECT p.id, p.name, p.description, p.repoPath, p.color, p.isDemo, p.createdAt,
+  const projectSelect = `SELECT p.id, p.name, p.description, p.repoPath, p.color, p.isDemo, p.createdAt, p.context,
     m.name AS activeMilestone FROM projects p LEFT JOIN milestones m ON m.id = p.activeMilestoneId`
   // A task with its milestone and labels by name; ids stay inside the store.
   const taskSelect = `SELECT t.*, m.name AS milestone, (
@@ -164,6 +168,11 @@ export function openStore(filename: string, seedDemo = true) {
     const row = db.prepare(`${projectSelect} WHERE p.id = ?`).get(id)
     if (!row) throw new StoreError(404, 'Không tìm thấy dự án.')
     return asProject(row)
+  }
+  function contextNote(id: number) {
+    const row = db.prepare('SELECT * FROM context_notes WHERE id = ?').get(id)
+    if (!row) throw new StoreError(404, 'Không tìm thấy đề xuất, có thể đã được xử lý.')
+    return row as unknown as ContextNote
   }
   function task(id: string) {
     const row = db.prepare(`${taskSelect} WHERE t.id = ?`).get(id)
@@ -587,6 +596,36 @@ export function openStore(filename: string, seedDemo = true) {
         updateClaim(created, true, actor, sessionId)
         return created
       }),
+    contextNotes() {
+      return db.prepare('SELECT * FROM context_notes ORDER BY id').all() as unknown as ContextNote[]
+    },
+    addContextNote(projectId: string, body: string, actor: string) {
+      return transaction(() => {
+        project(projectId)
+        const { count } = db.prepare('SELECT count(*) AS count FROM context_notes WHERE projectId = ?').get(projectId)!
+        if (Number(count) >= contextNoteLimits.perProject)
+          throw new StoreError(409, 'Dự án đã có 20 đề xuất đang chờ. Đợi chủ dự án xem bớt rồi đề xuất tiếp.')
+        return db
+          .prepare('INSERT INTO context_notes (projectId, actor, body, createdAt) VALUES (?, ?, ?, ?) RETURNING *')
+          .get(projectId, actor, body, new Date().toISOString()) as unknown as ContextNote
+      })
+    },
+    /** Adds a suggestion to the project's context and is done with it. */
+    takeContextNote(id: number) {
+      return transaction(() => {
+        const note = contextNote(id)
+        const context = addToContext(project(note.projectId).context, note.body)
+        if (context.length > projectLimits.context)
+          throw new StoreError(400, 'Bối cảnh tối đa 6.000 ký tự. Hãy rút gọn trước khi thêm đề xuất này.')
+        db.prepare('UPDATE projects SET context = ? WHERE id = ?').run(context, note.projectId)
+        db.prepare('DELETE FROM context_notes WHERE id = ?').run(id)
+        return project(note.projectId)
+      })
+    },
+    dropContextNote(id: number) {
+      contextNote(id)
+      db.prepare('DELETE FROM context_notes WHERE id = ?').run(id)
+    },
     storage(): StorageReport {
       const folder = join(dirname(filename), 'backups')
       const inMemory = filename === ':memory:'
@@ -691,6 +730,7 @@ export function openStore(filename: string, seedDemo = true) {
           repoPath: p.repoPath,
           color: p.color,
           activeMilestone: p.activeMilestone,
+          context: p.context,
         },
         milestones: milestones(id).map(({ name, dueDate, closed }) => ({ name, dueDate, closed })),
         labels: labels(id).map(({ name, color }) => ({ name, color })),
@@ -744,6 +784,8 @@ export function openStore(filename: string, seedDemo = true) {
           if (t.milestone) ensureMilestone({ name: t.milestone, ...loose })
           for (const name of t.labels) ensureLabel({ name, color: defaultProjectColor })
         }
+        if (data.project.context && !project(id).context)
+          db.prepare('UPDATE projects SET context = ? WHERE id = ?').run(data.project.context, id)
         if (data.project.activeMilestone && !project(id).activeMilestone)
           db.prepare('UPDATE projects SET activeMilestoneId = ? WHERE id = ?').run(
             milestoneId(id, data.project.activeMilestone),
@@ -869,11 +911,12 @@ export function openStore(filename: string, seedDemo = true) {
     editProject(id: string, { activeMilestone, ...changes }: ProjectPatch) {
       return transaction(() => {
         const p = { ...project(id), ...changes }
-        db.prepare('UPDATE projects SET name=?, description=?, repoPath=?, color=? WHERE id=?').run(
+        db.prepare('UPDATE projects SET name=?, description=?, repoPath=?, color=?, context=? WHERE id=?').run(
           p.name,
           p.description,
           p.repoPath,
           p.color,
+          p.context,
           id,
         )
         if (activeMilestone !== undefined)

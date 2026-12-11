@@ -12,6 +12,7 @@ import { AgentGuide } from '@/features/agent/AgentGuide'
 import { AgentStatus } from '@/features/agent/AgentStatus'
 import { DocsPage } from '@/features/docs/DocsPage'
 import { QuestionCenter } from '@/features/questions/QuestionCenter'
+import { ContextPanel } from '@/features/projects/ContextPanel'
 import { ProjectForm } from '@/features/projects/ProjectForm'
 import { ProjectHeader } from '@/features/projects/ProjectHeader'
 import { Sidebar } from '@/features/shell/Sidebar'
@@ -40,6 +41,7 @@ type Panel =
   | { kind: 'guide' }
   | { kind: 'storage' }
   | { kind: 'system' }
+  | { kind: 'context'; project: Project }
 /** `serial` remounts the panel for each opening; `returnTo` gets focus back when it closes. */
 interface PanelSession {
   panel: Panel
@@ -81,6 +83,7 @@ export function App() {
   // An API older than questions sends none.
   const questions = workspace?.questions ?? []
   const asking = new Set(questions.map((question) => question.taskId))
+  const contextNotes = workspace?.contextNotes ?? []
   const review = locationScope === 'review'
   const docs = locationScope === 'docs'
   const scope = project?.id ?? (review ? 'review' : docs ? 'docs' : 'all')
@@ -237,6 +240,8 @@ export function App() {
                 total={inScope.length}
                 filteredCount={filtering ? tasks.length : undefined}
                 canAdd={projects.length > 0}
+                suggestions={contextNotes.filter((note) => note.projectId === project?.id).length}
+                onContext={() => project && show({ kind: 'context', project })}
                 onSettings={() => show({ kind: 'project', project })}
                 onAdd={() => addTask(review ? 'review' : 'todo')}
               />
@@ -377,6 +382,14 @@ export function App() {
                 navigate(id ?? 'all')
                 toast.add({ type: 'success', title: id ? 'Đã lưu dự án.' : 'Đã xóa dự án.' })
               }}
+            />
+          )}
+          {panel?.kind === 'context' && (
+            <ContextPanel
+              project={projects.find((p) => p.id === panel.project.id) ?? panel.project}
+              notes={contextNotes.filter((note) => note.projectId === panel.project.id)}
+              onChanged={refresh}
+              onClose={closePanel}
             />
           )}
           {panel?.kind === 'system' && <SystemPanel onClose={closePanel} />}

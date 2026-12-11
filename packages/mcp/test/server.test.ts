@@ -58,6 +58,8 @@ test('an Agent finds its project, takes the next task, reads feedback and hands 
     'list_projects',
     'list_tasks',
     'next_task',
+    'project_context',
+    'suggest_context',
     'update_steps',
     'update_task',
     'wait_for_answer',
@@ -593,4 +595,65 @@ test('an Agent may finish a task, but not over unread feedback or while another 
     headers: { 'x-actor': 'claude' },
   })
   assert.equal(made.statusCode, 403)
+})
+
+test('an Agent gets the project context with its task and may only suggest additions', async (t) => {
+  const { client, call } = await connect()
+  t.after(() => client.close())
+  await owner('POST', '/api/projects', { id: 'CTX', name: 'Bối cảnh', repoPath: '/work/ctx' })
+  await owner('POST', '/api/projects/CTX/tasks', { title: 'Việc' })
+  assert.match((await call('project_context', { projectId: 'CTX' })).text, /chưa có bối cảnh/)
+  const claim = async () =>
+    ((await client.callTool({ name: 'claim_task', arguments: { id: 'CTX-1' } })).content as { text: string }[]).map(
+      (part) => part.text,
+    )
+  assert.equal((await claim()).length, 1)
+
+  const patch = (actor: string, context: string) =>
+    app.inject({ method: 'PATCH', url: '/api/projects/CTX', payload: { context }, headers: { 'x-actor': actor } })
+  assert.equal((await patch('claude', 'Của Agent')).statusCode, 403)
+  assert.equal((await patch('me', 'x'.repeat(6001))).statusCode, 400)
+  assert.equal((await patch('me', '## Mục tiêu\n\nBán hàng')).statusCode, 200)
+  assert.match((await claim()).at(-1)!, /Bối cảnh dự án CTX[^]*Bán hàng/)
+  assert.match((await call('project_context', { projectId: 'CTX' })).text, /Bán hàng/)
+  // Listing projects stays short.
+  assert.doesNotMatch((await call('list_projects', { path: '/work/ctx' })).text, /Bán hàng/)
+
+  for (const body of ['Thích màu trầm', '- Chỉ push khi được bảo', '## Thêm\n\nĐoạn dài'])
+    assert.equal((await call('suggest_context', { projectId: 'CTX', body })).error, false)
+  const notes = async () => (await app.inject('/api/workspace')).json().contextNotes as { id: number }[]
+  const [first, second, third] = await notes()
+  const take = (id: number, actor = 'me') =>
+    app.inject({ method: 'POST', url: `/api/context-notes/${id}/take`, headers: { 'x-actor': actor } })
+  assert.equal((await take(first!.id, 'claude')).statusCode, 403)
+  // Nothing changes before the owner says so.
+  assert.doesNotMatch((await call('project_context', { projectId: 'CTX' })).text, /màu trầm/)
+  await take(first!.id)
+  await take(second!.id)
+  await take(third!.id)
+  assert.equal((await take(third!.id)).statusCode, 404)
+  await call('suggest_context', { projectId: 'CTX', body: 'Một điều nữa' })
+  const [fourth, ...rest] = await notes()
+  assert.deepEqual(rest, [])
+  await take(fourth!.id)
+  const { context } = (await app.inject('/api/projects/CTX')).json()
+  assert.equal(
+    context,
+    '## Mục tiêu\n\nBán hàng\n\n## Ghi nhớ\n\n- Thích màu trầm\n- Chỉ push khi được bảo\n- Một điều nữa\n\n## Thêm\n\nĐoạn dài',
+  )
+  await call('suggest_context', { projectId: 'CTX', body: 'Bỏ đi' })
+  const [dropped] = await notes()
+  assert.equal((await owner('DELETE', '/api/context-notes/' + dropped!.id)).statusCode, 204)
+
+  // One too long to fit stays a suggestion.
+  await patch('me', 'x'.repeat(5990))
+  await call('suggest_context', { projectId: 'CTX', body: 'Không còn chỗ cho câu này' })
+  const [left] = await notes()
+  assert.equal((await take(left!.id)).statusCode, 400)
+  assert.equal((await notes()).length, 1)
+
+  const file = (await app.inject('/api/projects/CTX/export')).json()
+  await owner('POST', '/api/projects', { id: 'CTY', name: 'Bản sao' })
+  assert.equal((await owner('POST', '/api/projects/CTY/import', file)).statusCode, 201)
+  assert.equal((await app.inject('/api/projects/CTY')).json().context, 'x'.repeat(5990))
 })

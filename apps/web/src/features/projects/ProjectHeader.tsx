@@ -2,7 +2,7 @@ import type { Project } from '@vibeboard/contracts'
 import { ProjectMark } from '@/components/app/presentation'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
-import { AddIcon, BoardIcon, ReviewIcon, SettingsIcon } from '@/icons'
+import { AddIcon, BoardIcon, GuideIcon, ReviewIcon, SettingsIcon } from '@/icons'
 
 /** The current workspace and its progress, with actions kept together at the edge. */
 export function ProjectHeader({
@@ -13,6 +13,8 @@ export function ProjectHeader({
   total,
   filteredCount,
   canAdd,
+  suggestions,
+  onContext,
   onSettings,
   onAdd,
 }: {
@@ -23,6 +25,9 @@ export function ProjectHeader({
   total: number
   filteredCount?: number
   canAdd: boolean
+  /** How many things Agents suggest for the project's context. */
+  suggestions: number
+  onContext: () => void
   onSettings: () => void
   onAdd: () => void
 }) {
@@ -73,6 +78,22 @@ export function ProjectHeader({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        {project && (
+          <Button
+            variant="outline"
+            aria-label={'Bối cảnh dự án' + (suggestions ? `, ${suggestions} đề xuất` : '')}
+            title="Điều mọi Agent cần biết về dự án"
+            onClick={onContext}
+          >
+            <GuideIcon />
+            <span className="hidden sm:inline">Bối cảnh</span>
+            {suggestions > 0 && (
+              <span className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-amber-100 px-1 text-xs text-amber-900 tabular-nums dark:bg-amber-950 dark:text-amber-200">
+                {suggestions}
+              </span>
+            )}
+          </Button>
+        )}
         {project && (
           <Button variant="outline" size="icon" title="Cài đặt dự án" aria-label="Cài đặt dự án" onClick={onSettings}>
             <SettingsIcon />

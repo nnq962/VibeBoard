@@ -8,6 +8,7 @@ import {
   assignees,
   labelLimits,
   milestoneLimits,
+  contextNoteLimits,
   nameKey,
   priorities,
   projectColors,
@@ -16,6 +17,7 @@ import {
   stepLimits,
   taskLimits,
   type FollowUp,
+  type ContextNote,
   type Label,
   type Milestone,
   type Priority,
@@ -31,9 +33,10 @@ export type Options = ClientOptions
 const instructions = `VibeBoard là bảng công việc chung giữa chủ dự án và Agent. Quy trình:
 1. Tìm dự án: list_projects với path là thư mục đang làm việc. Kết quả có mốc đang làm (activeMilestone), các mốc đang mở và các nhãn của dự án. Nếu chưa có dự án nào khớp, hỏi chủ dự án trước khi tạo.
 2. Lấy việc: next_task (ưu tiên việc bị trả lại hoặc có góp ý mới, rồi việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. get_task và claim_task kèm cả ảnh trong task. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
-3. claim_task trước khi bắt tay vào làm; task mà phiên Agent khác đang làm thì không nhận được, hãy chọn việc khác. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới. Việc có từ 3 bước trở lên thì update_steps ngay sau khi nhận, rồi cập nhật lại mỗi khi xong một bước; task đã có sẵn steps thì làm tiếp từ bước chưa xong.
+3. claim_task trước khi bắt tay vào làm; task mà phiên Agent khác đang làm thì không nhận được, hãy chọn việc khác. Kết quả kèm bối cảnh dự án do chủ dự án viết; làm theo nó. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới. Việc có từ 3 bước trở lên thì update_steps ngay sau khi nhận, rồi cập nhật lại mỗi khi xong một bước; task đã có sẵn steps thì làm tiếp từ bước chưa xong.
 4. Trong lúc làm, add_comment để ghi lại quyết định quan trọng. Khi cần chủ dự án trả lời mới làm tiếp được, add_comment với question: true (kèm options nếu có sẵn vài phương án), rồi gọi ngay wait_for_answer để chờ và làm tiếp khi có câu trả lời; đừng kết thúc lượt.
 5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Việc sửa giao diện thì kèm ảnh chụp kết quả qua images. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
+Khi chủ dự án nói ra yêu cầu, sở thích hay quyết định mà phiên sau cũng cần biết và repo không ghi, suggest_context một câu ngắn. Làm việc không qua task thì đọc project_context trước.
 Mặc định để chủ dự án duyệt sang done. Chỉ tự chuyển sang done (update_task với status done, kèm result) khi chủ dự án bảo bạn tự hoàn tất task đó. Khi một thao tác báo xung đột phiên bản, đọc lại task bằng get_task rồi quyết định có gửi lại hay không.`
 
 const priorityRank: Record<Priority, number> = { high: 0, normal: 1, low: 2 }
@@ -87,6 +90,10 @@ const planningFields = {
     .describe('Tên các nhãn có sẵn trong dự án (xem list_labels); thay toàn bộ nhãn hiện có, [] để gỡ hết'),
   dueDate: day.nullable().optional().describe('Hạn chót YYYY-MM-DD; null để bỏ hạn'),
   verify: z.string().max(taskLimits.verify).optional().describe('Các bước chủ dự án làm để tự kiểm tra kết quả'),
+}
+
+function contextText({ id, name, context }: Project) {
+  return `Bối cảnh dự án ${id} (${name}), do chủ dự án viết. Làm theo trừ khi task nói khác:\n\n${context.trim()}`
 }
 
 function text(value: unknown, note?: string): CallToolResult {
@@ -179,7 +186,8 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
     },
     async ({ path }) => {
       const projects = await Promise.all(
-        (await call<Project[]>('/projects')).map(async (project) => {
+        // The context can be long; project_context and claim_task give it where it is needed.
+        (await call<Project[]>('/projects')).map(async ({ context: _context, ...project }) => {
           const [milestones, labels] = await Promise.all([
             call<Milestone[]>(`/projects/${project.id}/milestones`),
             call<Label[]>(`/projects/${project.id}/labels`),
@@ -203,6 +211,39 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
             `Không dự án nào có repoPath chứa ${target}. Đây là tất cả dự án; hỏi chủ dự án nên dùng dự án nào.`,
           )
     },
+  )
+
+  tool(
+    'project_context',
+    {
+      title: 'Bối cảnh dự án',
+      description:
+        'Đọc bối cảnh của dự án do chủ dự án viết: mục tiêu, yêu cầu, điều đã chốt. claim_task đã kèm sẵn; dùng tool này khi làm việc mà không nhận task.',
+      inputSchema: { projectId },
+      readOnly: true,
+    },
+    async ({ projectId }) => {
+      const project = await call<Project>('/projects/' + projectId)
+      return text(project.context?.trim() ? contextText(project) : `Dự án ${project.id} chưa có bối cảnh.`)
+    },
+  )
+
+  tool(
+    'suggest_context',
+    {
+      title: 'Đề xuất bối cảnh',
+      description:
+        'Đề xuất điều mọi phiên sau nên biết về dự án; chủ dự án duyệt mới được lưu vào bối cảnh. Chỉ đề xuất mục tiêu, yêu cầu, sở thích, quyết định chủ dự án đã nói mà repo không ghi. Đừng đề xuất điều đọc code là biết, hay điều chỉ đúng với một task. Mỗi lần một ý, một câu ngắn; chỉ viết bản nháp dài khi chủ dự án bảo.',
+      inputSchema: {
+        projectId,
+        body: z.string().min(1).max(contextNoteLimits.body).describe('Điều cần nhớ, viết tự đủ nghĩa; Markdown được'),
+      },
+    },
+    async ({ projectId, body }) =>
+      text(
+        await call<ContextNote>(`/projects/${projectId}/context-notes`, 'POST', { body }),
+        'Đã gửi đề xuất. Chủ dự án duyệt thì các phiên sau mới thấy.',
+      ),
   )
 
   tool(
@@ -379,7 +420,12 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
       const current = await call<Task>('/tasks/' + id)
       if (current.status === 'done') throw new VibeBoardError(`${id} đã hoàn tất. Hỏi chủ dự án trước khi mở lại.`, 409)
       await change(id, { status: 'in_progress', assignee: 'agent', comment }, current.version)
-      return withImages(await withHistory(id))
+      const [result, project] = await Promise.all([
+        withHistory(id).then(withImages),
+        call<Project>('/projects/' + current.projectId),
+      ])
+      if (project.context?.trim()) result.content.push({ type: 'text', text: contextText(project) })
+      return result
     },
   )
 

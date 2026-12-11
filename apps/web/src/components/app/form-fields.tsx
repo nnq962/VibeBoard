@@ -14,6 +14,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui
 import { ImageThumb } from '@/components/app/ImageThumb'
 import { CloseIcon, ErrorIcon, UploadIcon } from '@/icons'
 import { messageOf, uploadImage } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import {
   Select,
   SelectContent,
@@ -154,11 +155,14 @@ export function Textarea({
   limit,
   trimCount,
   images,
+  tall,
   ...props
 }: TextFieldProps & {
   trimCount?: boolean
   /** Takes images pasted, dropped or chosen, uploads them and puts their Markdown in the text. */
   images?: boolean
+  /** For a page of text rather than a few lines. */
+  tall?: boolean
 } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, keyof TextFieldProps>) {
   const control = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -265,7 +269,10 @@ export function Textarea({
                   if (files.length) void attach(files)
                 },
               } satisfies TextareaHTMLAttributes<HTMLTextAreaElement>))}
-            className="max-h-64 resize-y text-foreground data-dropping:border-ring data-dropping:ring-3 data-dropping:ring-ring/50"
+            className={cn(
+              'max-h-64 resize-y text-foreground data-dropping:border-ring data-dropping:ring-3 data-dropping:ring-ring/50',
+              tall && 'max-h-[70dvh] min-h-80',
+            )}
             value={text}
             required={required}
             onChange={(event) => change(joinImages(event.target.value, attached))}

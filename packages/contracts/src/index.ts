@@ -6,7 +6,7 @@ export const assignees = ['unassigned', 'me', 'agent'] as const
 export const defaultProjectColor = 'neutral'
 export const projectColors = [defaultProjectColor, 'violet', 'blue', 'teal', 'orange', 'rose'] as const
 
-export const projectLimits = { name: 80, id: 8, description: 500, repoPath: 1024 } as const
+export const projectLimits = { name: 80, id: 8, description: 500, repoPath: 1024, context: 6000 } as const
 export const milestoneLimits = { name: 40 } as const
 export const labelLimits = { name: 24, perTask: 20 } as const
 export const taskLimits = { title: 160, description: 32000, result: 32000, verify: 8000, comment: 8000 } as const
@@ -78,6 +78,28 @@ const taskSteps = z
 /** All of a task's steps, in order; the list replaces the one before. */
 export const updateSteps = z.strictObject({ steps: taskSteps })
 export type TaskStep = z.output<typeof taskSteps>[number]
+
+export const contextNoteLimits = { body: 4000, perProject: 20 } as const
+export const createContextNote = z.strictObject({
+  body: z.string().trim().min(1, 'Nhập nội dung đề xuất.').max(contextNoteLimits.body, 'Đề xuất tối đa 4.000 ký tự.'),
+})
+
+const notesHeading = '## Ghi nhớ'
+/** A project's context with a suggestion added: a single line as a point under "Ghi nhớ", anything longer at the end. */
+export function addToContext(context: string, note: string) {
+  const text = context.trimEnd()
+  if (note.includes('\n') || note.startsWith('#')) return text + (text && '\n\n') + note
+  const point = '- ' + note.replace(/^[-*]\s+/, '')
+  const lines = text.split('\n')
+  const heading = lines.findIndex((line) => line.trim() === notesHeading)
+  if (heading < 0) return text + (text && '\n\n') + notesHeading + '\n\n' + point
+  let end = lines.findIndex((line, index) => index > heading && /^#{1,2} /.test(line))
+  if (end < 0) end = lines.length
+  while (!lines[end - 1]!.trim()) end--
+  const before = lines.slice(0, end)
+  if (end === heading + 1) before.push('')
+  return [...before, point, ...lines.slice(end)].join('\n')
+}
 
 /** How many days a finished task may be kept before it is deleted on its own. */
 export const retentionChoices = [30, 90, 180, 365] as const
@@ -235,6 +257,8 @@ export const updateProject = projectFields
   .extend({
     /** Name of the milestone the project is working towards now, or null for none. */
     activeMilestone: milestoneName.nullable().optional(),
+    /** What every Agent should know about the project. Only the owner writes it. */
+    context: z.string().max(projectLimits.context, 'Bối cảnh tối đa 6.000 ký tự.').optional(),
   })
   .refine((p) => Object.keys(p).length > 0, 'Cần ít nhất một thay đổi.')
 
@@ -337,6 +361,7 @@ export const projectExport = z.object({
     repoPath: z.string().default(''),
     color: z.enum(projectColors).default(defaultProjectColor),
     activeMilestone: milestoneName.nullable().default(null),
+    context: z.string().max(projectLimits.context).default(''),
   }),
   milestones: z
     .array(
@@ -385,6 +410,17 @@ export interface Project extends ProjectInput {
   createdAt: string
   /** Name of the milestone the project is working towards now. */
   activeMilestone: string | null
+  /** What every Agent should know about the project, as Markdown. */
+  context: string
+}
+
+/** Something an Agent suggests adding to a project's context, until the owner takes or drops it. */
+export interface ContextNote {
+  id: number
+  projectId: string
+  actor: string
+  body: string
+  createdAt: string
 }
 
 export interface Milestone {
@@ -576,6 +612,8 @@ export interface Workspace {
   /** The version of the server. */
   version: string
   projects: Project[]
+  /** Suggestions waiting for the owner, oldest first. */
+  contextNotes: ContextNote[]
   /** Milestones of every project, in each project's order. */
   milestones: Milestone[]
   /** Labels of every project, by name. */

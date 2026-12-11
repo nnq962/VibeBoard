@@ -19,6 +19,8 @@ Nếu công cụ Agent hỗ trợ MCP, dùng server `vibeboard` thay cho các l�
 | `hand_off` | Ghi `result` và `verify`, rồi chuyển sang review; `images` đính kèm ảnh kết quả từ đường dẫn trên máy; bị từ chối khi chủ dự án có góp ý mà phiên này chưa đọc (gọi `get_task` rồi bàn giao lại) |
 | `add_comment` | Ghi chú mà không đổi task, đính ảnh được qua `images`; kèm `question: true` khi cần chủ dự án trả lời mới làm tiếp được, và `options` là các phương án để bấm chọn |
 | `wait_for_answer` | Đứng chờ chủ dự án trả lời các câu hỏi đang mở của task, rồi trả về câu trả lời để làm tiếp; hết giờ thì gọi lại |
+| `project_context` | Đọc bối cảnh dự án do chủ dự án viết; `claim_task` đã kèm sẵn |
+| `suggest_context` | Đề xuất điều mọi phiên sau nên biết; chủ dự án duyệt mới được lưu |
 | `create_task`, `create_project` | Tạo task hoặc dự án mới |
 
 Khi công cụ Agent mở phiên, MCP server báo về bảng mỗi 30 giây kèm tên Agent, tên công cụ và thư mục đang làm. Header của bảng hiện Agent nào đang kết nối và đang làm task nào; phiên biến mất khi công cụ đóng hoặc sau 75 giây không báo.
@@ -124,6 +126,8 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 | GET, POST | /projects/:id/labels | Liệt kê nhãn, hoặc tạo nhãn với `name` và `color` |
 | PATCH, DELETE | /labels/:id | Đổi tên, màu, hoặc xóa nhãn khỏi mọi task |
 | GET, POST | /projects/:id/tasks | Liệt kê hoặc tạo task trong dự án |
+| POST | /projects/:id/context-notes | Đề xuất thêm vào bối cảnh dự án với `body` (tối đa 4.000 ký tự, 20 đề xuất chờ mỗi dự án) |
+| POST, DELETE | /context-notes/:id/take, /context-notes/:id | Lưu đề xuất vào bối cảnh, hoặc bỏ; chỉ chủ bảng |
 | GET | /projects/:id/export | Tệp JSON của dự án: mốc, nhãn, task, lịch sử và ảnh (`format: "vibeboard-project"`, `version: 1`) |
 | POST | /projects/:id/import | Nhập tệp xuất vào dự án chưa có task; chỉ chủ bảng (`X-Actor: me`), Agent nhận 403, dự án đã có task trả 409 |
 | GET | /tasks | Liệt kê task trên nhiều dự án |
@@ -151,7 +155,7 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 
 - Mã dự án dài 1–8 ký tự, bắt đầu bằng chữ cái, phần còn lại là chữ cái hoặc chữ số. VibeBoard chuẩn hóa thành chữ hoa. Có thể thêm `description`, `repoPath` và `color` (`neutral` mặc định, `violet`, `blue`, `teal`, `orange`, `rose`).
 - Task cần `title`. Các trường tùy chọn gồm `description`, `result`, `verify` (tối đa 8.000 ký tự), `status` (`todo`, `in_progress`, `review`, `done`), `assignee` (`unassigned`, `me`, `agent`), `priority` (`low`, `normal`, `high`), `milestone` (tên mốc hoặc `null`), `labels` (mảng tên nhãn, tối đa 20) và `dueDate` (`YYYY-MM-DD` hoặc `null`).
-- Mốc và nhãn thuộc từng dự án, gửi và nhận bằng tên, không phân biệt hoa thường. Tên chưa có trong dự án của task bị từ chối với mã 400 kèm danh sách tên hợp lệ; API không tự tạo mốc hay nhãn. Tên mốc tối đa 40 ký tự, tên nhãn tối đa 24 ký tự, không trùng trong một dự án. PATCH /projects/:id nhận `activeMilestone` (tên mốc hoặc `null`) để đặt mốc đang làm.
+- Mốc và nhãn thuộc từng dự án, gửi và nhận bằng tên, không phân biệt hoa thường. Tên chưa có trong dự án của task bị từ chối với mã 400 kèm danh sách tên hợp lệ; API không tự tạo mốc hay nhãn. Tên mốc tối đa 40 ký tự, tên nhãn tối đa 24 ký tự, không trùng trong một dự án. `context` của dự án là bối cảnh dạng Markdown, tối đa 6.000 ký tự, chỉ chủ bảng sửa được qua PATCH. PATCH /projects/:id nhận `activeMilestone` (tên mốc hoặc `null`) để đặt mốc đang làm.
 - PATCH /tasks/:id nhận thêm `comment` (tối đa 8.000 ký tự) và `placeBefore`: mã task mà task này sẽ đứng ngay trước trong cột Kanban (cột mới nếu đổi `status`), hoặc `null` để xếp cuối cột. Chỉ đổi chỗ trong cột thì task không tăng phiên bản và không ghi lịch sử. Đổi `status` mà không kèm `placeBefore` thì task lên đầu cột mới. Mỗi task có `rank`: số nhỏ đứng trước. Bình luận gửi riêng cần `body` không rỗng.
 - Mỗi mục lịch sử có `actor`, `kind` (`created`, `updated`, `comment`), `body` và `changes`. Mỗi phần tử của `changes` có `field`, và có thêm `from`, `to` trừ khi trường là `description`, `result` hoặc `verify`. Với `milestone` và `labels`, `from`/`to` là tên (nhiều nhãn nối bằng `, `); chuỗi rỗng nghĩa là không có.
 - Giá trị `me` chỉ người dùng VibeBoard, `agent` chỉ Agent và `unassigned` là chưa giao cho ai.

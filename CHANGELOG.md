@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.19.0 · 2026-12-11
+
+- Mỗi dự án có trang Bối cảnh để ghi điều mọi Agent cần biết: mục tiêu, yêu cầu, điều đã chốt. Agent đọc phần này mỗi khi nhận việc, và chỉ đề xuất thêm được; bạn duyệt mới lưu.
+
 ## 1.18.4 · 2026-12-11
 
 - Bỏ dải nền trắng sau tay kéo trong logs và khối mã, kể cả khi hệ thống luôn hiển thị thanh cuộn.

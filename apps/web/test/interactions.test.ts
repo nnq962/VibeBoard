@@ -2522,3 +2522,44 @@ test('the system panel shows how the board runs, and a page left open offers to 
   await page.waitForTimeout(300)
   assert.deepEqual(posted, ['/api/system/update', '/api/system/restart'])
 })
+
+test('the owner writes a project context and keeps or drops what Agents suggest', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'BC', name: 'Có bối cảnh' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/BC' }))
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#BC')
+  const button = page.getByRole('button', { name: /^Bối cảnh dự án/ })
+  await button.click()
+  const panel = page.getByRole('dialog', { name: 'Bối cảnh dự án', exact: true })
+  await panel.getByRole('button', { name: 'Viết bối cảnh' }).click()
+  const box = panel.getByRole('textbox', { name: 'Nội dung' })
+  assert.match(await box.inputValue(), /## Mục tiêu/)
+  await box.fill('## Mục tiêu\n\nBán **hàng**')
+  // Leaving with unsaved text asks first.
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Tiếp tục sửa' }).click()
+  await panel.getByRole('button', { name: 'Lưu bối cảnh' }).click()
+  await panel.locator('strong').getByText('hàng').waitFor()
+  assert.equal((await app.inject('/api/projects/BC')).json().context, '## Mục tiêu\n\nBán **hàng**')
+
+  for (const body of ['Giữ lại', 'Bỏ đi'])
+    await app.inject({
+      method: 'POST',
+      url: '/api/projects/BC/context-notes',
+      payload: { body },
+      headers: { 'x-actor': 'codex' },
+    })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const suggestions = panel.getByRole('region', { name: 'Đề xuất từ Agent' }).getByRole('listitem')
+  await suggestions.nth(1).waitFor()
+  assert.equal(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+  await suggestions.filter({ hasText: 'Giữ lại' }).getByRole('button', { name: 'Lưu vào bối cảnh' }).click()
+  await panel.getByRole('region', { name: 'Nội dung bối cảnh' }).getByText('Giữ lại').waitFor()
+  await suggestions.filter({ hasText: 'Bỏ đi' }).getByRole('button', { name: 'Bỏ', exact: true }).click()
+  await panel.getByRole('region', { name: 'Đề xuất từ Agent' }).waitFor({ state: 'detached' })
+  assert.equal(
+    (await app.inject('/api/projects/BC')).json().context,
+    '## Mục tiêu\n\nBán **hàng**\n\n## Ghi nhớ\n\n- Giữ lại',
+  )
+})
