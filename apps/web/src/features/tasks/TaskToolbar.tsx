@@ -154,6 +154,7 @@ export function TaskToolbar({
         <InputGroupInput
           ref={searchRef}
           type="search"
+          className="[&::-webkit-search-cancel-button]:hidden"
           aria-label="Tìm công việc"
           placeholder="Tìm công việc…"
           value={search}

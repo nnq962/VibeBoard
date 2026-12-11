@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.15.2 · 2026-12-11
+
+- Ô tìm công việc chỉ hiển thị một nút xóa khi nhập từ khóa.
+
 ## 1.15.1 · 2026-12-11
 
 - Ảnh đính kèm gọn hơn: khi soạn chỉ thấy ảnh nhỏ dưới ô nhập, có nút bỏ ảnh, không còn đoạn mã trong chữ. Trong công việc, bình luận và câu hỏi, ảnh hiện cùng một cỡ nhỏ; bấm vào để xem lớn.
