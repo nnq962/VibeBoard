@@ -537,3 +537,14 @@ textarea,
     stroke-dashoffset: -100;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .copilot-working {
+    animation: copilot-hover 1.8s ease-in-out infinite;
+  }
+}
+@keyframes copilot-hover {
+  50% {
+    transform: translateY(-1.5px) rotate(-6deg);
+  }
+}

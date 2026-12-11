@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.17.0 · 2026-12-11
+
+- Thẻ Kanban hiển thị Clawd cam, Codex xanh và robot GitHub Copilot. Mascot chuyển động khi Agent đang làm việc và đứng yên khi chờ phản hồi hoặc bật giảm chuyển động.
+
 ## 1.16.0 · 2026-12-11
 
 - Agent chuyển được công việc sang Hoàn tất khi bạn bảo. Mặc định Agent vẫn bàn giao qua Chờ duyệt, và không hoàn tất được khi còn góp ý của bạn chưa đọc.

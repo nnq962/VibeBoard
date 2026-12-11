@@ -1,0 +1,7 @@
+Clawd working animation: resized from Anthropic's Clawd-Waving.gif.
+https://claude.ai/images/clawd/core/Clawd-Waving.gif
+
+Codex companion: frames from OpenAI's built-in Codex pet.
+https://persistent.oaistatic.com/codex/pets/v1/codex-spritesheet-v4.webp
+
+The Copilot robot uses the existing GitHub Copilot artwork credited in lobe-icons.txt.

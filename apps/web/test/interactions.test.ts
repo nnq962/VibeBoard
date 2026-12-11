@@ -331,7 +331,11 @@ test('the header shows which Agent is connected and what it works on, and opens 
   await page.getByRole('button', { name: 'Trạng thái Agent: claude đang làm LIVE-1' }).waitFor()
   // The header identifies the connected Agent while its card keeps the animated working mark.
   await status.locator('[data-agent-logo="claudecode-color"]').waitFor()
-  await page.locator('[data-task="LIVE-1"] [data-motion-icon="agentWorking"] svg').waitFor()
+  const mascot = page.locator('[data-task="LIVE-1"] [data-agent-avatar] img')
+  await page.waitForFunction(
+    (img) => img.currentSrc.includes('clawd-working'),
+    (await mascot.elementHandle()) as import('playwright').ElementHandle<HTMLImageElement>,
+  )
   assert.equal(await page.locator('[data-task="LIVE-1"]').getByText('claude đang làm').count(), 1)
   // The card it works on stands out with a light running round its edge; no other card does.
   await page.locator('[data-task="LIVE-1"][data-working]').waitFor()
@@ -357,6 +361,7 @@ test('the header shows which Agent is connected and what it works on, and opens 
   }, startOffset)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   assert.equal(await stroke.evaluate((el) => getComputedStyle(el).animationName), 'none')
+  assert.equal(await mascot.evaluate((img: HTMLImageElement) => img.currentSrc.includes('clawd-working')), false)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
 
   await status.click()

@@ -2,7 +2,7 @@ import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { shortDate } from '@/lib/time'
 import { isAgent } from './ActorName'
-import { AgentAvatar } from './AgentAvatar'
+import { AgentAvatar, type MascotState } from './AgentAvatar'
 import type { Assignee, Priority, ProjectColor, Status } from '@vibeboard/contracts'
 import { AgentIcon, CheckIcon, ClockIcon, FolderIcon, ReviewIcon, TodoIcon, UnassignedIcon, UserIcon } from '@/icons'
 
@@ -111,11 +111,11 @@ export function OwnerMark({ assignee }: { assignee: Assignee }) {
 }
 
 /** Who the task is assigned to. For an Agent task, `actor` names the Agent that last touched it, e.g. claude. */
-export function Owner({ assignee, actor }: { assignee: Assignee; actor?: string }) {
+export function Owner({ assignee, actor, mascot }: { assignee: Assignee; actor?: string; mascot?: MascotState }) {
   const named = assignee === 'agent' && actor && isAgent(actor)
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-      {named ? <AgentAvatar actor={actor} /> : <OwnerMark assignee={assignee} />}
+      {named ? <AgentAvatar actor={actor} mascot={mascot} /> : <OwnerMark assignee={assignee} />}
       <span className={cn('truncate', named && 'font-medium text-foreground')}>
         {named ? actor : assigneeNames[assignee]}
       </span>

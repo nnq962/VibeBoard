@@ -1,3 +1,6 @@
+import clawdWorking from '@/assets/agents/mascots/clawd-working.webp'
+import codexWorking from '@/assets/agents/mascots/codex-working.webp'
+import codexIdle from '@/assets/agents/mascots/codex-idle.webp'
 import { AgentIcon } from '@/icons'
 import { cn } from '@/lib/utils'
 
@@ -6,6 +9,8 @@ const logos = import.meta.glob<string>('../../assets/agents/*.svg', {
   query: '?no-inline',
   import: 'default',
 })
+
+const movingImages: Partial<Record<string, string>> = { 'claudecode-color': clawdWorking, 'codex-color': codexWorking }
 
 const fallbackTones = [
   'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200',
@@ -49,12 +54,14 @@ function fallbackTone(actor: string) {
 }
 
 /** Logos are bundled with the board and the actor's adjacent label supplies the accessible name. */
-export function AgentAvatar({ actor, className }: { actor: string; className?: string }) {
+export type MascotState = 'working' | 'idle'
+export function AgentAvatar({ actor, className, mascot }: { actor: string; className?: string; mascot?: MascotState }) {
   const key = actor
     .trim()
     .toLowerCase()
     .replace(/[\s_-]+/g, '')
   const brand = byActor.get(key)
+  const workingImage = brand && mascot === 'working' ? movingImages[brand.logo] : undefined
   return (
     <span
       aria-hidden
@@ -66,13 +73,22 @@ export function AgentAvatar({ actor, className }: { actor: string; className?: s
       )}
     >
       {brand ? (
-        <img
-          alt=""
-          draggable={false}
-          data-agent-logo={brand.logo}
-          src={logos['../../assets/agents/' + brand.logo + '.svg']}
-          className={cn('size-full object-contain', !brand.logo.endsWith('-color') && 'dark:invert')}
-        />
+        <picture className="block size-full">
+          {workingImage && <source media="(prefers-reduced-motion: no-preference)" srcSet={workingImage} />}
+          <img
+            alt=""
+            draggable={false}
+            data-agent-logo={brand.logo}
+            src={
+              mascot && brand.logo === 'codex-color' ? codexIdle : logos['../../assets/agents/' + brand.logo + '.svg']
+            }
+            className={cn(
+              'size-full object-contain',
+              !brand.logo.endsWith('-color') && 'dark:invert',
+              mascot === 'working' && brand.logo === 'githubcopilot' && 'copilot-working',
+            )}
+          />
+        </picture>
       ) : (
         <AgentIcon className="size-3/4" />
       )}

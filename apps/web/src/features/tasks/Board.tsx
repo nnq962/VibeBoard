@@ -1,5 +1,4 @@
 // Drag behavior adapted from the Astryx Kanban template. See apps/web/licenses/kanban-drag.txt.
-import { MotionIcon } from '@/components/app/MotionIcon'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { DragDropProvider, KeyboardSensor, PointerSensor, useDraggable, useDroppable } from '@dnd-kit/react'
 import { Feedback } from '@dnd-kit/dom'
@@ -209,18 +208,8 @@ function TaskCard({
         {task.status !== 'done' && <StepProgress task={task} />}
       </CardHeader>
       <CardContent className="mt-auto flex items-center gap-2">
-        <Owner assignee={task.assignee} actor={task.updatedBy} />
-        {working && (
-          <span
-            data-working-badge
-            title={task.updatedBy + ' đang làm công việc này'}
-            className="inline-grid size-5 shrink-0 place-items-center rounded-full bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300"
-          >
-            {/* Lanes are narrow: the icon alone leaves room for the Agent's name beside it. */}
-            <MotionIcon name="agentWorking" mode="loop" className="size-3.5" />
-            <span className="sr-only">{task.updatedBy} đang làm</span>
-          </span>
-        )}
+        <Owner assignee={task.assignee} actor={task.updatedBy} mascot={working ? 'working' : 'idle'} />
+        {working && <span className="sr-only">{task.updatedBy} đang làm</span>}
         <time
           dateTime={task.updatedAt}
           title={'Cập nhật ' + new Date(task.updatedAt).toLocaleString('vi')}
@@ -325,7 +314,12 @@ function Lane({
               returned={returns.get(task.id)}
               question={questions.get(task.id)}
               flash={flashing.has(task.id)}
-              working={task.status === 'in_progress' && connected.has(task.updatedBy)}
+              working={
+                task.status === 'in_progress' &&
+                task.assignee === 'agent' &&
+                connected.has(task.updatedBy) &&
+                !questions.has(task.id)
+              }
               labels={labels}
               onOpen={onOpen}
             />
