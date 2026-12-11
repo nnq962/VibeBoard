@@ -27,6 +27,7 @@ import {
   updateLabel,
   updateMilestone,
   updateProject,
+  updateSteps,
   updateStorage,
   updateTask,
 } from '@vibeboard/contracts'
@@ -98,6 +99,9 @@ export function buildApp({
   /** Keeps a task that a connected Agent session is working on from being taken or moved by anyone but it or the owner. */
   function claimGuard(id: string, changes: { status?: Status; assignee?: string }, request: FastifyRequest) {
     if (changes.status === undefined && changes.assignee === undefined) return
+    holderOnly(id, request)
+  }
+  function holderOnly(id: string, request: FastifyRequest) {
     if (actorOf(request) === ownerActor) return
     const claim = heldElsewhere(id, request)
     if (!claim) return
@@ -286,6 +290,11 @@ export function buildApp({
     if (open.length) standingBy.set(id, Date.now())
     else standingBy.delete(id)
     return { open: open.length }
+  })
+  app.put<ById>('/api/tasks/:id/steps', async (request) => {
+    const { steps } = updateSteps.parse(request.body)
+    holderOnly(request.params.id, request)
+    return store.setSteps(request.params.id, steps)
   })
   app.get<ById>('/api/tasks/:id/events', async (request) => store.events(request.params.id))
   app.post<ById>('/api/tasks/:id/comments', async (request, reply) => {

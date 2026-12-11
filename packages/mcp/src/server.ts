@@ -13,6 +13,7 @@ import {
   projectColors,
   questionLimits,
   statuses,
+  stepLimits,
   taskLimits,
   type FollowUp,
   type Label,
@@ -30,7 +31,7 @@ export type Options = ClientOptions
 const instructions = `VibeBoard là bảng công việc chung giữa chủ dự án và Agent. Quy trình:
 1. Tìm dự án: list_projects với path là thư mục đang làm việc. Kết quả có mốc đang làm (activeMilestone), các mốc đang mở và các nhãn của dự án. Nếu chưa có dự án nào khớp, hỏi chủ dự án trước khi tạo.
 2. Lấy việc: next_task (ưu tiên việc bị trả lại hoặc có góp ý mới, rồi việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. get_task và claim_task kèm cả ảnh trong task. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
-3. claim_task trước khi bắt tay vào làm; task mà phiên Agent khác đang làm thì không nhận được, hãy chọn việc khác. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới.
+3. claim_task trước khi bắt tay vào làm; task mà phiên Agent khác đang làm thì không nhận được, hãy chọn việc khác. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới. Việc có từ 3 bước trở lên thì update_steps ngay sau khi nhận, rồi cập nhật lại mỗi khi xong một bước; task đã có sẵn steps thì làm tiếp từ bước chưa xong.
 4. Trong lúc làm, add_comment để ghi lại quyết định quan trọng. Khi cần chủ dự án trả lời mới làm tiếp được, add_comment với question: true (kèm options nếu có sẵn vài phương án), rồi gọi ngay wait_for_answer để chờ và làm tiếp khi có câu trả lời; đừng kết thúc lượt.
 5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Việc sửa giao diện thì kèm ảnh chụp kết quả qua images. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
 Chỉ chủ dự án được duyệt sang done. Khi một thao tác báo xung đột phiên bản, đọc lại task bằng get_task rồi quyết định có gửi lại hay không.`
@@ -408,6 +409,33 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
   )
 
   tool(
+    'update_steps',
+    {
+      title: 'Cập nhật các bước',
+      description:
+        'Chia task thành các bước và đánh dấu bước đã xong, để chủ dự án thấy tiến độ (ví dụ 3/5) trên thẻ. Gửi cả danh sách theo thứ tự làm; danh sách này thay danh sách cũ. Gọi lại ngay khi xong mỗi bước. Không tăng phiên bản, không ghi lịch sử.',
+      inputSchema: {
+        id: taskId,
+        steps: z
+          .array(
+            z.object({
+              title: z.string().min(1).max(stepLimits.title).describe('Việc của bước, ngắn gọn, bắt đầu bằng động từ'),
+              done: z.boolean().optional().describe('true khi đã xong'),
+            }),
+          )
+          .max(stepLimits.perTask),
+      },
+    },
+    async ({ id, steps }) => {
+      const task = await call<Task>(`/tasks/${id}/steps`, 'PUT', { steps })
+      const done = task.steps.filter((step) => step.done).length
+      const next = task.steps.find((step) => !step.done)
+      const progress = `${id}: xong ${done}/${task.steps.length} bước.` + (next ? ` Bước tiếp: ${next.title}` : '')
+      return text([progress, await feedbackNote(id)].filter(Boolean).join('\n\n'))
+    },
+  )
+
+  tool(
     'hand_off',
     {
       title: 'Bàn giao để duyệt',
@@ -437,7 +465,12 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
       await requireRead(id)
       if (paths?.length) result += '\n\n' + (await upload(paths))
       const task = await change(id, { status: 'review', result, verify, comment }, version)
-      return text(brief(task), `${id} đã chuyển sang review. Chủ dự án sẽ duyệt hoặc trả lại kèm góp ý.`)
+      const left = task.steps?.filter((step) => !step.done).length
+      return text(
+        brief(task),
+        `${id} đã chuyển sang review. Chủ dự án sẽ duyệt hoặc trả lại kèm góp ý.` +
+          (left ? ` Còn ${left} bước chưa đánh dấu xong; gọi update_steps nếu thật ra đã làm.` : ''),
+      )
     },
   )
 

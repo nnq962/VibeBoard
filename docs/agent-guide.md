@@ -15,6 +15,7 @@ Nếu công cụ Agent hỗ trợ MCP, dùng server `vibeboard` thay cho các l�
 | `list_tasks` | Danh sách rút gọn theo dự án, trạng thái, người phụ trách, `updatedSince`, `milestone`, `label`, `dueBefore`, `q` |
 | `claim_task` | Nhận việc: giao cho agent và chuyển sang in_progress; bị từ chối khi phiên Agent khác đang làm task đó |
 | `update_task` | Sửa trường của task, kể cả `milestone`, `labels`, `dueDate`, `verify`, kèm `comment` nếu cần |
+| `update_steps` | Chia task thành các bước và đánh dấu bước đã xong; thẻ hiện tiến độ, ví dụ 3/5. Gửi cả danh sách mỗi lần |
 | `hand_off` | Ghi `result` và `verify`, rồi chuyển sang review; `images` đính kèm ảnh kết quả từ đường dẫn trên máy; bị từ chối khi chủ dự án có góp ý mà phiên này chưa đọc (gọi `get_task` rồi bàn giao lại) |
 | `add_comment` | Ghi chú mà không đổi task, đính ảnh được qua `images`; kèm `question: true` khi cần chủ dự án trả lời mới làm tiếp được, và `options` là các phương án để bấm chọn |
 | `wait_for_answer` | Đứng chờ chủ dự án trả lời các câu hỏi đang mở của task, rồi trả về câu trả lời để làm tiếp; hết giờ thì gọi lại |
@@ -127,6 +128,7 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 | POST | /projects/:id/import | Nhập tệp xuất vào dự án chưa có task; chỉ chủ bảng (`X-Actor: me`), Agent nhận 403, dự án đã có task trả 409 |
 | GET | /tasks | Liệt kê task trên nhiều dự án |
 | GET, PATCH, DELETE | /tasks/:id | Đọc, cập nhật hoặc xóa một task |
+| PUT | /tasks/:id/steps | Thay danh sách bước của task: `steps` gồm tối đa 20 mục `{title, done}`; không tăng phiên bản, không ghi lịch sử |
 | GET | /tasks/:id/events | Lịch sử task: tạo, thay đổi và bình luận, cũ nhất trước |
 | POST | /tasks/:id/wait | Báo Agent đang đứng chờ; trả về `open` là số câu hỏi chưa được trả lời. Gọi mỗi giây cho tới khi `open` bằng 0 |
 | POST | /tasks/:id/comments | Thêm bình luận với `body`, và `question: true` nếu cần chủ dự án trả lời, kèm `options` nếu có sẵn phương án. Chủ dự án trả lời với `answerTo` là id của câu hỏi; bình luận không có `answerTo` trả lời mọi câu hỏi đang mở của task |

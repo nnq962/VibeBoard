@@ -62,6 +62,23 @@ export const createComment = z.strictObject({
   answerTo: z.number().int().positive().optional(),
 })
 
+export const stepLimits = { perTask: 20, title: 160 } as const
+const taskSteps = z
+  .array(
+    z.strictObject({
+      title: z
+        .string({ error: 'Nhập tên bước.' })
+        .trim()
+        .min(1, 'Nhập tên bước.')
+        .max(stepLimits.title, 'Tên bước tối đa 160 ký tự.'),
+      done: z.boolean().default(false),
+    }),
+  )
+  .max(stepLimits.perTask, 'Một công việc có tối đa 20 bước.')
+/** All of a task's steps, in order; the list replaces the one before. */
+export const updateSteps = z.strictObject({ steps: taskSteps })
+export type TaskStep = z.output<typeof taskSteps>[number]
+
 /** How many days a finished task may be kept before it is deleted on its own. */
 export const retentionChoices = [30, 90, 180, 365] as const
 
@@ -315,6 +332,7 @@ export const projectExport = z.object({
     .array(
       z.object({
         ...createTask.shape,
+        steps: taskSteps.default([]),
         createdAt: z.iso.datetime({ error: 'createdAt cần dạng ISO 8601.' }),
         updatedAt: z.iso.datetime({ error: 'updatedAt cần dạng ISO 8601.' }),
         updatedBy: z.string().max(40).default(''),
@@ -387,6 +405,8 @@ export interface Task extends TaskInput {
   updatedBy: string
   /** Place in its Kanban lane, lower first; shared by all projects. */
   rank: number
+  /** What the Agent split the work into. Ticking one off is no new version and leaves no trace in the history. */
+  steps: TaskStep[]
 }
 
 export type EventKind = (typeof eventKinds)[number]

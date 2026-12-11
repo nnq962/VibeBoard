@@ -58,6 +58,7 @@ test('an Agent finds its project, takes the next task, reads feedback and hands 
     'list_projects',
     'list_tasks',
     'next_task',
+    'update_steps',
     'update_task',
     'wait_for_answer',
   ])
@@ -525,4 +526,42 @@ test('an Agent stands by for the answer to its question and gets it', async (t) 
   // The answer counts as read, so the work can be handed off.
   assert.equal((await call('hand_off', { id: 'WAIT-1', result: 'Xong' })).error, false)
   assert.equal((await call('wait_for_answer', { id: 'WAIT-9' })).error, true)
+})
+
+test('an Agent splits a task into steps and ticks them off without touching its version or history', async (t) => {
+  const { client, call } = await connect('claude', baseUrl, randomUUID())
+  t.after(() => client.close())
+  await owner('POST', '/api/projects', { id: 'STP', name: 'Các bước' })
+  await owner('POST', '/api/projects/STP/tasks', { title: 'Việc lớn' })
+  await call('claim_task', { id: 'STP-1' })
+  const read = async () => (await call('get_task', { id: 'STP-1' })).json()
+  const before = await read()
+  assert.deepEqual(before.task.steps, [])
+  const steps = (done: number) => ['Đọc code', 'Sửa', 'Kiểm tra'].map((title, i) => ({ title, done: i < done }))
+  assert.match((await call('update_steps', { id: 'STP-1', steps: steps(0) })).text, /xong 0\/3 bước.*Đọc code/)
+  assert.match((await call('update_steps', { id: 'STP-1', steps: steps(2) })).text, /xong 2\/3 bước.*Kiểm tra/)
+  const after = await read()
+  assert.deepEqual(after.task.steps, steps(2))
+  assert.equal(after.task.version, before.task.version)
+  assert.equal(after.events.length, before.events.length)
+  const tooMany = Array.from({ length: 21 }, () => ({ title: 'x' }))
+  assert.equal((await call('update_steps', { id: 'STP-1', steps: tooMany })).error, true)
+
+  // Only the session working on the task keeps its steps.
+  const presence = await app.inject({
+    method: 'POST',
+    url: '/api/agents/heartbeat',
+    payload: { sessionId: randomUUID(), client: '', cwd: '' },
+  })
+  assert.equal(presence.statusCode, 200)
+  const other = await connect('codex', baseUrl, randomUUID())
+  t.after(() => other.client.close())
+  assert.equal((await other.call('update_steps', { id: 'STP-1', steps: steps(3) })).error, true)
+
+  // They travel with an export, and a hand-off mentions what is left.
+  const file = (await app.inject('/api/projects/STP/export')).json()
+  await owner('POST', '/api/projects', { id: 'STC', name: 'Bản sao' })
+  assert.equal((await owner('POST', '/api/projects/STC/import', file)).statusCode, 201)
+  assert.deepEqual((await app.inject('/api/tasks/STC-1')).json().steps, steps(2))
+  assert.match((await call('hand_off', { id: 'STP-1', result: 'Xong' })).text, /Còn 1 bước chưa đánh dấu xong/)
 })

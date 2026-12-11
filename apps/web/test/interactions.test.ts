@@ -2334,3 +2334,40 @@ test('delete buttons read as red, with enough contrast, on both themes', async (
     }
   }
 })
+
+test('steps show as progress on the card and in full in the detail, following the Agent live', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'STEP', name: 'Các bước' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/STEP' }))
+  const headers = { 'x-actor': 'claude' }
+  const payload = { title: 'Việc nhiều bước', status: 'in_progress', assignee: 'agent' }
+  await app.inject({ method: 'POST', url: '/api/projects/STEP/tasks', payload, headers })
+  const set = (done: number) =>
+    app.inject({
+      method: 'PUT',
+      url: '/api/tasks/STEP-1/steps',
+      payload: { steps: [1, 2, 3, 4, 5].map((n) => ({ title: 'Bước số ' + n, done: n <= done })) },
+      headers,
+    })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#STEP')
+  const card = page.locator('[data-task="STEP-1"]')
+  await card.waitFor()
+  assert.equal(await card.locator('[data-steps]').count(), 0)
+  const sync = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await set(3)
+  await sync()
+  await card.getByText('3/5').waitFor()
+  assert.equal(await card.locator('[data-steps]').getAttribute('title'), 'Đang làm: Bước số 4')
+
+  // Open in the drawer, they move on without the task counting as changed elsewhere.
+  await card.locator('.task-title').click()
+  const list = page.getByRole('region', { name: 'Các bước' })
+  await list.getByText('3/5').waitFor()
+  assert.match(await list.locator('[aria-current="step"]').innerText(), /Bước số 4/)
+  await set(4)
+  await sync()
+  await list.getByText('4/5').waitFor()
+  assert.match(await list.locator('[aria-current="step"]').innerText(), /Bước số 5/)
+  assert.equal(await page.getByRole('button', { name: 'Chỉnh sửa' }).isEnabled(), true)
+})

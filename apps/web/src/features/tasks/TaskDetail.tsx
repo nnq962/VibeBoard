@@ -12,6 +12,7 @@ import { CheckIcon } from '@/icons'
 import { messageOf } from '@/lib/api'
 import { approveTask } from './review-actions'
 import { TaskActivity } from './TaskActivity'
+import { TaskSteps } from './TaskSteps'
 import { TaskConflict } from './TaskConflict'
 
 /** A heading with a copy button and the text as Markdown, or `empty` in muted text when there is none. */
@@ -169,6 +170,8 @@ export function TaskDetail({
             </div>
           )}
         </dl>
+        {/* Agents tick steps off without a new version, so the latest are shown rather than those at opening. */}
+        <TaskSteps task={latestTask ?? task} />
         {task.description.trim() && <TextSection title="Mô tả" text={task.description} />}
         {(task.result.trim() || task.verify.trim() || task.status === 'review') && (
           <div className="result-section grid gap-4">

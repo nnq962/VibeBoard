@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.15.0 · 2026-12-11
+
+- Agent chia công việc thành các bước và đánh dấu khi xong từng bước: thẻ Kanban hiện tiến độ, ví dụ 3/5, và chi tiết công việc hiện từng bước cùng bước đang làm.
+
 ## 1.14.1 · 2026-12-11
 
 - Nút xóa và thông báo lỗi ở nền tối trở lại màu đỏ rõ, thay cho màu nâu vàng khó nhận ra. Nền sáng giữ nguyên.

@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AddIcon, DragIcon } from '@/icons'
 import { isOverdue, timeAgo } from '@/lib/time'
+import { StepProgress } from './TaskSteps'
 import { useLaneDrop, type LaneDrop } from './use-lane-drop'
 import { WorkingEdge } from './WorkingEdge'
 
@@ -205,6 +206,7 @@ function TaskCard({
           </button>
         </CardTitle>
         <CardLabels task={task} labels={labels} />
+        {task.status !== 'done' && <StepProgress task={task} />}
       </CardHeader>
       <CardContent className="mt-auto flex items-center gap-2">
         <Owner assignee={task.assignee} actor={task.updatedBy} />

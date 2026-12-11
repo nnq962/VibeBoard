@@ -39,6 +39,7 @@ import type {
   TaskInput,
   TaskPatch,
   TaskQuery,
+  TaskStep,
 } from '@vibeboard/contracts'
 import { demoActiveMilestone, demoLabels, demoMilestones, demoProject, demoTasks } from './demo.ts'
 
@@ -107,7 +108,11 @@ function asProject(row: Record<string, unknown>): Project {
 
 function asTask(row: Record<string, unknown>): Task {
   const { milestoneId: _milestoneId, ...task } = row
-  return { ...task, labels: JSON.parse(row.labels as string) } as unknown as Task
+  return {
+    ...task,
+    labels: JSON.parse(row.labels as string),
+    steps: JSON.parse(row.steps as string),
+  } as unknown as Task
 }
 
 function asLabel(row: Record<string, unknown>): Label {
@@ -375,6 +380,10 @@ export function openStore(filename: string, seedDemo = true) {
   function linkAttachments(taskId: string, ...texts: string[]) {
     for (const id of attachmentIds(...texts))
       db.prepare('UPDATE attachments SET taskId = ? WHERE id = ? AND taskId IS NULL').run(taskId, id)
+  }
+  // Not an edit of the task: an owner editing or approving it meanwhile is not interrupted by a new version.
+  function setSteps(id: string, steps: TaskStep[]) {
+    db.prepare('UPDATE tasks SET steps = ? WHERE id = ?').run(JSON.stringify(steps), id)
   }
   /** Follows a task's status: the session that starts it holds it, and nobody does once no Agent is working on it. */
   function updateClaim(t: Task, started: boolean, actor: string, sessionId?: string) {
@@ -649,6 +658,11 @@ export function openStore(filename: string, seedDemo = true) {
       if (!row) throw new StoreError(404, 'Không tìm thấy ảnh.')
       return { type: row.type as ImageType, data: Buffer.from(row.data as Uint8Array) }
     },
+    setSteps(id: string, steps: TaskStep[]) {
+      task(id)
+      setSteps(id, steps)
+      return task(id)
+    },
     /** The Agent session working on a task, if one claimed it. */
     claim(id: string) {
       return db.prepare('SELECT sessionId, actor FROM task_claims WHERE taskId = ?').get(id) as
@@ -747,13 +761,14 @@ export function openStore(filename: string, seedDemo = true) {
         const own = (text: string) =>
           attachmentIds(text).reduce((result, old) => result.replaceAll(old, imageIds.get(old) ?? old), text)
         let events = 0
-        for (const { createdAt, updatedAt, updatedBy, events: history, ...t } of data.tasks) {
-          insertTask(
+        for (const { createdAt, updatedAt, updatedBy, events: history, steps, ...t } of data.tasks) {
+          const created = insertTask(
             id,
             { ...t, description: own(t.description), result: own(t.result), verify: own(t.verify) },
             actor,
             { createdAt, updatedAt, updatedBy, events: history.map((e) => ({ ...e, body: own(e.body) })) },
           )
+          if (steps.length) setSteps(created.id, steps)
           events += Math.max(history.length, 1)
         }
         return { tasks: data.tasks.length, events, createdMilestones, createdLabels }
