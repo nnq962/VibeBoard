@@ -4,7 +4,7 @@ import { DragDropProvider, KeyboardSensor, PointerSensor, useDraggable, useDropp
 import { Feedback } from '@dnd-kit/dom'
 import { ScrollFade } from '@animate-ui/react/primitives/effects/scroll-fade'
 import { SlidingNumber } from '@animate-ui/react/primitives/texts/sliding-number'
-import { transition, toCssTiming, useTempoTransition } from '@animate-ui/react/utils/motion'
+import { ease, transition, toCssTiming, useTempoTransition } from '@animate-ui/react/utils/motion'
 import {
   statuses,
   withoutImages,
@@ -34,6 +34,7 @@ import { useLaneDrop, type LaneDrop } from './use-lane-drop'
 import { WorkingEdge } from './WorkingEdge'
 
 interface BoardProps {
+  scope: string
   tasks: Task[]
   onOpen: (task: Task, trigger: HTMLElement | null) => void
   onAdd: (status: Status) => void
@@ -355,6 +356,7 @@ function Lane({
 }
 
 export function Board({
+  scope,
   tasks: unordered,
   moves,
   returns,
@@ -370,7 +372,8 @@ export function Board({
   const [dragging, setDragging] = useState(false)
   const laneDrop = useLaneDrop()
   const flashing = useAgentChanges(tasks)
-  // A scope change can move a slot thousands of pixels. Ease to its target without spring overshoot.
+  const previousScope = useRef(scope)
+  const scopeTiming = toCssTiming(useTempoTransition({ duration: 0.42, ease: [...ease.enter] }))
   const move = useTempoTransition(transition.reveal)
   const returnedTasks = new Map(returns.map((note) => [note.taskId, note]))
   const openQuestions = new Map(questions.map((question) => [question.taskId, question]))
@@ -414,17 +417,24 @@ export function Board({
     if (!root) return
     const origin = root.getBoundingClientRect()
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const scopeChanged = previousScope.current !== scope
+    previousScope.current = scope
     const land = landing.current
     const next = new Map<string, { lane: string; index: number; x: number; y: number }>()
     for (const slot of root.querySelectorAll<HTMLElement>('[data-card-slot]')) {
       const id = slot.dataset.cardSlot!
       // A card still gliding from an earlier change is measured where it is painted, then its glide is stopped, so a
       // new glide picks up from there instead of snapping back to where the old one started.
-      const running = slot.getAnimations()
-      const painted = running.length ? slot.getBoundingClientRect() : null
-      for (const animation of running) animation.cancel()
       const lane = slot.closest('[data-lane]')?.getAttribute('data-lane') ?? ''
       const index = Array.prototype.indexOf.call(slot.parentElement?.children ?? [], slot)
+      const before = placed.current.get(id)
+      const running = slot.getAnimations()
+      if (!scopeChanged && !reduce && !land && before?.lane === lane && before.index === index && running.length) {
+        next.set(id, before)
+        continue
+      }
+      const painted = running.length ? slot.getBoundingClientRect() : null
+      for (const animation of running) animation.cancel()
       const rect = slot.getBoundingClientRect()
       next.set(id, {
         lane,
@@ -432,13 +442,25 @@ export function Board({
         x: rect.left - origin.left + root.scrollLeft,
         y: rect.top - origin.top + root.scrollTop,
       })
+      if (scopeChanged) {
+        // Navigation reveals the destination list locally, even when two projects interleave thousands of pixels apart.
+        if (!reduce) {
+          slot.animate(
+            [
+              { transform: 'translateY(24px)', opacity: 0.65 },
+              { transform: 'none', opacity: 1 },
+            ],
+            scopeTiming,
+          )
+        }
+        continue
+      }
       let from: { x: number; y: number } | undefined
       if (land?.id === id) {
         if (lane !== land.lane) continue // not in its new lane yet; a rollback clears the landing below
         landing.current = null
         from = { x: land.rect.left, y: land.rect.top }
       } else {
-        const before = placed.current.get(id)
         if (painted) from = { x: painted.left, y: painted.top }
         else if (!dragging && before && (before.lane !== lane || before.index !== index))
           from = {

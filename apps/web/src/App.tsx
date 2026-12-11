@@ -346,6 +346,7 @@ export function App() {
                       empty
                     ) : (
                       <Board
+                        scope={scope}
                         tasks={tasks}
                         moves={moves}
                         returns={workspace.returns}

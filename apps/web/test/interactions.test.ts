@@ -1954,14 +1954,15 @@ test('switching project scopes lets review and done cards settle without reversi
           return slot.getBoundingClientRect().top
         })
         animation.finish()
-        return positions
+        return { positions, duration }
       })
     })
     const samples = await traces.jsonValue()
     assert.ok(samples)
-    for (const positions of samples) {
+    for (const { positions, duration } of samples) {
       const direction = Math.sign(positions.at(-1)! - positions[0]!)
-      assert.ok(Math.abs(positions.at(-1)! - positions[0]!) > 100)
+      assert.ok(duration >= 400 && duration <= 500)
+      assert.ok(Math.abs(positions[0]! - positions.at(-1)! - 24) < 1)
       assert.ok(
         positions.every((y, i) => !i || direction * (y - positions[i - 1]!) >= -0.1),
         'card reversed before settling',
