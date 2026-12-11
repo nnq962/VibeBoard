@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Fastify, { type FastifyRequest } from 'fastify'
 import fastifyStatic from '@fastify/static'
@@ -20,6 +21,7 @@ import {
   imageLimits,
   imageTypes,
   ownerActor,
+  logQuery,
   projectExport,
   sessionHeader,
   type Status,
@@ -29,11 +31,13 @@ import {
   updateProject,
   updateSteps,
   updateStorage,
+  updateSystem,
   updateTask,
 } from '@vibeboard/contracts'
 import packageJson from '../package.json' with { type: 'json' }
 import { createPresence } from './presence.ts'
 import { openStore, StoreError } from './store.ts'
+import { createSystem, type SystemOptions } from './system.ts'
 
 interface Options {
   database?: string
@@ -41,6 +45,7 @@ interface Options {
   serveWeb?: boolean
   /** How long an Agent session stays listed without a heartbeat. */
   agentTtlMs?: number
+  system?: SystemOptions
 }
 
 type ById = { Params: { id: string } }
@@ -55,7 +60,10 @@ const loopback = new Set(['localhost', '127.0.0.1', '[::1]'])
 const defaultDb = fileURLToPath(new URL('../../../data/vibeboard.sqlite', import.meta.url))
 const webDist = fileURLToPath(new URL('../../web/dist/', import.meta.url))
 const guide = new URL('../../../docs/agent-guide.md', import.meta.url)
-const mcpEntry = fileURLToPath(new URL('../../../packages/mcp/src/index.ts', import.meta.url))
+// Agents run the MCP server from the repository, which stays put, not from the release the board may run from.
+const mcpEntry = process.env.VIBEBOARD_HOME
+  ? join(process.env.VIBEBOARD_HOME, 'packages/mcp/src/index.ts')
+  : fileURLToPath(new URL('../../../packages/mcp/src/index.ts', import.meta.url))
 
 function actorOf(request: FastifyRequest) {
   const value = request.headers[actorHeader]
@@ -76,10 +84,12 @@ export function buildApp({
   seedDemo = true,
   serveWeb = true,
   agentTtlMs = agentHeartbeatSeconds * 2500,
+  system: systemOptions,
 }: Options = {}) {
   const app = Fastify({ bodyLimit: 1024 * 1024 })
   const store = openStore(database, seedDemo)
   const presence = createPresence(agentTtlMs)
+  const system = createSystem(systemOptions)
 
   /** The claim of a connected Agent session on a task, unless it is the one asking. */
   function heldElsewhere(id: string, request: FastifyRequest) {
@@ -115,7 +125,9 @@ export function buildApp({
   // Finished tasks the owner chose not to keep: cleared when the board starts, then a few times a day.
   function clearFinished() {
     const days = store.retentionDays()
-    if (days !== null && store.finished(days).tasks) store.deleteFinished(days)
+    if (days === null || !store.finished(days).tasks) return
+    const { tasks } = store.deleteFinished(days)
+    system.log(`Đã tự xóa ${tasks} công việc xong hơn ${days} ngày.`)
   }
   clearFinished()
   const clearing = setInterval(
@@ -123,7 +135,7 @@ export function buildApp({
       try {
         clearFinished()
       } catch (error) {
-        app.log.error(error)
+        system.log('Chưa dọn được công việc đã xong: ' + String(error), 'error')
       }
     },
     6 * 60 * 60 * 1000,
@@ -131,12 +143,22 @@ export function buildApp({
   clearing.unref()
   function ownerOnly(request: FastifyRequest) {
     if (actorOf(request) !== ownerActor)
-      throw new StoreError(403, 'Chỉ chủ bảng được dọn dẹp dữ liệu. Agent không dùng được thao tác này.')
+      throw new StoreError(403, 'Thao tác này chỉ dành cho chủ bảng, Agent không dùng được.')
+  }
+  function serviceOnly(request: FastifyRequest) {
+    ownerOnly(request)
+    if (!system.service)
+      throw new StoreError(
+        409,
+        'Bảng đang chạy tay nên không tự khởi động lại hay cập nhật được. Chạy pnpm board install.',
+      )
   }
 
   app.addHook('onClose', () => {
     clearInterval(clearing)
+    system.close()
     store.close()
+    system.log('Đã dừng.')
   })
   app.addHook('onRequest', async (request, reply) => {
     if (!loopback.has(request.hostname)) throw new StoreError(403, 'VibeBoard chỉ phục vụ trên máy cục bộ.')
@@ -147,20 +169,51 @@ export function buildApp({
       throw new StoreError(403, 'Nguồn yêu cầu không hợp lệ.')
     }
   })
+  app.addHook('onListen', () => {
+    system.log(`VibeBoard v${packageJson.version} đã chạy ở ${app.listeningOrigin}.`)
+  })
+  app.addHook('onResponse', async (request, reply) => {
+    if (!request.url.startsWith('/api/')) return
+    system.requests.total++
+    if (reply.statusCode >= 500) system.requests.errors++
+  })
   app.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => {
     if (error instanceof ZodError) {
       const issues = error.issues.map(({ path, message }) => ({ field: path.join('.'), message }))
       return reply.code(400).send({ error: issues[0]?.message, issues })
     }
     const status = error.statusCode ?? 500
-    if (status >= 500) request.log.error(error)
+    if (status >= 500)
+      system.log(`${request.method} ${request.url.split('?')[0]}: ${error.stack ?? error.message}`, 'error')
     return reply.code(status).send({ error: status >= 500 ? 'Không thể xử lý yêu cầu.' : error.message })
   })
 
   // Uploaded images arrive as they are, not as JSON.
   app.addContentTypeParser([...imageTypes], { parseAs: 'buffer' }, (_request, body, done) => done(null, body))
 
-  app.get('/api/health', async () => ({ status: 'ok', version: packageJson.version }))
+  app.get('/api/health', async () => ({
+    status: 'ok',
+    version: packageJson.version,
+    commit: system.commit,
+    service: system.service,
+  }))
+  app.get('/api/system', async () => system.report())
+  app.get('/api/system/logs', async (request) => system.logs(logQuery.parse(request.query).source))
+  app.patch('/api/system', async (request) => {
+    serviceOnly(request)
+    system.setAuto(updateSystem.parse(request.body).autoUpdate)
+    return system.report()
+  })
+  app.post('/api/system/restart', async (request, reply) => {
+    serviceOnly(request)
+    system.restart()
+    return reply.code(202).send({ ok: true })
+  })
+  app.post('/api/system/update', async (request, reply) => {
+    serviceOnly(request)
+    await system.update()
+    return reply.code(202).send({ ok: true })
+  })
   app.get('/api/guide', async (_request, reply) =>
     reply.type('text/plain; charset=utf-8').send(readFileSync(guide, 'utf8')),
   )
@@ -169,6 +222,7 @@ export function buildApp({
     mcpCommand: ['node', mcpEntry],
   }))
   app.get('/api/workspace', async () => ({
+    version: packageJson.version,
     projects: store.projects(),
     milestones: store.milestones(),
     labels: store.labels(),
@@ -180,9 +234,13 @@ export function buildApp({
     returns: store.returns(),
   }))
   app.get('/api/agents', async () => presence.list())
-  app.post('/api/agents/heartbeat', async (request) =>
-    presence.beat(agentHeartbeat.parse(request.body), actorOf(request)),
-  )
+  app.post('/api/agents/heartbeat', async (request) => {
+    const beat = agentHeartbeat.parse(request.body)
+    const known = presence.list().some((session) => session.sessionId === beat.sessionId)
+    const session = presence.beat(beat, actorOf(request))
+    if (!known) system.log(`${session.actor} kết nối${session.cwd ? ' từ ' + session.cwd : ''}.`)
+    return session
+  })
   app.delete<{ Params: { sessionId: string } }>('/api/agents/:sessionId', async (request, reply) => {
     presence.leave(request.params.sessionId)
     store.releaseClaims(request.params.sessionId)

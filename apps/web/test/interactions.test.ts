@@ -2450,3 +2450,50 @@ test('an image in a question opens large without closing the list of questions',
   await list.waitFor({ state: 'hidden' })
   assert.equal((await app.inject('/api/tasks/QIMG-1/events')).json().at(-1).body, 'Hai')
 })
+
+test('the system page shows how the board runs, and a page left open offers to load a newer version', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#system')
+  await page.getByRole('heading', { name: 'Hệ thống', level: 1 }).waitFor()
+  await page.getByRole('figure', { name: 'Bộ nhớ (RAM)' }).waitFor()
+  await page.getByText('pnpm board install').waitFor()
+  // Run by hand there is nothing to restart it.
+  assert.equal(await page.getByRole('button', { name: 'Khởi động lại' }).count(), 0)
+  await page
+    .getByRole('log')
+    .getByText(/VibeBoard v.* đã chạy ở/)
+    .waitFor()
+  await page.getByRole('button', { name: 'Chỉ lỗi và cảnh báo' }).click()
+  await page.getByRole('log').getByText('Không có lỗi nào.').waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Tải lại' }).count(), 0)
+
+  // As a service, with an update that failed; at 320px nothing sticks out.
+  await page.setViewportSize({ width: 320, height: 800 })
+  const at = new Date().toISOString()
+  const commit = 'abcdef0123'
+  const posted: string[] = []
+  await page.route('**/api/system', async (route) => {
+    const real = await (await route.fetch({ method: 'GET', postData: undefined })).json()
+    const last = { state: 'failed', commit, subject: 'Sửa', startedAt: at, finishedAt: at, error: 'x'.repeat(200) }
+    const latest = { commit, subject: 'Sửa', version: '99.0.0' }
+    await route.fulfill({ json: { ...real, service: true, update: { auto: true, behind: true, latest, last } } })
+  })
+  await page.route('**/api/system/*', (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    posted.push(new URL(route.request().url()).pathname)
+    return route.fulfill({ status: 202, json: { ok: true } })
+  })
+  await page.route('**/api/workspace', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), version: '99.0.0' } })
+  })
+  await page.reload()
+  await page.getByText('Bản mới bị lỗi nên bảng vẫn chạy bản cũ.').waitFor()
+  await page.getByText('VibeBoard đã cập nhật lên v99.0.0.').waitFor()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await page.getByRole('button', { name: 'Thử lại' }).click()
+  await page.getByRole('button', { name: 'Khởi động lại' }).click()
+  await page.waitForTimeout(300)
+  assert.deepEqual(posted, ['/api/system/update', '/api/system/restart'])
+})

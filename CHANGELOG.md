@@ -2,6 +2,13 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.18.0 · 2026-12-11
+
+- Bảng chạy ngầm trên macOS: cài một lần bằng `pnpm board install`, từ đó tự chạy khi đăng nhập, tự bật lại khi lỗi và tự cập nhật khi có commit mới trên `main`. Bản mới bị lỗi thì bảng giữ bản cũ.
+- Trang Hệ thống ở cuối thanh bên: RAM, CPU, thời gian chạy, nhật ký, nút khởi động lại và cập nhật.
+- Trang đang mở báo khi bảng đã cập nhật để bạn tải lại.
+- Chạy thêm một bảng khi cổng đã có bảng khác thì dừng ngay, không còn đụng vào dữ liệu của bảng đang chạy.
+
 ## 1.17.1 · 2026-12-11
 
 - Nút trạng thái Agent và danh sách phiên dùng cùng mascot với thẻ Kanban. Agent chờ phản hồi hiển thị tĩnh và được tách khỏi số Agent đang làm.

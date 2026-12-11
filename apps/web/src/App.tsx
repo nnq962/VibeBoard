@@ -15,6 +15,8 @@ import { QuestionCenter } from '@/features/questions/QuestionCenter'
 import { ProjectForm } from '@/features/projects/ProjectForm'
 import { ProjectHeader } from '@/features/projects/ProjectHeader'
 import { Sidebar } from '@/features/shell/Sidebar'
+import { NewVersion } from '@/features/system/NewVersion'
+import { SystemPage } from '@/features/system/SystemPage'
 import { SyncStatus } from '@/features/shell/SyncStatus'
 import { StoragePanel } from '@/features/shell/StoragePanel'
 import { WorkspaceBar } from '@/features/shell/WorkspaceBar'
@@ -80,8 +82,10 @@ export function App() {
   const asking = new Set(questions.map((question) => question.taskId))
   const review = locationScope === 'review'
   const docs = locationScope === 'docs'
-  const scope = project?.id ?? (review ? 'review' : docs ? 'docs' : 'all')
-  const pageTitle = project?.name ?? (review ? 'Chờ tôi duyệt' : docs ? 'Tài liệu API' : 'Tất cả công việc')
+  const system = locationScope === 'system'
+  const scope = project?.id ?? (review ? 'review' : docs ? 'docs' : system ? 'system' : 'all')
+  const pageTitle =
+    project?.name ?? (review ? 'Chờ tôi duyệt' : docs ? 'Tài liệu API' : system ? 'Hệ thống' : 'Tất cả công việc')
   const inScope = allTasks.filter((task) =>
     project ? task.projectId === project.id : !review || task.status === 'review' || asking.has(task.id),
   )
@@ -177,6 +181,7 @@ export function App() {
         <WorkspaceBar
           project={project}
           docs={docs}
+          system={system}
           status={
             <>
               <QuestionCenter questions={questions} tasks={allTasks} onOpenTask={openTaskById} onAnswered={answered} />
@@ -213,8 +218,11 @@ export function App() {
               </AlertDescription>
             </Alert>
           )}
+          <NewVersion server={workspace?.version} />
           {docs ? (
             <DocsPage />
+          ) : system ? (
+            <SystemPage />
           ) : !workspace ? (
             !connectionError && (
               <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">

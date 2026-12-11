@@ -1,6 +1,6 @@
 {
   "name": "vibeboard",
-  "version": "1.17.1",
+  "version": "1.18.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.33.2",
@@ -16,6 +16,7 @@
     "bump": "node scripts/version.ts bump",
     "format": "prettier --write . && oxlint --fix",
     "build": "pnpm typecheck && pnpm --filter @vibeboard/web build",
+    "board": "node --disable-warning=ExperimentalWarning scripts/board.ts",
     "start": "pnpm --filter @vibeboard/api start",
     "test": "pnpm --filter @vibeboard/api --filter @vibeboard/mcp test",
     "mcp": "pnpm --filter @vibeboard/mcp start",

@@ -450,6 +450,53 @@ export interface TaskEvent {
   createdAt: string
 }
 
+export const logSources = ['board', 'update'] as const
+export type LogSource = (typeof logSources)[number]
+export const logQuery = z.strictObject({ source: z.enum(logSources).default('board') })
+export const updateSystem = z.strictObject({ autoUpdate: z.boolean() })
+
+export interface LogLine {
+  /** Null for a line without a time, as a crash leaves. */
+  at: string | null
+  level: 'info' | 'warn' | 'error'
+  message: string
+}
+
+/** Updates of the board's own code. */
+export interface SystemUpdate {
+  /** New commits are built and run by themselves. */
+  auto: boolean
+  /** The latest commit in the repository, or null when git cannot tell. */
+  latest: { commit: string; subject: string; version: string } | null
+  /** The latest commit is not the one running. */
+  behind: boolean
+  last: {
+    state: 'building' | 'done' | 'failed'
+    commit: string
+    subject: string
+    startedAt: string
+    finishedAt: string | null
+    error: string
+  } | null
+}
+
+/** How the board itself is doing. */
+export interface SystemReport {
+  version: string
+  /** The commit it was built from, or null when it runs straight from the repository. */
+  commit: string | null
+  /** Kept running in the background by launchd, so it can be restarted and updated from the board. */
+  service: boolean
+  startedAt: string
+  node: string
+  pid: number
+  /** Since it started; errors are those the server is to blame for. */
+  requests: { total: number; errors: number }
+  /** Every few seconds, oldest first: memory in bytes, CPU in percent of one core. */
+  samples: { at: string; memory: number; cpu: number }[]
+  update: SystemUpdate
+}
+
 /** Disk space used, in bytes. */
 export interface StorageReport {
   database: number
@@ -526,6 +573,8 @@ export interface Handoff {
 }
 
 export interface Workspace {
+  /** The version of the server. */
+  version: string
   projects: Project[]
   /** Milestones of every project, in each project's order. */
   milestones: Milestone[]

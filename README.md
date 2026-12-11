@@ -23,7 +23,15 @@ pnpm install --frozen-lockfile
 
 ### 3. Chạy bảng công việc
 
-Để dùng hằng ngày, build một lần rồi chạy một tiến trình duy nhất phục vụ cả web lẫn API:
+**Trên macOS**, cài một lần để bảng chạy ngầm, tự chạy mỗi khi đăng nhập và tự cập nhật:
+
+```sh
+pnpm board install
+```
+
+Mỗi commit mới trên `main` được build thành một bản riêng trong `data/app`, chạy thử trên bản sao dữ liệu rồi mới thay bản đang chạy; bản lỗi thì bảng giữ bản cũ. Code đang sửa dở trong thư mục repo không ảnh hưởng tới bảng. Trang **Hệ thống** (cuối thanh bên) cho xem RAM, CPU, nhật ký, khởi động lại và cập nhật. Trong Terminal có `pnpm board status`, `logs`, `update`, `restart` và `uninstall`.
+
+**Chạy tay**, trên mọi hệ điều hành: build một lần rồi chạy một tiến trình duy nhất phục vụ cả web lẫn API:
 
 ```sh
 pnpm build
@@ -38,7 +46,7 @@ Khi sửa mã nguồn, dùng chế độ phát triển: web tự tải lại khi
 pnpm dev
 ```
 
-Mở [bảng công việc](http://127.0.0.1:5173). Chế độ này cũng chạy API ở cổng 4317, nên không chạy cùng lúc với `pnpm start`.
+Mở [bảng công việc](http://127.0.0.1:5173). Chế độ này cũng chạy API ở cổng 4317. Nếu bảng đã chạy ở cổng đó, web dùng API của bảng ấy. Để thử thay đổi của API, chạy riêng với cổng và dữ liệu khác: `VIBEBOARD_PORT=4400 VIBEBOARD_DB=/tmp/thu.sqlite pnpm dev`.
 
 ### 4. Kết nối Agent qua MCP
 

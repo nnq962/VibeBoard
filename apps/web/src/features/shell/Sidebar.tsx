@@ -19,7 +19,7 @@ import {
   SidebarSeparator,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { AddIcon, CloseIcon, DocsIcon, GuideIcon, ListIcon, ReviewIcon, StorageIcon } from '@/icons'
+import { AddIcon, CloseIcon, DocsIcon, GuideIcon, ListIcon, ReviewIcon, StorageIcon, SystemIcon } from '@/icons'
 import { MotionIcon } from '@/components/app/MotionIcon'
 import { version } from '../../../package.json'
 
@@ -200,6 +200,23 @@ export function Sidebar({
             >
               <DocsIcon />
               <span>Tài liệu API</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              isActive={scope === 'system'}
+              tooltip="Hệ thống"
+              render={
+                <a
+                  href="#system"
+                  aria-current={scope === 'system' ? 'page' : undefined}
+                  aria-label="Hệ thống"
+                  onClick={(e) => follow(e, 'system')}
+                />
+              }
+            >
+              <SystemIcon />
+              <span>Hệ thống</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
