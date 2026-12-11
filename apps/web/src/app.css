@@ -505,7 +505,7 @@ textarea,
     @apply flex items-center justify-between border-b px-3 py-1 text-xs font-medium text-muted-foreground;
   }
   .docs-code pre {
-    @apply scrollbar-thin overflow-x-auto p-4 font-mono text-[13px] leading-6 text-foreground;
+    @apply overflow-x-auto p-4 font-mono text-[13px] leading-6 text-foreground;
     /* Focus shows inside: the figure clips anything drawn outside its border. */
     outline-offset: -2px;
   }
@@ -527,9 +527,13 @@ textarea,
   }
 }
 
-/* Shared by the scrollports inside rounded log and code panels. */
-@utility scrollbar-thin {
+/* Native scrollbar-width: thin takes precedence over WebKit thumb and track styling. */
+.docs-code pre,
+.scrollbar-thin {
   @supports selector(::-webkit-scrollbar) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+
     &::-webkit-scrollbar {
       width: 12px;
       height: 12px;

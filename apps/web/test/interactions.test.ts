@@ -2478,6 +2478,15 @@ test('the system panel shows how the board runs, and a page left open offers to 
     .getByRole('log')
     .getByText(/VibeBoard v.* đã chạy ở/)
     .waitFor()
+  // Chromium paints its native track if scrollbar-width: thin overrides the custom thumb.
+  const logs = panel.getByRole('region', { name: 'Logs hoạt động' })
+  assert.deepEqual(
+    await logs.evaluate((el) => [
+      getComputedStyle(el).scrollbarWidth,
+      getComputedStyle(el, '::-webkit-scrollbar-track').backgroundColor,
+    ]),
+    ['auto', 'rgba(0, 0, 0, 0)'],
+  )
   await page.getByRole('button', { name: 'Chỉ lỗi và cảnh báo' }).click()
   await page.getByRole('log').getByText('Không có lỗi nào.').waitFor()
   assert.equal(await page.getByText('Tải lại trang để dùng bản mới.').count(), 0)
