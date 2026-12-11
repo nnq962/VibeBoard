@@ -1,29 +1,36 @@
-import { Button } from '@/components/ui/button'
+import { useState } from 'react'
 import { MotionIcon } from '@/components/app/MotionIcon'
+import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ErrorIcon } from '@/icons'
 import { clockTime } from '@/lib/time'
 
-/** Whether the board is up to date with the server. Clicking it refreshes now. */
-export function SyncStatus({ syncedAt, error, onRetry }: { syncedAt?: Date; error: string; onRetry: () => void }) {
-  if (!syncedAt && !error) return null
-  if (error)
-    return (
-      <span role="status">
-        <Tooltip>
-          <TooltipTrigger
-            render={<Button variant="ghost" size="sm" className="gap-1.5 px-2 text-destructive" onClick={onRetry} />}
-            aria-label={'Mất kết nối. ' + error + ' Bấm để thử lại.'}
-          >
-            <ErrorIcon className="size-4" />
-            <span className="hidden lg:inline">Mất kết nối</span>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" align="end" className="max-w-72">
-            {error} Bấm để thử lại.
-          </TooltipContent>
-        </Tooltip>
-      </span>
-    )
+export function SyncStatus({
+  syncedAt,
+  error,
+  onRetry,
+}: {
+  syncedAt?: Date
+  error: string
+  onRetry: () => Promise<void>
+}) {
+  const [retrying, setRetrying] = useState(false)
+  const pending = retrying || (!syncedAt && !error)
+  const icon = pending ? 'cloudRefresh' : error ? 'cloudError' : 'cloudCheck'
+  const label = pending
+    ? 'Đang đồng bộ'
+    : error
+      ? 'Mất kết nối. ' + error + ' Bấm để thử lại.'
+      : 'Đã đồng bộ. Bấm để làm mới.'
+  const hint = !pending && !error && syncedAt ? 'Đã đồng bộ lúc ' + clockTime(syncedAt) + '. Bấm để làm mới.' : label
+  async function retry() {
+    if (pending) return
+    setRetrying(true)
+    try {
+      await onRetry()
+    } finally {
+      setRetrying(false)
+    }
+  }
   return (
     <span role="status">
       <Tooltip>
@@ -31,18 +38,18 @@ export function SyncStatus({ syncedAt, error, onRetry }: { syncedAt?: Date; erro
           render={
             <Button
               variant="ghost"
-              size="sm"
-              className="gap-1.5 px-2 text-xs text-muted-foreground"
-              onClick={onRetry}
+              size="icon"
+              className={error && !pending ? 'text-destructive' : 'text-muted-foreground'}
             />
           }
-          aria-label="Đã đồng bộ. Bấm để làm mới."
+          aria-label={label}
+          aria-disabled={pending || undefined}
+          onClick={retry}
         >
-          <MotionIcon name="cloudRefresh" mode="loop" className="size-4" />
-          <span className="hidden lg:inline">Đã đồng bộ</span>
+          <MotionIcon name={icon} mode={pending ? 'loop' : 'once'} replay={syncedAt} className="size-5" />
         </TooltipTrigger>
-        <TooltipContent side="bottom" align="end">
-          Cập nhật lúc {clockTime(syncedAt!)}. Bấm để làm mới.
+        <TooltipContent side="bottom" align="end" className="max-w-72 wrap-anywhere">
+          {hint}
         </TooltipContent>
       </Tooltip>
     </span>

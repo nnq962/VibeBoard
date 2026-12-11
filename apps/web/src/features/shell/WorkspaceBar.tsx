@@ -17,11 +17,10 @@ export function WorkspaceBar({ project, docs, status }: { project?: Project; doc
         {project ? (
           <>
             <FolderIcon className="size-4 shrink-0" />
-            <span>Dự án</span>
-            <span aria-hidden className="opacity-50">
-              /
+            <span className="truncate font-mono text-xs text-foreground" title={project.name}>
+              <span className="sr-only">Dự án </span>
+              {project.id}
             </span>
-            <span className="truncate font-mono text-xs text-foreground">{project.id}</span>
           </>
         ) : docs ? (
           <>

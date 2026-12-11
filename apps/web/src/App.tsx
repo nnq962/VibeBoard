@@ -207,7 +207,7 @@ export function App() {
                 />
               )}
               <NewVersion server={workspace?.version} />
-              <SyncStatus syncedAt={syncedAt} error={connectionError} onRetry={() => void refresh()} />
+              <SyncStatus syncedAt={syncedAt} error={connectionError} onRetry={refresh} />
             </>
           }
         />
