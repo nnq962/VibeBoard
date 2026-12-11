@@ -2,6 +2,7 @@ import { isValidElement, useEffect, useRef, useState, type ReactNode, type RefOb
 import Markdown, { type Components } from 'react-markdown'
 import { CopyButton, CopyButtonIcon } from '@animate-ui/react/primitives/buttons/copy'
 import remarkGfm from 'remark-gfm'
+import { ImageThumb } from '@/components/app/ImageThumb'
 import { Button } from '@/components/ui/button'
 import {
   CodeBlock,
@@ -86,11 +87,7 @@ const components: Components = {
     </div>
   ),
   img: ({ src, alt }) =>
-    typeof src === 'string' ? (
-      <a href={src} target="_blank" rel="noreferrer" className="rich-image" title="Mở ảnh đầy đủ">
-        <img src={src} alt={alt ?? ''} loading="lazy" />
-      </a>
-    ) : null,
+    typeof src === 'string' ? <ImageThumb src={src} alt={alt ?? ''} className="rich-image" /> : null,
   a: ({ href = '', children }) => {
     // In-page links would change the hash, which this app uses to navigate between pages.
     const external = /^(https?:|mailto:)/.test(href)
@@ -130,6 +127,7 @@ export function RichText({
  */
 function plainHtml(root: HTMLElement) {
   const copy = root.cloneNode(true) as HTMLElement
+  for (const thumb of copy.querySelectorAll('[data-image-thumb]')) thumb.replaceWith(...thumb.childNodes)
   for (const block of copy.querySelectorAll('[data-slot="code-block"]')) {
     const pre = document.createElement('pre')
     const code = document.createElement('code')

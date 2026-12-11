@@ -144,7 +144,7 @@ export function createClient({ baseUrl, actor, sessionId }: ClientOptions) {
       const response = await request('/attachments?' + new URLSearchParams({ name }), 'POST', body)
       uploaded.push(imageMarkdown((await response.json()) as Attachment))
     }
-    return uploaded.join('\n\n')
+    return uploaded.join(' ')
   }
 
   /** A task together with its history, so feedback from the owner is never missed. */

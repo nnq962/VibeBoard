@@ -2139,27 +2139,51 @@ test('images pasted, dropped or chosen go into a task and its comments and show 
   await description.fill('Xem ảnh:')
   await give(description, 'paste', 'a.png')
   await form.getByRole('group', { name: 'Ảnh trong Mô tả' }).locator('img').waitFor()
-  assert.match(await description.inputValue(), /^Xem ảnh:\n!\[a\.png\]\(\/api\/attachments\/[\w-]+\)\n$/)
+  // The box keeps to what was written; the picture is under it.
+  assert.equal(await description.inputValue(), 'Xem ảnh:')
   await give(description, 'drop', 'b.png')
   await page.waitForFunction(() => document.querySelectorAll('[aria-label="Ảnh trong Mô tả"] img').length === 2)
+  // Spaces and new lines at the end can still be typed, and a picture taken out again.
+  await description.focus()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' dòng một')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('dòng hai ')
+  assert.equal(await description.inputValue(), 'Xem ảnh: dòng một\n\ndòng hai ')
+  await give(description, 'paste', 'thua.png')
+  await form.getByRole('button', { name: 'Bỏ ảnh thua.png' }).click()
+  await form.getByRole('button', { name: 'Bỏ ảnh thua.png' }).waitFor({ state: 'detached' })
   await form.getByRole('button', { name: 'Tạo công việc' }).click()
   await form.waitFor({ state: 'hidden' })
+  assert.match(
+    (await app.inject('/api/tasks/PIC-2')).json().description,
+    /^Xem ảnh: dòng một\n\ndòng hai \n\n!\[a\.png\]\(\/api\/attachments\/[\w-]+\) !\[b\.png\]\(\/api\/attachments\/[\w-]+\)$/,
+  )
 
   await page.getByRole('button', { name: 'Nút bị lệch' }).click()
   const detail = page.getByRole('dialog', { name: 'Nút bị lệch' })
   const loaded = (count: number) =>
     page.waitForFunction(
       (wanted) =>
-        [...document.querySelectorAll<HTMLImageElement>('.rich-image img')].filter((i) => i.naturalWidth === 40)
+        [...document.querySelectorAll<HTMLImageElement>('img:is(.rich-image *)')].filter((i) => i.naturalWidth === 40)
           .length === wanted,
       count,
     )
   await loaded(2)
+  // One size for all, whatever the picture's own; a click shows it large, and Escape only closes that.
+  const thumb = detail.getByRole('button', { name: 'Xem ảnh a.png' })
+  const size = (await thumb.boundingBox())!
+  assert.deepEqual([Math.round(size.width), Math.round(size.height)], [144, 96])
+  await thumb.click()
+  const large = page.getByRole('dialog', { name: 'a.png' })
+  await large.getByRole('img').waitFor()
+  await page.keyboard.press('Escape')
+  await large.waitFor({ state: 'hidden' })
+  assert.equal(await detail.isVisible(), true)
   const comment = detail.getByRole('textbox', { name: 'Bình luận' })
   await give(comment, 'paste', 'c.png')
-  await page.waitForFunction(() =>
-    document.querySelector<HTMLTextAreaElement>('[name="comment"]')?.value.includes('!['),
-  )
+  await detail.getByRole('group', { name: 'Ảnh trong Bình luận' }).locator('img').waitFor()
   await detail.getByRole('button', { name: 'Gửi bình luận' }).click()
   await loaded(3)
   // Pasting text that brings a picture of itself along stays a paste of text.
@@ -2370,4 +2394,49 @@ test('steps show as progress on the card and in full in the detail, following th
   await list.getByText('4/5').waitFor()
   assert.match(await list.locator('[aria-current="step"]').innerText(), /Bước số 5/)
   assert.equal(await page.getByRole('button', { name: 'Chỉnh sửa' }).isEnabled(), true)
+})
+
+test('an image in a question opens large without closing the list of questions', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'QIMG', name: 'Ảnh hỏi' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/QIMG' }))
+  const headers = { 'x-actor': 'claude' }
+  const payload = { title: 'Chọn mẫu', status: 'in_progress', assignee: 'agent' }
+  await app.inject({ method: 'POST', url: '/api/projects/QIMG/tasks', payload, headers })
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  )
+  const image = (
+    await app.inject({
+      method: 'POST',
+      url: '/api/attachments?name=mau.png',
+      payload: png,
+      headers: { 'content-type': 'image/png' },
+    })
+  ).json()
+  const body = `Mẫu nào?\n\n![mau.png](/api/attachments/${image.id})`
+  await app.inject({
+    method: 'POST',
+    url: '/api/tasks/QIMG-1/comments',
+    payload: { body, question: true, options: ['Một', 'Hai'] },
+    headers,
+  })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#QIMG')
+  await page
+    .locator('header')
+    .getByRole('button', { name: /câu hỏi cần bạn trả lời/ })
+    .click()
+  const list = page.getByRole('dialog', { name: 'Agent đang chờ bạn trả lời' })
+  await list.getByRole('button', { name: 'Xem ảnh mau.png' }).click()
+  const large = page.getByRole('dialog', { name: 'mau.png' })
+  await large.waitFor()
+  await large.getByRole('img').click()
+  assert.equal(await large.isVisible(), true)
+  await large.getByRole('button', { name: 'Đóng' }).click()
+  await large.waitFor({ state: 'hidden' })
+  await list.getByRole('button', { name: 'Hai' }).click()
+  await list.waitFor({ state: 'hidden' })
+  assert.equal((await app.inject('/api/tasks/QIMG-1/events')).json().at(-1).body, 'Hai')
 })

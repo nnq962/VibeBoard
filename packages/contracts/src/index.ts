@@ -106,6 +106,22 @@ export function imageMarkdown(image: { id: string; name: string }) {
   return `![${image.name.replace(/[[\]\\\n]/g, ' ').trim() || 'Ảnh'}](/api/attachments/${image.id})`
 }
 
+const imagePattern = String.raw`!\[[^\]]*\]\(\/api\/attachments\/[0-9a-f-]{36}\)`
+const imagesAtEnd = new RegExp(String.raw`\n{0,2}((?:${imagePattern}\s*)+)$`)
+
+/** A text apart from the images at its end, which is where the board puts those someone attaches. */
+export function splitImages(value: string) {
+  const match = imagesAtEnd.exec(value)
+  return match
+    ? { text: value.slice(0, match.index), images: match[1]!.match(new RegExp(imagePattern, 'g'))! }
+    : { text: value, images: [] }
+}
+
+/** The other way around: the images in a row under the text. */
+export function joinImages(text: string, images: string[]) {
+  return images.length ? text + (text && '\n\n') + images.join(' ') : text
+}
+
 /** Markdown for a place that shows plain text: images become "[ảnh]". */
 export function withoutImages(text: string) {
   return text.replace(/!\[[^\]]*\]\([^)]*\)/g, '[ảnh]')

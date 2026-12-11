@@ -7,11 +7,12 @@ import {
   type ReactNode,
   type TextareaHTMLAttributes,
 } from 'react'
-import { attachmentIds, imageMarkdown, imageTypes } from '@vibeboard/contracts'
+import { attachmentIds, imageMarkdown, imageTypes, joinImages, splitImages } from '@vibeboard/contracts'
 import { Button } from '@/components/ui/button'
 import { Input as BaseInput } from '@/components/ui/input'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
-import { ErrorIcon, UploadIcon } from '@/icons'
+import { ImageThumb } from '@/components/app/ImageThumb'
+import { CloseIcon, ErrorIcon, UploadIcon } from '@/icons'
 import { messageOf, uploadImage } from '@/lib/api'
 import {
   Select,
@@ -168,18 +169,17 @@ export function Textarea({
   useLayoutEffect(() => {
     latest.current = value
   }, [value])
-  const shown = images ? attachmentIds(value) : []
 
+  // Attached images are shown as pictures under the box, so their Markdown stays out of the text being written.
+  const { text, images: attached } = images ? splitImages(value) : { text: value, images: [] }
+
+  function change(next: string) {
+    latest.current = next
+    onChange(next)
+  }
   function insert(markdown: string) {
-    const text = latest.current
-    const at = control.current?.selectionEnd ?? text.length
-    const before = text.slice(0, at)
-    const after = text.slice(at)
-    const start = before + (before && !before.endsWith('\n') ? '\n' : '') + markdown + '\n'
-    latest.current = start + after.replace(/^\n/, '')
-    onChange(latest.current)
-    // Once React has put the new text in, the caret goes after the image.
-    requestAnimationFrame(() => control.current?.setSelectionRange(start.length, start.length))
+    const current = splitImages(latest.current)
+    change(joinImages(current.text, [...current.images, markdown]))
   }
   async function attach(files: File[]) {
     setUploads((count) => count + 1)
@@ -266,20 +266,44 @@ export function Textarea({
                 },
               } satisfies TextareaHTMLAttributes<HTMLTextAreaElement>))}
             className="max-h-64 resize-y text-foreground data-dropping:border-ring data-dropping:ring-3 data-dropping:ring-ring/50"
-            value={value}
+            value={text}
             required={required}
-            onChange={(event) => onChange(event.target.value)}
+            onChange={(event) => change(joinImages(event.target.value, attached))}
           />
-          {shown.length > 0 && (
-            <div className="flex flex-wrap gap-1.5" aria-label={'Ảnh trong ' + label} role="group">
-              {shown.map((id) => (
-                <img
-                  key={id}
-                  src={'/api/attachments/' + id}
-                  alt=""
-                  className="size-14 rounded-md border object-cover"
-                />
-              ))}
+          {attached.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-1" aria-label={'Ảnh trong ' + label} role="group">
+              {attached.map((markdown, index) => {
+                const name = /^!\[([^\]]*)\]/.exec(markdown)?.[1] ?? ''
+                return (
+                  <div key={index} className="relative">
+                    <ImageThumb
+                      src={'/api/attachments/' + attachmentIds(markdown)[0]}
+                      alt={name}
+                      className="h-16 w-24"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-xs"
+                      className="absolute -top-1.5 -right-1.5 rounded-full bg-background shadow-xs dark:bg-background"
+                      disabled={props.disabled}
+                      aria-label={'Bỏ ảnh ' + name}
+                      title="Bỏ ảnh"
+                      onClick={() => {
+                        change(
+                          joinImages(
+                            text,
+                            attached.filter((_, i) => i !== index),
+                          ),
+                        )
+                        control.current?.focus()
+                      }}
+                    >
+                      <CloseIcon />
+                    </Button>
+                  </div>
+                )
+              })}
             </div>
           )}
         </>

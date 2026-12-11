@@ -336,10 +336,7 @@ textarea,
     @apply my-2 border-l-2 pl-3 text-muted-foreground;
   }
   .rich-image {
-    @apply inline-block max-w-full align-top;
-  }
-  .rich-image img {
-    @apply max-h-96 max-w-full rounded-lg border;
+    @apply mr-1.5 mb-1;
   }
   .rich-text hr {
     @apply my-3;

@@ -4,8 +4,8 @@ import { CheckIcon } from '@/icons'
 import { cn } from '@/lib/utils'
 
 function progressOf(task: Task) {
-  // An API older than steps sends none.
-  const steps = task.steps ?? []
+  // A server from before steps, still running on an upgraded database, sends none or the stored text.
+  const steps = Array.isArray(task.steps) ? task.steps : []
   const done = steps.filter((step) => step.done).length
   // The step being worked on, while the task is.
   const current = task.status === 'in_progress' ? steps.findIndex((step) => !step.done) : -1
