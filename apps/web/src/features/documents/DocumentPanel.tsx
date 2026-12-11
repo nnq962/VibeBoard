@@ -151,42 +151,6 @@ export function DocumentPanel({
           </div>
           {detail && (
             <>
-              {versions.length > 0 && (
-                <Popover open={history} onOpenChange={setHistory}>
-                  <PopoverTrigger render={<Button variant="ghost" disabled={busy} />}>
-                    Lịch sử
-                    <span className="text-xs text-muted-foreground tabular-nums">{versions.length + 1}</span>
-                  </PopoverTrigger>
-                  <PopoverContent
-                    side="top"
-                    align="end"
-                    sideOffset={8}
-                    inert={!history}
-                    aria-hidden={!history || undefined}
-                    className="max-h-80 w-72 gap-0 overflow-y-auto overscroll-contain rounded-xl p-1.5 shadow-lg"
-                  >
-                    <PopoverTitle className="px-2 pt-1 pb-2">Lịch sử phiên bản</PopoverTitle>
-                    <ul className="grid gap-0.5">
-                      {[{ id: null, actor: info.actor, createdAt: info.updatedAt }, ...versions].map((item) => (
-                        <li key={item.id}>
-                          <Button
-                            variant="ghost"
-                            className="h-auto w-full justify-between gap-3 px-2 py-2 font-normal aria-current:bg-muted"
-                            aria-current={shown === item.id ? 'true' : undefined}
-                            onClick={() => choose(item.id)}
-                          >
-                            <ActorName actor={item.actor} />
-                            <span className="text-xs text-muted-foreground">
-                              {item.id === null && 'Hiện tại · '}
-                              <time dateTime={item.createdAt}>{timeAgo(item.createdAt)}</time>
-                            </span>
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
-                  </PopoverContent>
-                </Popover>
-              )}
               <Button variant="outline" onClick={() => download({ ...detail, body: body ?? detail.body })}>
                 <DownloadIcon />
                 Tải về
@@ -218,17 +182,54 @@ export function DocumentPanel({
             {info.taskId}
           </button>
         )}
-        {older && (
-          <Button
-            size="xs"
-            variant="outline"
-            className="ml-auto"
-            aria-pressed={changes}
-            onClick={() => setChanges(!changes)}
-          >
-            {changes ? 'Ẩn thay đổi' : 'Xem thay đổi'}
-          </Button>
-        )}
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {versions.length > 0 && (
+            <Popover open={history} onOpenChange={setHistory}>
+              <PopoverTrigger render={<Button size="xs" variant="ghost" disabled={busy} />}>
+                Lịch sử
+                <span className="text-xs text-muted-foreground tabular-nums">{versions.length + 1}</span>
+              </PopoverTrigger>
+              <PopoverContent
+                side="bottom"
+                align="end"
+                sideOffset={8}
+                inert={!history}
+                aria-hidden={!history || undefined}
+                className="max-h-80 w-72 gap-0 overflow-y-auto overscroll-contain rounded-xl p-1.5 shadow-lg"
+              >
+                <PopoverTitle className="px-2 pt-1 pb-2">Lịch sử phiên bản</PopoverTitle>
+                <ul className="grid gap-0.5">
+                  {[{ id: null, actor: info.actor, createdAt: info.updatedAt }, ...versions].map((item, index) => (
+                    <li key={item.id}>
+                      <Button
+                        variant="ghost"
+                        className="h-auto w-full justify-between gap-3 px-2 py-2 font-normal aria-current:bg-muted"
+                        aria-current={shown === item.id ? 'true' : undefined}
+                        onClick={() => choose(item.id)}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="font-medium">Bản {versions.length + 1 - index}</span>
+                          <ActorName actor={item.actor} />
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {item.id === null && 'Hiện tại · '}
+                          <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString('vi')}>
+                            {timeAgo(item.createdAt)}
+                          </time>
+                        </span>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </PopoverContent>
+            </Popover>
+          )}
+          {older && (
+            <Button size="xs" variant="outline" aria-pressed={changes} onClick={() => setChanges(!changes)}>
+              {changes ? 'Ẩn thay đổi' : 'Xem thay đổi'}
+            </Button>
+          )}
+        </div>
       </div>
       {error && <ActionError title="Chưa mở được tài liệu" message={error} className="" />}
       {!detail && !error && <p className="text-sm text-muted-foreground">Đang mở tài liệu…</p>}

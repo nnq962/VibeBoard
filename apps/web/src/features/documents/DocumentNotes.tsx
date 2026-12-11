@@ -103,7 +103,7 @@ export function NotableText({
           documentId={doc.id}
           about={picked}
           style={{ top: picked.top }}
-          className="absolute inset-x-0 z-10 shadow-lg"
+          className="absolute inset-x-0 z-10 rounded-xl border bg-popover p-3 shadow-lg"
           onCancel={() => {
             setWriting(false)
             setPicked(null)
@@ -168,15 +168,9 @@ function NoteForm({
     }
   }
   return (
-    <form
-      ref={form}
-      noValidate
-      style={style}
-      className={'grid gap-2.5 rounded-xl border bg-popover p-3 ' + className}
-      onSubmit={send}
-    >
+    <form ref={form} noValidate style={style} className={'grid gap-2.5 ' + className} onSubmit={send}>
       <Textarea
-        label="Góp ý"
+        label={about.quote ? 'Góp ý' : 'Góp ý cả tài liệu'}
         name="note"
         value={body}
         onChange={(value) => {
@@ -292,35 +286,32 @@ export function NoteList({
 
   if (!doc.notes.length && !adding)
     return (
-      <p className="mb-4 text-xs text-muted-foreground">
-        Muốn sửa? Bôi đen một đoạn để góp ý, hoặc{' '}
-        <button
-          type="button"
-          className="rounded underline underline-offset-2 hover:text-foreground"
-          onClick={() => setAdding(true)}
-        >
-          góp ý cả tài liệu
-        </button>
-        .
-      </p>
+      <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b pb-3">
+        <Button type="button" size="xs" variant="outline" onClick={() => setAdding(true)}>
+          Góp ý cả tài liệu
+        </Button>
+        <span className="text-xs text-muted-foreground">Bôi đen một đoạn để góp ý riêng.</span>
+      </div>
     )
   return (
-    <section aria-label="Góp ý" className="mb-5 grid gap-2 rounded-xl border bg-muted/40 px-3.5 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{open.length ? `${open.length} góp ý chờ Agent sửa` : 'Góp ý'}</h3>
-        <div className="flex flex-wrap gap-1.5">
-          {!adding && (
-            <Button type="button" size="xs" variant="ghost" onClick={() => setAdding(true)}>
-              Góp ý cả tài liệu
-            </Button>
-          )}
-          {open.length > 0 && (
-            <Button type="button" size="xs" variant="outline" onClick={() => void copyRequest()}>
-              Sao chép câu nhờ Agent
-            </Button>
-          )}
+    <section aria-label="Góp ý" className="mb-5 grid gap-3 border-y py-3">
+      {(open.length > 0 || !adding) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-medium">{open.length ? `${open.length} góp ý chờ Agent sửa` : 'Góp ý'}</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {!adding && (
+              <Button type="button" size="xs" variant="ghost" onClick={() => setAdding(true)}>
+                Góp ý cả tài liệu
+              </Button>
+            )}
+            {open.length > 0 && (
+              <Button type="button" size="xs" variant="outline" onClick={() => void copyRequest()}>
+                Sao chép câu nhờ Agent
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
       {adding && (
         <NoteForm
           documentId={doc.id}
