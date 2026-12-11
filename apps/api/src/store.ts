@@ -788,7 +788,7 @@ export function openStore(filename: string, seedDemo = true) {
         .map(({ previous: _previous, ...note }) => note)
     },
     /** Questions stay open until the owner writes on the task or the Agent hands it off anyway. */
-    questions(): Question[] {
+    questions(): Omit<Question, 'waiting'>[] {
       const rows = db
         .prepare(
           `SELECT q.id, q.taskId, q.actor, q.body, q.options, q.createdAt FROM task_events q JOIN tasks t ON t.id = q.taskId

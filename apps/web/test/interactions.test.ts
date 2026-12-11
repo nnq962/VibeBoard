@@ -2258,6 +2258,11 @@ test('the header shows open questions, answered with one click or with a note', 
   await bell.click()
   const list = page.getByRole('dialog', { name: 'Agent đang chờ bạn trả lời' })
   const item = (body: string) => list.getByRole('listitem').filter({ hasText: body })
+  // Whether the Agent stands by tells the owner if it has to be told to go on.
+  await item('Màu nào?').getByText('claude không đứng chờ.').waitFor()
+  await app.inject({ method: 'POST', url: '/api/tasks/HDR-1/wait', headers })
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await item('Màu nào?').getByText('claude đang chờ và sẽ làm tiếp').waitFor()
   await item('Màu nào?').getByRole('button', { name: 'Phương án B' }).click()
   await item('Màu nào?').waitFor({ state: 'detached' })
   assert.deepEqual(await answers(), ['Phương án B'])

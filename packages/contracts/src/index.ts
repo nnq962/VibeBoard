@@ -468,6 +468,8 @@ export interface Question {
   body: string
   options: string[]
   createdAt: string
+  /** An Agent is standing by for the answer and carries on as soon as it comes. */
+  waiting: boolean
 }
 
 /** Work an Agent already started that the owner wants more of: sent back from review, or commented on since. */

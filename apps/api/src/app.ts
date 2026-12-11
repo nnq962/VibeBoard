@@ -108,6 +108,15 @@ export function buildApp({
     )
   }
 
+  // When an Agent last said it stands by for an answer, by task. It says so every second; a few missed and it is gone.
+  const standingBy = new Map<string, number>()
+  function questions() {
+    const cutoff = Date.now() - 5000
+    return store
+      .questions()
+      .map((question) => ({ ...question, waiting: (standingBy.get(question.taskId) ?? 0) > cutoff }))
+  }
+
   // Finished tasks the owner chose not to keep: cleared when the board starts, then a few times a day.
   function clearFinished() {
     const days = store.retentionDays()
@@ -172,7 +181,7 @@ export function buildApp({
     agents: presence.list(),
     activity: store.recentEvents(20),
     handoffs: store.handoffs(),
-    questions: store.questions(),
+    questions: questions(),
     returns: store.returns(),
   }))
   app.get('/api/agents', async () => presence.list())
@@ -270,6 +279,13 @@ export function buildApp({
     const actor = approvalGuard(changes.status, actorOf(request))
     claimGuard(request.params.id, changes, request)
     return store.editTask(request.params.id, changes, actor, sessionOf(request))
+  })
+  app.post<ById>('/api/tasks/:id/wait', async (request) => {
+    const { id } = store.task(request.params.id)
+    const open = questions().filter((question) => question.taskId === id)
+    if (open.length) standingBy.set(id, Date.now())
+    else standingBy.delete(id)
+    return { open: open.length }
   })
   app.get<ById>('/api/tasks/:id/events', async (request) => store.events(request.params.id))
   app.post<ById>('/api/tasks/:id/comments', async (request, reply) => {

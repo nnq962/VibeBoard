@@ -49,7 +49,11 @@ export function QuestionReply({
     try {
       await answerQuestion(question, answer)
       drafts.delete(question.id)
-      await onAnswered('Đã trả lời ' + question.taskId + '.')
+      await onAnswered(
+        question.waiting
+          ? `Đã trả lời ${question.taskId}. ${question.actor} sẽ làm tiếp.`
+          : `Đã trả lời ${question.taskId}. Nhắn ${question.actor} để làm tiếp.`,
+      )
     } catch (err) {
       setError(messageOf(err))
       setBusy(false)
@@ -66,6 +70,18 @@ export function QuestionReply({
 
   return (
     <form noValidate onSubmit={submit} aria-busy={busy} className="grid min-w-0 gap-3">
+      <p className="flex items-center gap-2 text-xs text-muted-foreground" data-waiting={question.waiting || undefined}>
+        <span
+          aria-hidden
+          className={cn(
+            'size-1.5 shrink-0 rounded-full',
+            question.waiting ? 'bg-emerald-500 motion-safe:animate-pulse' : 'bg-muted-foreground/50',
+          )}
+        />
+        {question.waiting
+          ? `${question.actor} đang chờ và sẽ làm tiếp ngay khi bạn trả lời.`
+          : `${question.actor} không đứng chờ. Trả lời xong, hãy nhắn để làm tiếp.`}
+      </p>
       {error && <ActionError title="Chưa gửi được câu trả lời" message={error} className="" />}
       {choices.length > 0 && (
         <div role="group" aria-label="Phương án trả lời" className="grid gap-1.5">

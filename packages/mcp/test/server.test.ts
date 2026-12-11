@@ -59,6 +59,7 @@ test('an Agent finds its project, takes the next task, reads feedback and hands 
     'list_tasks',
     'next_task',
     'update_task',
+    'wait_for_answer',
   ])
 
   await owner('POST', '/api/projects', { id: 'WEB', name: 'Web', repoPath: '/work/web' })
@@ -491,4 +492,37 @@ test('images travel with a task: uploaded, read by an Agent, exported, imported 
   const [copied] = attachmentIds(copy.description)
   assert.notEqual(copied, image.id)
   assert.equal((await app.inject('/api/attachments/' + copied)).statusCode, 200)
+})
+
+test('an Agent stands by for the answer to its question and gets it', async (t) => {
+  const { client, call } = await connect()
+  t.after(() => client.close())
+  await owner('POST', '/api/projects', { id: 'WAIT', name: 'Chờ' })
+  await owner('POST', '/api/projects/WAIT/tasks', { title: 'Màu nút' })
+  await call('claim_task', { id: 'WAIT-1' })
+  // Nothing to wait for.
+  assert.match((await call('wait_for_answer', { id: 'WAIT-1' })).text, /không còn câu hỏi/)
+  const waiting = async () =>
+    (await app.inject('/api/workspace')).json().questions.find((q: { taskId: string }) => q.taskId === 'WAIT-1')
+      ?.waiting
+  await call('add_comment', { id: 'WAIT-1', body: 'Màu gì?', options: ['Xanh', 'Đỏ'] })
+  assert.equal(await waiting(), false)
+  // Time runs out without an answer: the Agent is told to go on waiting.
+  const late = await call('wait_for_answer', { id: 'WAIT-1', seconds: 1 })
+  assert.equal(late.error, false)
+  assert.match(late.text, /chưa trả lời/)
+
+  const answer = call('wait_for_answer', { id: 'WAIT-1', seconds: 30 })
+  while (!(await waiting())) await new Promise((done) => setTimeout(done, 50))
+  await owner('POST', '/api/tasks/WAIT-1/comments', { body: 'Đỏ', answerTo: await question() })
+  async function question() {
+    const { questions } = (await app.inject('/api/workspace')).json()
+    return questions.find((q: { taskId: string }) => q.taskId === 'WAIT-1').id as number
+  }
+  const got = await answer
+  assert.equal(got.error, false)
+  assert.match(got.text, /Chủ dự án đã viết trên WAIT-1:\n.*Đỏ/)
+  // The answer counts as read, so the work can be handed off.
+  assert.equal((await call('hand_off', { id: 'WAIT-1', result: 'Xong' })).error, false)
+  assert.equal((await call('wait_for_answer', { id: 'WAIT-9' })).error, true)
 })

@@ -1,6 +1,8 @@
 import { resolve, sep } from 'node:path'
+import { setTimeout } from 'node:timers/promises'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js'
+import type { CallToolResult, ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import {
   assignees,
@@ -29,7 +31,7 @@ const instructions = `VibeBoard là bảng công việc chung giữa chủ dự 
 1. Tìm dự án: list_projects với path là thư mục đang làm việc. Kết quả có mốc đang làm (activeMilestone), các mốc đang mở và các nhãn của dự án. Nếu chưa có dự án nào khớp, hỏi chủ dự án trước khi tạo.
 2. Lấy việc: next_task (ưu tiên việc bị trả lại hoặc có góp ý mới, rồi việc thuộc mốc đang làm, rồi ưu tiên cao, rồi hạn chót sớm), hoặc get_task khi được giao một mã cụ thể như WEB-3. get_task và claim_task kèm cả ảnh trong task. Đọc cả events: khi task bị trả lại, góp ý của chủ dự án nằm trong body của các mục cuối.
 3. claim_task trước khi bắt tay vào làm; task mà phiên Agent khác đang làm thì không nhận được, hãy chọn việc khác. Nếu được yêu cầu một việc chưa có trên bảng, create_task rồi claim_task. Mốc và nhãn ghi bằng tên và phải có sẵn trong dự án (xem list_milestones, list_labels); Agent không tạo mốc hay nhãn mới.
-4. Trong lúc làm, add_comment để ghi lại quyết định quan trọng. Khi cần chủ dự án trả lời mới làm tiếp được, add_comment với question: true (kèm options nếu có sẵn vài phương án) rồi dừng lại chờ.
+4. Trong lúc làm, add_comment để ghi lại quyết định quan trọng. Khi cần chủ dự án trả lời mới làm tiếp được, add_comment với question: true (kèm options nếu có sẵn vài phương án), rồi gọi ngay wait_for_answer để chờ và làm tiếp khi có câu trả lời; đừng kết thúc lượt.
 5. Làm xong thì hand_off với result (đã làm gì: thay đổi, lệnh, commit, PR) và verify (các bước chủ dự án làm để tự thấy kết quả). Task chuyển sang review. Nếu chủ dự án vừa góp ý mà bạn chưa đọc, hand_off bị từ chối: gọi get_task, xử lý rồi bàn giao lại. Việc sửa giao diện thì kèm ảnh chụp kết quả qua images. Viết result và verify bằng Markdown: tiêu đề ngắn, danh sách, bảng khi so sánh, khối code cho lệnh; bảng hiển thị có định dạng và chủ dự án sao chép đi nơi khác được.
 Chỉ chủ dự án được duyệt sang done. Khi một thao tác báo xung đột phiên bản, đọc lại task bằng get_task rồi quyết định có gửi lại hay không.`
 
@@ -90,6 +92,12 @@ function text(value: unknown, note?: string): CallToolResult {
   return { content: [{ type: 'text', text: note ? note + '\n\n' + body : body }] }
 }
 
+/** How long one wait_for_answer call lasts: Claude Code lets a tool run long, others may cut it off after a minute. */
+const waitSeconds = { patient: 25 * 60, other: 50 }
+const waitPollMs = 1000
+
+type Extra = RequestHandlerExtra<ServerRequest, ServerNotification>
+
 export function createServer({ baseUrl, actor, sessionId }: Options) {
   const { call, withHistory, change, unread, images, upload } = createClient({ baseUrl, actor, sessionId })
 
@@ -134,7 +142,7 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
   function tool<Shape extends z.ZodRawShape>(
     name: string,
     config: { title: string; description: string; inputSchema: Shape; readOnly?: boolean },
-    run: (args: z.infer<z.ZodObject<Shape>>) => Promise<CallToolResult>,
+    run: (args: z.infer<z.ZodObject<Shape>>, extra: Extra) => Promise<CallToolResult>,
   ) {
     server.registerTool(
       name,
@@ -145,9 +153,9 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
         annotations: { readOnlyHint: !!config.readOnly, destructiveHint: false, openWorldHint: false },
       },
       // The SDK types the callback per schema; this wrapper only adds error reporting.
-      (async (args: z.infer<z.ZodObject<Shape>>) => {
+      (async (args: z.infer<z.ZodObject<Shape>>, extra: Extra) => {
         try {
-          return await run(args)
+          return await run(args, extra)
         } catch (error) {
           return {
             isError: true,
@@ -464,8 +472,72 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
         ...(options ? { options } : {}),
       })
       const asked =
-        question && 'Câu hỏi đã hiện cho chủ dự án trên header và ở mục Chờ tôi duyệt. Đọc câu trả lời bằng get_task.'
+        question &&
+        'Câu hỏi đã hiện cho chủ dự án trên header và ở mục Chờ tôi duyệt. Gọi ngay wait_for_answer để chờ câu trả lời rồi làm tiếp.'
       return text(event, [asked, await feedbackNote(id)].filter(Boolean).join('\n\n') || undefined)
+    },
+  )
+
+  tool(
+    'wait_for_answer',
+    {
+      title: 'Chờ trả lời',
+      description:
+        'Chờ chủ dự án trả lời các câu hỏi đang mở của task trên bảng, rồi trả về câu trả lời kèm task và lịch sử. Gọi ngay sau khi hỏi bằng add_comment. Nếu hết giờ mà chưa có trả lời thì gọi lại để chờ tiếp.',
+      inputSchema: {
+        id: taskId,
+        seconds: z
+          .number()
+          .int()
+          .min(1)
+          .max(3600)
+          .optional()
+          .describe('Chờ tối đa bao lâu; bỏ trống để dùng mức hợp với công cụ của bạn'),
+      },
+      readOnly: true,
+    },
+    async ({ id, seconds }, { signal, sendNotification, _meta }) => {
+      const patient = server.server.getClientVersion()?.name === 'claude-code'
+      const limit = seconds ?? (patient ? waitSeconds.patient : waitSeconds.other)
+      const started = Date.now()
+      const deadline = started + limit * 1000
+      let told = started
+      while (!signal.aborted) {
+        // A board that restarts meanwhile is back in a moment.
+        const state = await call<{ open: number }>(`/tasks/${id}/wait`, 'POST').catch((error) => {
+          if (error instanceof VibeBoardError && error.status === 0 && Date.now() < deadline) return null
+          throw error
+        })
+        if (state?.open === 0) {
+          const answers = feedbackText(await unread(id))
+          const result = await withImages(await withHistory(id))
+          const note = answers
+            ? `Chủ dự án đã viết trên ${id}:\n${answers}\n\nLàm tiếp theo đó.`
+            : `${id} không còn câu hỏi nào đang chờ trả lời. Đọc lịch sử dưới đây rồi làm tiếp.`
+          return { ...result, content: [{ type: 'text', text: note }, ...result.content] }
+        }
+        if (Date.now() >= deadline)
+          return text(
+            `Chủ dự án chưa trả lời trên ${id}. Gọi lại wait_for_answer để chờ tiếp` +
+              (patient
+                ? '.'
+                : '; sau khoảng 10 lần mà vẫn chưa có thì dừng, báo chủ dự án trả lời xong hãy nhắn bạn làm tiếp.'),
+          )
+        // Progress keeps clients that watch for it from giving up on a call that only waits.
+        if (_meta?.progressToken !== undefined && Date.now() - told > 20_000) {
+          told = Date.now()
+          await sendNotification({
+            method: 'notifications/progress',
+            params: {
+              progressToken: _meta.progressToken,
+              progress: Math.round((told - started) / 1000),
+              message: 'Đang chờ chủ dự án trả lời ' + id,
+            },
+          })
+        }
+        await setTimeout(waitPollMs, undefined, { signal }).catch(() => undefined)
+      }
+      return text('Đã ngừng chờ.')
     },
   )
 
@@ -486,7 +558,7 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
               (projectId
                 ? `Dùng VibeBoard, dự án ${projectId}.`
                 : 'Dùng VibeBoard. Tìm dự án bằng list_projects với path là thư mục đang làm việc.') +
-              ' Gọi next_task, đọc mô tả và lịch sử, rồi claim_task. Làm việc trong repo của dự án, chạy kiểm tra mà dự án yêu cầu, rồi hand_off với result nêu rõ đã làm gì và verify ghi cách kiểm tra, cả hai viết bằng Markdown. Nếu thiếu thông tin, add_comment với question: true để hỏi và dừng lại chờ trả lời.',
+              ' Gọi next_task, đọc mô tả và lịch sử, rồi claim_task. Làm việc trong repo của dự án, chạy kiểm tra mà dự án yêu cầu, rồi hand_off với result nêu rõ đã làm gì và verify ghi cách kiểm tra, cả hai viết bằng Markdown. Nếu thiếu thông tin, add_comment với question: true để hỏi, rồi wait_for_answer để chờ và làm tiếp.',
           },
         },
       ],

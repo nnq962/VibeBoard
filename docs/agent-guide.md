@@ -17,6 +17,7 @@ Nếu công cụ Agent hỗ trợ MCP, dùng server `vibeboard` thay cho các l�
 | `update_task` | Sửa trường của task, kể cả `milestone`, `labels`, `dueDate`, `verify`, kèm `comment` nếu cần |
 | `hand_off` | Ghi `result` và `verify`, rồi chuyển sang review; `images` đính kèm ảnh kết quả từ đường dẫn trên máy; bị từ chối khi chủ dự án có góp ý mà phiên này chưa đọc (gọi `get_task` rồi bàn giao lại) |
 | `add_comment` | Ghi chú mà không đổi task, đính ảnh được qua `images`; kèm `question: true` khi cần chủ dự án trả lời mới làm tiếp được, và `options` là các phương án để bấm chọn |
+| `wait_for_answer` | Đứng chờ chủ dự án trả lời các câu hỏi đang mở của task, rồi trả về câu trả lời để làm tiếp; hết giờ thì gọi lại |
 | `create_task`, `create_project` | Tạo task hoặc dự án mới |
 
 Khi công cụ Agent mở phiên, MCP server báo về bảng mỗi 30 giây kèm tên Agent, tên công cụ và thư mục đang làm. Header của bảng hiện Agent nào đang kết nối và đang làm task nào; phiên biến mất khi công cụ đóng hoặc sau 75 giây không báo.
@@ -38,7 +39,10 @@ Với Codex, thêm vào `~/.codex/config.toml`:
 command = "node"
 args = ["/đường/dẫn/VibeBoard/packages/mcp/src/index.ts"]
 env = { VIBEBOARD_ACTOR = "codex" }
+tool_timeout_sec = 120
 ```
+
+`tool_timeout_sec` cho Codex đủ thời gian đứng chờ mỗi lần gọi `wait_for_answer`.
 
 Với Cursor, thêm vào `~/.cursor/mcp.json`:
 
@@ -124,6 +128,7 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 | GET | /tasks | Liệt kê task trên nhiều dự án |
 | GET, PATCH, DELETE | /tasks/:id | Đọc, cập nhật hoặc xóa một task |
 | GET | /tasks/:id/events | Lịch sử task: tạo, thay đổi và bình luận, cũ nhất trước |
+| POST | /tasks/:id/wait | Báo Agent đang đứng chờ; trả về `open` là số câu hỏi chưa được trả lời. Gọi mỗi giây cho tới khi `open` bằng 0 |
 | POST | /tasks/:id/comments | Thêm bình luận với `body`, và `question: true` nếu cần chủ dự án trả lời, kèm `options` nếu có sẵn phương án. Chủ dự án trả lời với `answerTo` là id của câu hỏi; bình luận không có `answerTo` trả lời mọi câu hỏi đang mở của task |
 | POST | /attachments?name=… | Tải ảnh lên (nội dung là chính ảnh PNG, JPEG, WebP hoặc GIF, tối đa 10 MB); trả về `id` để chèn `![tên](/api/attachments/<id>)` vào mô tả, kết quả hoặc bình luận |
 | GET | /attachments/:id | Đọc một ảnh |
