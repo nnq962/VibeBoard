@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.22.6 · 2026-12-11
+
+- Khung góp ý gọn hơn, mở sát đoạn vừa chọn và tự đổi phía khi gần mép vùng đọc. Khi cuộn, khung đi cùng đoạn chọn, luôn nằm trong vùng nhìn thấy và giữ nội dung đang nhập.
+
 ## 1.22.5 · 2026-12-11
 
 - Khung góp ý theo đoạn nổi trong vùng đọc và giữ bản nháp khi cuộn, kể cả ở cuối tài liệu.

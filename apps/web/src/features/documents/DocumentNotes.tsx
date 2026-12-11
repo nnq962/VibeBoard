@@ -1,13 +1,16 @@
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { AnimatePresence } from 'motion/react'
+import { ReducedMotionConfig } from '@animate-ui/react/utils/motion'
 import { documentLimits, type DocumentDetail, type DocumentNote } from '@vibeboard/contracts'
 import { Collapsible } from '@animate-ui/react/primitives/base-ui/collapsible'
-import { Textarea } from '@/components/app/form-fields'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
 import { CloseIcon } from '@/icons'
 import { api, messageOf } from '@/lib/api'
 import { findQuote, quoteOf, type TextQuote } from '@/lib/text-quote'
+import { NoteForm } from './DocumentNoteForm'
+import { PassageNote } from './PassageNote'
 
 const highlights = () => (typeof CSS !== 'undefined' && 'highlights' in CSS ? CSS.highlights : undefined)
 
@@ -34,6 +37,7 @@ function usePassages(name: string, quotes: TextQuote[], root: RefObject<HTMLElem
 }
 
 interface Picked extends TextQuote {
+  range: Range
   /** Under the end of the selection, from the top left of the page. */
   left: number
   buttonTop: number
@@ -58,7 +62,7 @@ export function NotableText({
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const [picked, setPicked] = useState<Picked | null>(null)
-  const [writing, setWriting] = useState<'top' | 'bottom' | null>(null)
+  const [writing, setWriting] = useState(false)
   const open = doc.notes.filter((note) => !note.resolved && note.quote)
   usePassages('document-notes', open, root, doc.body)
   usePassages('document-note-draft', writing && picked ? [picked] : [], root, doc.body)
@@ -88,6 +92,7 @@ export function NotableText({
           ? Math.max(viewport.top + 2, rects[0]!.top - 6 - buttonHeight)
           : below
       setPicked({
+        range,
         buttonTop: buttonY - box.top,
         quote: quote.quote.slice(0, documentLimits.quote),
         before: quote.before,
@@ -99,7 +104,7 @@ export function NotableText({
   }, [writing, root])
 
   return (
-    <div ref={frame} className="relative">
+    <div ref={frame} tabIndex={-1} className="relative">
       {children}
       {picked && !writing && (
         <Button
@@ -109,118 +114,39 @@ export function NotableText({
           style={{ top: picked.buttonTop, left: picked.left }}
           // Keeps the selection while it is pressed.
           onPointerDown={(event) => event.preventDefault()}
-          onClick={(event) => {
-            if (!floatingLayer) return
-            const bounds = floatingLayer.getBoundingClientRect()
-            setWriting(
-              event.currentTarget.getBoundingClientRect().top > bounds.top + bounds.height / 2 ? 'top' : 'bottom',
-            )
-          }}
+          onClick={() => setWriting(true)}
         >
           Góp ý
         </Button>
       )}
-      {picked &&
-        writing &&
-        floatingLayer &&
+      {floatingLayer &&
         createPortal(
-          <NoteForm
-            documentId={doc.id}
-            about={picked}
-            className={
-              'pointer-events-auto absolute inset-x-3 mx-auto max-h-[calc(100%-1rem)] max-w-md overflow-y-auto overscroll-contain rounded-xl border bg-popover p-3 shadow-lg sm:inset-x-5 ' +
-              (writing === 'top' ? 'top-2' : 'bottom-2')
-            }
-            onCancel={() => {
-              setWriting(null)
-              setPicked(null)
-            }}
-            onNoted={(next) => {
-              setWriting(null)
-              setPicked(null)
-              onNoted(next)
-            }}
-          />,
+          <ReducedMotionConfig>
+            <AnimatePresence>
+              {picked && writing && (
+                <PassageNote range={picked.range} layer={floatingLayer}>
+                  <NoteForm
+                    documentId={doc.id}
+                    about={picked}
+                    onCancel={() => {
+                      setWriting(false)
+                      setPicked(null)
+                      frame.current?.focus({ preventScroll: true })
+                    }}
+                    onNoted={(next) => {
+                      setWriting(false)
+                      setPicked(null)
+                      frame.current?.focus({ preventScroll: true })
+                      onNoted(next)
+                    }}
+                  />
+                </PassageNote>
+              )}
+            </AnimatePresence>
+          </ReducedMotionConfig>,
           floatingLayer,
         )}
     </div>
-  )
-}
-
-function NoteForm({
-  documentId,
-  about,
-  className = '',
-  onNoted,
-  onCancel,
-}: {
-  documentId: number
-  about: TextQuote
-  className?: string
-  onNoted: (next: DocumentDetail) => void
-  onCancel: () => void
-}) {
-  const form = useRef<HTMLFormElement>(null)
-  const [body, setBody] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const cancel = useEffectEvent(onCancel)
-  useEffect(() => {
-    const element = form.current
-    element?.querySelector('textarea')?.focus({ preventScroll: true })
-    // Escape leaves the note, not the document it is on, which listens further up.
-    const leave = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
-      cancel()
-    }
-    element?.addEventListener('keydown', leave)
-    return () => element?.removeEventListener('keydown', leave)
-  }, [])
-
-  async function send(event: FormEvent) {
-    event.preventDefault()
-    if (busy) return
-    if (!body.trim()) return setError('Nhập góp ý.')
-    setBusy(true)
-    try {
-      const { quote, before } = about
-      onNoted(await api<DocumentDetail>(`/documents/${documentId}/notes`, 'POST', { quote, before, body }))
-    } catch (err) {
-      setError(messageOf(err))
-      setBusy(false)
-    }
-  }
-  return (
-    <form ref={form} noValidate className={'grid gap-2.5 ' + className} onSubmit={send}>
-      {about.quote && (
-        <blockquote className="line-clamp-2 border-l-2 border-amber-500 pl-2 text-xs text-muted-foreground wrap-anywhere">
-          {about.quote}
-        </blockquote>
-      )}
-      <Textarea
-        label={about.quote ? 'Góp ý' : 'Góp ý cả tài liệu'}
-        name="note"
-        value={body}
-        onChange={(value) => {
-          setBody(value)
-          setError('')
-        }}
-        error={error}
-        limit={documentLimits.note}
-        rows={2}
-        disabled={busy}
-        placeholder="Muốn sửa thế nào?"
-      />
-      <div className="action-row">
-        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
-          Hủy
-        </Button>
-        <Button type="submit" size="sm" disabled={busy}>
-          {busy ? 'Đang lưu…' : 'Lưu góp ý'}
-        </Button>
-      </div>
-    </form>
   )
 }
 

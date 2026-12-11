@@ -2784,10 +2784,19 @@ test('a selected passage of a document gets a note, and what an Agent changed sh
   const draft = panel.getByRole('textbox', { name: 'Góp ý' })
   await draft.fill('Viết khác đi')
   assert.deepEqual(await scrollMetrics(), beforeWriting)
-  const draftPosition = await draft.boundingBox()
+  const note = panel.locator('[data-passage-note]')
+  const notePosition = await note.boundingBox()
+  const selectedPosition = await lastWord.boundingBox()
+  assert(notePosition && selectedPosition)
+  // The form opens right above the final passage, rather than at the far end of the sheet.
+  const distance = selectedPosition.y - (notePosition.y + notePosition.height)
+  assert(distance >= 0 && distance <= 24, `The note is ${distance}px away from its passage`)
   await scroller.evaluate((el) => el.scrollBy(0, -200))
   assert.ok((await scrollMetrics())[1]! < beforeWriting[1]!)
-  assert.deepEqual(await draft.boundingBox(), draftPosition)
+  const visibleNote = await note.boundingBox()
+  const readingArea = await scroller.boundingBox()
+  assert(visibleNote && readingArea)
+  assert(visibleNote.y >= readingArea.y && visibleNote.y + visibleNote.height <= readingArea.y + readingArea.height)
   assert.equal(await draft.inputValue(), 'Viết khác đi')
   await panel.getByRole('button', { name: 'Lưu góp ý' }).click()
   await panel.getByText('1 góp ý chờ Agent sửa').waitFor()
@@ -2814,4 +2823,60 @@ test('a selected passage of a document gets a note, and what an Agent changed sh
   await panel.locator('ins', { hasText: 'Thêm một đoạn.' }).waitFor()
   await panel.getByText('đoạn không đổi').waitFor()
   assert.equal(await panel.getByText('Đoạn phụ số 2').count(), 0)
+})
+
+test('passage feedback follows its text and fits the reading area at both screen edges', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'NEAR', name: 'Góp ý cạnh đoạn chọn' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/NEAR' }))
+  await app.inject({
+    method: 'PUT',
+    url: '/api/projects/NEAR/documents',
+    payload: {
+      title: 'Đọc và góp ý',
+      body: Array.from({ length: 40 }, (_, i) => `Đoạn ${i}: Nội dung để đọc và góp ý ngay tại đây.`).join('\n\n'),
+    },
+    headers: { 'x-actor': 'codex' },
+  })
+  for (const width of [1440, 320]) {
+    const page = await browser.newPage({
+      viewport: { width, height: 900 },
+      reducedMotion: width === 320 ? 'reduce' : 'no-preference',
+    })
+    t.after(() => page.close())
+    await page.goto(origin + '/#NEAR')
+    await page.getByRole('tab', { name: /^Tài liệu/ }).click()
+    await page.getByRole('button', { name: 'Đọc và góp ý' }).click()
+    const panel = page.getByRole('dialog', { name: 'Đọc và góp ý', exact: true })
+    const scroller = panel.locator('[data-overlay-scroll]')
+    for (const index of [0, 20, 39]) {
+      const paragraph = panel.locator('.rich-text p').nth(index)
+      await paragraph.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await paragraph.click({ clickCount: 3, position: { x: 30, y: 8 } })
+      await panel.getByRole('button', { name: 'Góp ý', exact: true }).click()
+      const note = panel.locator('[data-passage-note]')
+      const draft = note.getByRole('textbox', { name: 'Góp ý' })
+      await draft.fill('Giữ bản nháp khi cuộn')
+      const box = await note.boundingBox()
+      const text = await paragraph.boundingBox()
+      const area = await scroller.boundingBox()
+      assert(box && text && area)
+      assert(box.x >= area.x && box.x + box.width <= area.x + area.width)
+      assert(box.y >= area.y && box.y + box.height <= area.y + area.height)
+      const above = text.y - (box.y + box.height)
+      const below = box.y - (text.y + text.height)
+      assert((above >= 0 && above <= 24) || (below >= 0 && below <= 24), `Detached at ${width}px, paragraph ${index}`)
+      if (index === 20) {
+        await scroller.evaluate((el) => el.scrollBy(0, 60))
+        await page.waitForFunction(
+          ({ y }) => Math.abs(document.querySelector('[data-passage-note]')!.getBoundingClientRect().top - y + 60) < 2,
+          { y: box.y },
+        )
+        assert.equal(await draft.inputValue(), 'Giữ bản nháp khi cuộn')
+      }
+      await draft.press('Escape')
+      await note.waitFor({ state: 'detached' })
+      assert.equal(await panel.isVisible(), true)
+    }
+    await page.close()
+  }
 })
