@@ -409,17 +409,24 @@ test('an Agent asks the owner a question that stays open until it is answered', 
   assert.deepEqual(await open(), [])
 
   const asked = await call('add_comment', { id: 'ASK-1', body: 'Màu gì?', question: true })
-  assert.match(asked.text, /Chờ tôi duyệt/)
+  assert.match(asked.text, /header/)
   assert.equal(asked.json().question, true)
   await call('add_comment', { id: 'ASK-1', body: 'Cỡ nào?', question: true })
   await call('add_comment', { id: 'ASK-2', body: 'Hạn khi nào?', question: true })
   assert.deepEqual(await open(), [
-    ['ASK-1', 'claude', 'Màu gì?\n\nCỡ nào?'],
+    ['ASK-1', 'claude', 'Màu gì?'],
+    ['ASK-1', 'claude', 'Cỡ nào?'],
     ['ASK-2', 'claude', 'Hạn khi nào?'],
   ])
   // Other edits by the owner are no answer; a comment is, and the owner never asks.
   await owner('PATCH', '/api/tasks/ASK-1', { priority: 'high' })
-  assert.equal((await open()).length, 2)
+  assert.equal((await open()).length, 3)
+  // An answer to one question leaves the others open; a plain comment answers them all.
+  const offered = await call('add_comment', { id: 'ASK-1', body: 'Bo góc?', options: ['Có', 'Không'] })
+  assert.deepEqual([offered.json().question, offered.json().options], [true, ['Có', 'Không']])
+  await owner('POST', '/api/tasks/ASK-1/comments', { body: 'Có', answerTo: offered.json().id })
+  assert.equal((await open()).length, 3)
+  assert.equal((await call('add_comment', { id: 'ASK-1', body: 'Một?', options: ['Một'] })).error, true)
   await owner('POST', '/api/tasks/ASK-1/comments', { body: 'Xanh, cỡ vừa', question: true })
   assert.deepEqual(
     (await open()).map((q: string[]) => q[0]),

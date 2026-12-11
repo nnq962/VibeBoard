@@ -2224,3 +2224,63 @@ test('the storage panel shows what takes up space and clears finished tasks afte
   await pick('Xóa công việc đã xong', 'Giữ mãi')
   await page.waitForFunction(async () => (await (await fetch('/api/storage')).json()).retentionDays === null)
 })
+
+test('the header shows open questions, answered with one click or with a note', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'HDR', name: 'Header' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/HDR' }))
+  const headers = { 'x-actor': 'claude' }
+  const payload = { title: 'Nút xóa', status: 'in_progress', assignee: 'agent' }
+  await app.inject({ method: 'POST', url: '/api/projects/HDR/tasks', payload, headers })
+  const ask = (body: string, options: string[]) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/tasks/HDR-1/comments',
+      payload: { body, question: true, options },
+      headers,
+    })
+  const answers = async () =>
+    (await app.inject('/api/tasks/HDR-1/events'))
+      .json()
+      .filter((e: { actor: string }) => e.actor === 'me')
+      .map((e: { body: string }) => e.body)
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#HDR')
+  await page.locator('[data-task="HDR-1"]').waitFor()
+  const bell = page.locator('header').getByRole('button', { name: /câu hỏi cần bạn trả lời/ })
+  assert.equal(await bell.count(), 0)
+  for (const body of ['Màu nào?', 'Cỡ nào?', 'Bo góc?']) await ask(body, ['Phương án A', 'Phương án B'])
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.locator('header').getByRole('button', { name: '3 câu hỏi cần bạn trả lời' }).waitFor()
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+
+  // One click on an offered answer is all it takes, and only closes its own question.
+  await bell.click()
+  const list = page.getByRole('dialog', { name: 'Agent đang chờ bạn trả lời' })
+  const item = (body: string) => list.getByRole('listitem').filter({ hasText: body })
+  await item('Màu nào?').getByRole('button', { name: 'Phương án B' }).click()
+  await item('Màu nào?').waitFor({ state: 'detached' })
+  assert.deepEqual(await answers(), ['Phương án B'])
+
+  // Writing: an offered answer is only picked, and goes along with the note. A draft outlives closing the list.
+  await item('Cỡ nào?').getByRole('button', { name: 'Nhập thêm hoặc trả lời khác' }).click()
+  await item('Cỡ nào?').getByRole('button', { name: 'Gửi trả lời' }).click()
+  await item('Cỡ nào?').getByText('Chọn một phương án hoặc nhập câu trả lời.').waitFor()
+  await item('Cỡ nào?').getByRole('button', { name: 'Phương án A' }).click()
+  await item('Cỡ nào?').getByRole('textbox').fill('nhưng nhỏ hơn')
+  await page.keyboard.press('Escape')
+  await list.waitFor({ state: 'hidden' })
+  await bell.click()
+  assert.equal(await item('Cỡ nào?').getByRole('textbox').inputValue(), 'nhưng nhỏ hơn')
+  await item('Cỡ nào?').getByRole('button', { name: 'Gửi trả lời' }).click()
+  await item('Cỡ nào?').waitFor({ state: 'detached' })
+  assert.deepEqual(await answers(), ['Phương án B', 'Phương án A\n\nnhưng nhỏ hơn'])
+
+  // The task itself offers the same, and the icon goes with the last question.
+  await item('Bo góc?').getByRole('button', { name: 'Nút xóa' }).click()
+  const detail = page.getByRole('dialog', { name: 'Nút xóa' })
+  await detail.getByRole('region', { name: 'Câu hỏi của claude' }).getByRole('button', { name: 'Phương án A' }).click()
+  await detail.getByRole('region', { name: 'Câu hỏi của claude' }).waitFor({ state: 'detached' })
+  await bell.waitFor({ state: 'detached' })
+  assert.equal((await answers()).length, 3)
+})

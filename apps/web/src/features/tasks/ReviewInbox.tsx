@@ -10,11 +10,12 @@ import { Textarea } from '@/components/app/form-fields'
 import { PriorityTag, ProjectMark, QuestionTag } from '@/components/app/presentation'
 import { CopyRichText, RichText } from '@/components/app/RichText'
 import { Button } from '@/components/ui/button'
+import { QuestionReply } from '@/features/questions/QuestionReply'
 import { CheckIcon, LowIcon } from '@/icons'
 import { ApiError, messageOf } from '@/lib/api'
 import { timeAgo } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { answerQuestion, approveTask, reasonError, returnTask } from './review-actions'
+import { approveTask, reasonError, returnTask } from './review-actions'
 
 /**
  * Result or verify steps as Markdown, cut to about eight lines with a fade; "Xem đầy đủ" opens the task for the rest.
@@ -281,7 +282,7 @@ function ReviewItem({
   )
 }
 
-/** A task whose Agent asked the owner something, with room to answer right there. */
+/** A question an Agent asked the owner, with its task and ways to answer right there. */
 function QuestionItem({
   task,
   project,
@@ -291,38 +292,8 @@ function QuestionItem({
 }: ItemActions & { task: Task; project?: Project; question: Question }) {
   const titleId = useId()
   const ref = useRef<HTMLElement>(null)
-  const [answer, setAnswer] = useState('')
-  const [fieldError, setFieldError] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  async function send(event: FormEvent) {
-    event.preventDefault()
-    if (busy) return
-    const message = reasonError(answer, taskLimits.comment, 'Nhập câu trả lời.')
-    setFieldError(message)
-    if (message) return
-    const hadFocus = Boolean(ref.current?.contains(document.activeElement))
-    setBusy(true)
-    setError('')
-    try {
-      await answerQuestion(task, answer.trim())
-      leave(ref.current?.closest('li'), hadFocus)
-      await onSettled('Đã trả lời ' + task.id + '.')
-    } catch (err) {
-      setError(messageOf(err))
-      setBusy(false)
-    }
-  }
-
   return (
-    <article
-      ref={ref}
-      aria-labelledby={titleId}
-      aria-busy={busy}
-      data-question
-      className="grid gap-3 rounded-xl border bg-card p-4"
-    >
+    <article ref={ref} aria-labelledby={titleId} data-question className="grid gap-3 rounded-xl border bg-card p-4">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
         <span className="font-mono">{task.id}</span>
         <QuestionTag />
@@ -354,30 +325,13 @@ function QuestionItem({
       <div className="rounded-lg bg-muted/60 px-3 py-2.5 text-sm">
         <InboxText title="Câu hỏi" text={question.body} onMore={(t) => onOpen(task, t)} />
       </div>
-      {error && <ActionError title={'Chưa gửi được câu trả lời cho ' + task.id} message={error} className="" />}
-      <form noValidate onSubmit={send} className="grid gap-3">
-        <Textarea
-          label="Trả lời"
-          name="answer"
-          value={answer}
-          onChange={(value) => {
-            setAnswer(value)
-            if (fieldError) setFieldError('')
-          }}
-          error={fieldError}
-          limit={taskLimits.comment}
-          trimCount
-          images
-          rows={2}
-          disabled={busy}
-          placeholder="Viết câu trả lời cho Agent"
-        />
-        <div className="action-row">
-          <Button type="submit" disabled={busy}>
-            {busy ? 'Đang gửi…' : 'Gửi trả lời'}
-          </Button>
-        </div>
-      </form>
+      <QuestionReply
+        question={question}
+        onAnswered={async (message) => {
+          leave(ref.current?.closest('li'), true)
+          await onSettled(message)
+        }}
+      />
     </article>
   )
 }
@@ -427,7 +381,7 @@ export function ReviewInbox({
         <AnimatePresence mode="popLayout" initial={false}>
           {asked.map(({ task, question }) => (
             <motion.li
-              key={'question-' + task.id}
+              key={'question-' + question.id}
               layout="position"
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0, transition: { ...move, opacity: fade } }}

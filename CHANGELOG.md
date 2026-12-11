@@ -2,6 +2,10 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.13.0 · 2026-12-11
+
+- Khi Agent hỏi, header hiện biểu tượng động kèm số câu hỏi. Bấm vào để trả lời: chọn nhanh một phương án Agent đưa ra, hoặc mở ô nhập để ghi thêm hay tự viết. Chi tiết công việc và mục Chờ tôi duyệt cũng trả lời được như vậy.
+
 ## 1.12.0 · 2026-12-11
 
 - Mục Dung lượng ở cuối thanh bên cho biết bảng đang dùng bao nhiêu ổ cứng, từng dự án chiếm bao nhiêu, và xóa được công việc đã xong theo dự án và thời gian. Có thể bật tự động xóa sau 30, 90, 180 hoặc 365 ngày; mặc định giữ mãi.

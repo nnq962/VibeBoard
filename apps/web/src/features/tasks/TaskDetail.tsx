@@ -1,12 +1,13 @@
 import { CopyRichText, RichText } from '@/components/app/RichText'
 import { useRef, useState } from 'react'
-import type { Label, Task } from '@vibeboard/contracts'
+import type { Label, Question, Task } from '@vibeboard/contracts'
 import { ActionError } from '@/components/app/ActionError'
 import { ActorName } from '@/components/app/ActorName'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
-import { DueTag, LabelChip, Owner, PriorityTag, StatusTag } from '@/components/app/presentation'
+import { DueTag, LabelChip, Owner, PriorityTag, QuestionTag, StatusTag } from '@/components/app/presentation'
 import { isOverdue } from '@/lib/time'
 import { Button } from '@/components/ui/button'
+import { QuestionReply } from '@/features/questions/QuestionReply'
 import { CheckIcon } from '@/icons'
 import { messageOf } from '@/lib/api'
 import { approveTask } from './review-actions'
@@ -34,6 +35,8 @@ export function TaskDetail({
   latestTask,
   projectName,
   labels,
+  questions,
+  onAnswered,
   onEdit,
   onReload,
   onSaved,
@@ -43,6 +46,8 @@ export function TaskDetail({
   latestTask?: Task
   projectName?: string
   labels: Label[]
+  questions: Question[]
+  onAnswered: (message: string) => Promise<void>
   onEdit: () => void
   onReload: () => void
   onSaved: (message: string) => Promise<void>
@@ -94,6 +99,20 @@ export function TaskDetail({
       {error && <ActionError title="Chưa duyệt được công việc" message={error} />}
       <div className="task-detail">
         {(deleted || changedOutside) && <TaskConflict deleted={deleted} onReload={onReload} />}
+        {questions.map((question) => (
+          <section
+            key={question.id}
+            aria-label={'Câu hỏi của ' + question.actor}
+            className="grid min-w-0 gap-3 rounded-xl border border-amber-600/40 p-4 dark:border-amber-400/40"
+          >
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <QuestionTag />
+              <ActorName actor={question.actor} />
+            </div>
+            <RichText text={question.body} />
+            <QuestionReply question={question} onAnswered={onAnswered} />
+          </section>
+        ))}
         <dl className="task-properties">
           <div>
             <dt>Trạng thái</dt>
@@ -157,7 +176,7 @@ export function TaskDetail({
             {task.verify.trim() && <TextSection title="Cách kiểm tra" text={task.verify} />}
           </div>
         )}
-        <TaskActivity task={task} locked={locked} onReturned={onSaved} />
+        <TaskActivity task={task} answered={questions.length} locked={locked} onReturned={onSaved} />
       </div>
     </OverlayLayout>
   )

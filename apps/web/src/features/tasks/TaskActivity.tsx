@@ -39,10 +39,13 @@ function ActivityList({ events }: { events: TaskEvent[] }) {
 /** History of a task plus a box to comment or, while it waits for review, send it back with a reason. */
 export function TaskActivity({
   task,
+  answered,
   locked,
   onReturned,
 }: {
   task: Task
+  /** Open questions; the history loads again when one is answered. */
+  answered: number
   locked: boolean
   onReturned: (message: string) => Promise<void>
 }) {
@@ -70,7 +73,7 @@ export function TaskActivity({
   }, [task.id])
 
   // Comments do not change the task version, so the history polls on its own while the drawer is open.
-  usePolling(load, { refreshKey: task.version })
+  usePolling(load, { refreshKey: task.version + '/' + answered })
 
   function check() {
     const message = reasonError(draft, taskLimits.comment)

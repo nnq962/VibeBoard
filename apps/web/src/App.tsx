@@ -11,6 +11,7 @@ import { toast } from '@/components/ui/toast'
 import { AgentGuide } from '@/features/agent/AgentGuide'
 import { AgentStatus } from '@/features/agent/AgentStatus'
 import { DocsPage } from '@/features/docs/DocsPage'
+import { QuestionCenter } from '@/features/questions/QuestionCenter'
 import { ProjectForm } from '@/features/projects/ProjectForm'
 import { ProjectHeader } from '@/features/projects/ProjectHeader'
 import { Sidebar } from '@/features/shell/Sidebar'
@@ -99,6 +100,10 @@ export function App() {
     if (task) openTask(task, trigger)
     else toast.add({ type: 'error', title: 'Công việc ' + id + ' đã bị xóa.' })
   }
+  async function answered(message: string) {
+    await refresh()
+    toast.add({ type: 'success', title: message })
+  }
   async function move(task: Task, status: Status, before: string | null) {
     const changesLane = status !== task.status
     try {
@@ -174,6 +179,7 @@ export function App() {
           docs={docs}
           status={
             <>
+              <QuestionCenter questions={questions} tasks={allTasks} onOpenTask={openTaskById} onAnswered={answered} />
               {workspace && (
                 <AgentStatus
                   agents={workspace.agents}
@@ -326,6 +332,8 @@ export function App() {
               projects={projects}
               milestones={workspace?.milestones ?? []}
               labels={workspace?.labels ?? []}
+              questions={questions.filter((question) => question.taskId === panel.task?.id)}
+              onAnswered={answered}
               initialProject={project?.id ?? projects[0]?.id ?? ''}
               status={panel.status}
               onClose={closePanel}

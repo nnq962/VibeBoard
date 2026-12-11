@@ -273,8 +273,8 @@ export function buildApp({
   })
   app.get<ById>('/api/tasks/:id/events', async (request) => store.events(request.params.id))
   app.post<ById>('/api/tasks/:id/comments', async (request, reply) => {
-    const { body, question } = createComment.parse(request.body)
-    return reply.code(201).send(store.addComment(request.params.id, body, actorOf(request), question))
+    const comment = createComment.parse(request.body)
+    return reply.code(201).send(store.addComment(request.params.id, comment, actorOf(request)))
   })
   app.delete<ById>('/api/tasks/:id', async (request, reply) => {
     store.deleteTask(request.params.id)

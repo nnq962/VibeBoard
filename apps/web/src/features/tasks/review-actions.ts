@@ -1,4 +1,4 @@
-import type { Task } from '@vibeboard/contracts'
+import type { Question, Task } from '@vibeboard/contracts'
 import { api } from '@/lib/api'
 
 /** Approve a task under review. Fails with 409 if it changed since `task` was read. */
@@ -15,9 +15,9 @@ export function returnTask(task: Task, reason: string) {
   })
 }
 
-/** Answer what an Agent asked on a task; writing on it is what closes the question. */
-export function answerQuestion(task: Task, answer: string) {
-  return api('/tasks/' + task.id + '/comments', 'POST', { body: answer })
+/** Answer what an Agent asked; its other questions on the task stay open. */
+export function answerQuestion(question: Question, answer: string) {
+  return api('/tasks/' + question.taskId + '/comments', 'POST', { body: answer, answerTo: question.id })
 }
 
 /** The check both the drawer and the inbox apply to a return reason; empty means it is fine. */

@@ -48,10 +48,18 @@ export const activityQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 })
 
+export const questionLimits = { options: 6, option: 120 } as const
+const questionOptions = z
+  .array(z.string().trim().min(1, 'Nhập nội dung phương án.').max(questionLimits.option, 'Phương án tối đa 120 ký tự.'))
+  .max(questionLimits.options, 'Một câu hỏi có tối đa 6 phương án.')
 export const createComment = z.strictObject({
   body: commentBody.min(1, 'Nhập nội dung bình luận.'),
   /** The Agent needs an answer from the owner to go on. */
   question: z.boolean().default(false),
+  /** Answers to a question the owner can pick with one click. */
+  options: questionOptions.default([]),
+  /** Id of the question the owner answers; a comment without it answers all that are open on the task. */
+  answerTo: z.number().int().positive().optional(),
 })
 
 /** How many days a finished task may be kept before it is deleted on its own. */
@@ -277,6 +285,7 @@ const exportedEvent = z.object({
   kind: z.enum(eventKinds),
   body: commentBody.default(''),
   question: z.boolean().default(false),
+  options: questionOptions.default([]),
   createdAt: z.iso.datetime({ error: 'createdAt cần dạng ISO 8601.' }),
   changes: z.array(exportedChange).default([]),
 })
@@ -397,6 +406,10 @@ export interface TaskEvent {
   body: string
   /** An Agent's comment that asks the owner something. */
   question: boolean
+  /** Answers the question offers to pick from. */
+  options: string[]
+  /** The question, by event id, that this comment answers. */
+  answerTo: number | null
   changes: TaskChange[]
   createdAt: string
 }
@@ -446,11 +459,14 @@ export interface ActivityEvent extends TaskEvent {
   projectId: string
 }
 
-/** What an Agent asked on a task and the owner has not answered yet; several questions are joined. */
+/** What an Agent asked on a task and the owner has not answered yet. */
 export interface Question {
+  /** Id of the history entry that asks it. */
+  id: number
   taskId: string
   actor: string
   body: string
+  options: string[]
   createdAt: string
 }
 
@@ -483,7 +499,7 @@ export interface Workspace {
   activity: ActivityEvent[]
   /** One per task now in review that reached it through a change, rather than being created there. */
   handoffs: Handoff[]
-  /** One per task to do or in progress with an unanswered question, the longest waiting first. */
+  /** Unanswered questions on tasks to do or in progress, the longest waiting first. */
   questions: Question[]
   /** Tasks in progress whose latest status change sent them back from review, with the reason. */
   returns: Handoff[]

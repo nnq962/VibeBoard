@@ -121,7 +121,12 @@ function byKey(a: string, b: string) {
 }
 
 function asEvent(row: Record<string, unknown>): TaskEvent {
-  return { ...row, question: Boolean(row.question), changes: JSON.parse(row.changes as string) } as TaskEvent
+  return {
+    ...row,
+    question: Boolean(row.question),
+    options: JSON.parse(row.options as string),
+    changes: JSON.parse(row.changes as string),
+  } as TaskEvent
 }
 
 export function openStore(filename: string, seedDemo = true) {
@@ -272,13 +277,27 @@ export function openStore(filename: string, seedDemo = true) {
     body = '',
     changes: TaskChange[] = [],
     createdAt = new Date().toISOString(),
-    question = false,
+    {
+      question = false,
+      options = [],
+      answerTo = null,
+    }: Partial<Pick<TaskEvent, 'question' | 'options' | 'answerTo'>> = {},
   ) {
     const row = db
       .prepare(
-        'INSERT INTO task_events (taskId, actor, kind, body, changes, createdAt, question) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *',
+        'INSERT INTO task_events (taskId, actor, kind, body, changes, createdAt, question, options, answerTo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *',
       )
-      .get(taskId, actor, kind, body, JSON.stringify(changes), createdAt, Number(question))
+      .get(
+        taskId,
+        actor,
+        kind,
+        body,
+        JSON.stringify(changes),
+        createdAt,
+        Number(question),
+        JSON.stringify(options),
+        answerTo,
+      )
     return asEvent(row!)
   }
   /** A rank above every task now in `status`: new and newly moved tasks show at the top of their lane. */
@@ -401,7 +420,7 @@ export function openStore(filename: string, seedDemo = true) {
     linkAttachments(id, t.description, t.result, t.verify, ...(imported?.events ?? []).map((e) => e.body))
     if (!imported?.events.length) insertEvent(id, actor, 'created', '', [], createdAt)
     for (const e of imported?.events ?? [])
-      insertEvent(id, e.actor, e.kind, e.body, e.changes, new Date(e.createdAt).toISOString(), e.question)
+      insertEvent(id, e.actor, e.kind, e.body, e.changes, new Date(e.createdAt).toISOString(), e)
     return task(id)
   }
 
@@ -642,7 +661,7 @@ export function openStore(filename: string, seedDemo = true) {
     exportProject(id: string) {
       const p = project(id)
       const history = db.prepare(
-        'SELECT actor, kind, body, changes, createdAt, question FROM task_events WHERE taskId = ? ORDER BY id',
+        'SELECT actor, kind, body, changes, createdAt, question, options FROM task_events WHERE taskId = ? ORDER BY id',
       )
       const images = db.prepare(
         'SELECT a.id, a.name, a.data FROM attachments a JOIN tasks t ON t.id = a.taskId WHERE t.projectId = ?',
@@ -670,14 +689,7 @@ export function openStore(filename: string, seedDemo = true) {
             events: history
               .all(t.id)
               .map(asEvent)
-              .map(({ actor, kind, body, changes, createdAt, question }) => ({
-                actor,
-                kind,
-                body,
-                changes,
-                createdAt,
-                question,
-              })),
+              .map(({ id: _id, taskId: _task, answerTo: _answer, ...event }) => event),
           })),
         attachments: images.all(id).map(({ id: imageId, name, data }) => ({
           id: imageId as string,
@@ -779,10 +791,10 @@ export function openStore(filename: string, seedDemo = true) {
     questions(): Question[] {
       const rows = db
         .prepare(
-          `SELECT q.taskId, q.actor, q.body, q.createdAt FROM task_events q JOIN tasks t ON t.id = q.taskId
+          `SELECT q.id, q.taskId, q.actor, q.body, q.options, q.createdAt FROM task_events q JOIN tasks t ON t.id = q.taskId
           WHERE q.question = 1 AND t.status IN ('todo', 'in_progress') AND NOT EXISTS (
             SELECT 1 FROM task_events e WHERE e.taskId = q.taskId AND e.id > q.id AND (
-              (e.actor = ? AND e.body <> '') OR EXISTS (
+              (e.actor = ? AND e.body <> '' AND (e.answerTo IS NULL OR e.answerTo = q.id)) OR EXISTS (
                 SELECT 1 FROM json_each(e.changes) c
                 WHERE c.value ->> 'field' = 'status' AND c.value ->> 'to' IN ('review', 'done')
               )
@@ -790,13 +802,8 @@ export function openStore(filename: string, seedDemo = true) {
           )
           ORDER BY q.id`,
         )
-        .all(ownerActor) as unknown as Question[]
-      const open = new Map<string, Question>()
-      for (const row of rows) {
-        const first = open.get(row.taskId)
-        open.set(row.taskId, first ? { ...first, body: first.body + '\n\n' + row.body } : row)
-      }
-      return [...open.values()]
+        .all(ownerActor)
+      return rows.map((row) => ({ ...row, options: JSON.parse(row.options as string) }) as unknown as Question)
     },
     /** Tasks the owner sent back, then tasks under way or in review that the owner wrote on after any Agent did. */
     followUps(): FollowUp[] {
@@ -831,12 +838,17 @@ export function openStore(filename: string, seedDemo = true) {
       task(id)
       return db.prepare('SELECT * FROM task_events WHERE taskId = ? ORDER BY id').all(id).map(asEvent)
     },
-    addComment(id: string, body: string, actor: string, question = false) {
+    addComment(
+      id: string,
+      { body, question, options, answerTo }: { body: string; question: boolean; options: string[]; answerTo?: number },
+      actor: string,
+    ) {
       return transaction(() => {
         task(id)
         linkAttachments(id, body)
         // Only an Agent asks; the owner's comments are the answers.
-        return insertEvent(id, actor, 'comment', body, [], undefined, question && actor !== ownerActor)
+        const extra = actor === ownerActor ? { answerTo } : { question, options: question ? options : [] }
+        return insertEvent(id, actor, 'comment', body, [], undefined, extra)
       })
     },
     editProject(id: string, { activeMilestone, ...changes }: ProjectPatch) {

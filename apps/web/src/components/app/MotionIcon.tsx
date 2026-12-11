@@ -10,6 +10,7 @@ const sources = {
   cloudRefresh: () => import('@/assets/iconly/motion/cloud-refresh.json'),
   loading: () => import('@/assets/iconly/motion/loading-circle.json'),
   celebrate: () => import('@/assets/iconly/motion/celebration-stars.json'),
+  question: () => import('@/assets/iconly/motion/message-ai.json'),
   // Toasts (Iconly Pro Motion, Alert, Two-Tone): one per kind, so the kind reads at a glance.
   toastSuccess: () => import('@/assets/iconly/motion/toast-success.json'),
   toastError: () => import('@/assets/iconly/motion/toast-error.json'),
