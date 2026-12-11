@@ -417,6 +417,14 @@ textarea,
   }
 }
 
+/* Passages of a document with a note on them (features/documents/DocumentNotes.tsx). */
+::highlight(document-notes) {
+  background-color: color-mix(in oklab, var(--color-amber-400) 35%, transparent);
+}
+::highlight(document-note-draft) {
+  background-color: color-mix(in oklab, var(--color-sky-400) 40%, transparent);
+}
+
 /* Drawn with outline, which sits outside the card and leaves its ring (a box-shadow) alone: animating box-shadow
    replaced the ring, so the card had no border until the flash ended. */
 @keyframes task-flash {

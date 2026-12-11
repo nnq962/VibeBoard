@@ -2,6 +2,11 @@
 
 Mỗi phiên bản ghi những gì người dùng bảng hoặc Agent thấy khác đi. Phiên bản theo [SemVer](https://semver.org/lang/vi/): `patch` sửa lỗi và chỉnh giao diện, `minor` thêm tính năng, `major` đổi API, MCP hoặc dữ liệu theo cách không tương thích. Tăng bằng `pnpm bump patch|minor|major`.
 
+## 1.22.0 · 2026-12-11
+
+- Tài liệu có lịch sử phiên bản: chọn một bản để xem, xem chỗ thêm và bỏ so với bản trước, khôi phục.
+- Góp ý trên tài liệu: bôi đen một đoạn rồi ghi điều cần sửa. Agent nhận kèm đúng đoạn đó, sửa xong thì đánh dấu đã xử lý.
+
 ## 1.21.0 · 2026-12-11
 
 - Mỗi dự án nhớ bộ lọc, từ khóa tìm công việc và tài liệu, tab đang mở và thứ tự danh sách trên trình duyệt.

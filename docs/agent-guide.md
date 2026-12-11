@@ -20,7 +20,7 @@ Nếu công cụ Agent hỗ trợ MCP, dùng server `vibeboard` thay cho các l�
 | `add_comment` | Ghi chú mà không đổi task, đính ảnh được qua `images`; kèm `question: true` khi cần chủ dự án trả lời mới làm tiếp được, và `options` là các phương án để bấm chọn |
 | `wait_for_answer` | Đứng chờ chủ dự án trả lời các câu hỏi đang mở của task, rồi trả về câu trả lời để làm tiếp; hết giờ thì gọi lại |
 | `save_document` | Chỉ khi chủ dự án yêu cầu: lưu báo cáo, kế hoạch, bài viết vào mục Tài liệu của dự án; trùng tên thì thay bản cũ. Khi bàn giao, gửi luôn qua `document` của `hand_off` và chỉ ghi `result` một hai câu |
-| `list_documents`, `read_document` | Liệt kê và đọc tài liệu của dự án |
+| `list_documents`, `read_document` | Liệt kê và đọc tài liệu của dự án, kèm góp ý của chủ dự án; sửa xong thì `save_document` với `resolves` là mã các góp ý đó |
 | `project_context` | Đọc bối cảnh dự án do chủ dự án viết; `claim_task` đã kèm sẵn |
 | `suggest_context` | Đề xuất điều mọi phiên sau nên biết; chủ dự án duyệt mới được lưu |
 | `create_task`, `create_project` | Tạo task hoặc dự án mới |
@@ -129,7 +129,10 @@ Agent bàn giao ở `review`. Chủ dự án đọc mô tả, kiểm tra và ké
 | PATCH, DELETE | /labels/:id | Đổi tên, màu, hoặc xóa nhãn khỏi mọi task |
 | GET, POST | /projects/:id/tasks | Liệt kê hoặc tạo task trong dự án |
 | GET, PUT | /projects/:id/documents | Liệt kê tài liệu, hoặc lưu một tài liệu với `title`, `body` (Markdown, tối đa 200.000 ký tự) và `taskId` nếu thuộc một task; trùng `title` thì thay nội dung, giữ bản trước |
-| GET, DELETE | /documents/:id | Đọc, hoặc xóa tài liệu (chỉ chủ bảng) |
+| GET, DELETE | /documents/:id | Đọc tài liệu kèm các bản cũ (`versions`) và góp ý (`notes`), hoặc xóa (chỉ chủ bảng) |
+| GET, POST | /documents/:id/versions/:version, /documents/:id/restore | Đọc một bản cũ, hoặc khôi phục bản `version` (chỉ chủ bảng) |
+| POST | /documents/:id/notes | Góp ý với `body`, `quote` là đoạn được góp ý; chỉ chủ bảng |
+| PATCH | /document-notes/:id | Đánh dấu góp ý đã xử lý với `resolved` |
 | POST | /projects/:id/context-notes | Đề xuất thêm vào bối cảnh dự án với `body` (tối đa 4.000 ký tự, 20 đề xuất chờ mỗi dự án) |
 | POST, DELETE | /context-notes/:id/take, /context-notes/:id | Lưu đề xuất vào bối cảnh, hoặc bỏ; chỉ chủ bảng |
 | GET | /projects/:id/export | Tệp JSON của dự án: mốc, nhãn, task, lịch sử, tài liệu và ảnh (`format: "vibeboard-project"`, `version: 1`) |

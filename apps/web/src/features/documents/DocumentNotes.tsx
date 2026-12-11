@@ -1,0 +1,360 @@
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { documentLimits, type DocumentDetail, type DocumentNote } from '@vibeboard/contracts'
+import { Collapsible } from '@animate-ui/react/primitives/base-ui/collapsible'
+import { Textarea } from '@/components/app/form-fields'
+import { Button } from '@/components/ui/button'
+import { toast } from '@/components/ui/toast'
+import { CloseIcon } from '@/icons'
+import { api, messageOf } from '@/lib/api'
+import { findQuote, quoteOf, type TextQuote } from '@/lib/text-quote'
+
+const highlights = () => (typeof CSS !== 'undefined' && 'highlights' in CSS ? CSS.highlights : undefined)
+
+/** Marks passages in `root`, painted over the page without touching it, and again whenever the page is redrawn. */
+function usePassages(name: string, quotes: TextQuote[], root: RefObject<HTMLElement | null>, text: string) {
+  const key = JSON.stringify(quotes)
+  useEffect(() => {
+    const element = root.current
+    const registry = highlights()
+    if (!element || !registry) return
+    const wanted = JSON.parse(key) as TextQuote[]
+    const mark = () => {
+      const ranges = wanted.flatMap((quote) => findQuote(quote, element) ?? [])
+      registry.set(name, new Highlight(...ranges))
+    }
+    mark()
+    const observer = new MutationObserver(mark)
+    observer.observe(element, { childList: true, subtree: true, characterData: true })
+    return () => {
+      observer.disconnect()
+      registry.delete(name)
+    }
+  }, [name, key, root, text])
+}
+
+interface Picked extends TextQuote {
+  /** Under the end of the selection, from the top left of the page. */
+  top: number
+  left: number
+}
+
+/**
+ * Lets the owner select a passage of the document in `children` and say what to change about it. `root` is the element
+ * the text is drawn in.
+ */
+export function NotableText({
+  document: doc,
+  root,
+  onNoted,
+  children,
+}: {
+  document: DocumentDetail
+  root: RefObject<HTMLDivElement | null>
+  onNoted: (next: DocumentDetail) => void
+  children: ReactNode
+}) {
+  const frame = useRef<HTMLDivElement>(null)
+  const [picked, setPicked] = useState<Picked | null>(null)
+  const [writing, setWriting] = useState(false)
+  const open = doc.notes.filter((note) => !note.resolved && note.quote)
+  usePassages('document-notes', open, root, doc.body)
+  usePassages('document-note-draft', writing && picked ? [picked] : [], root, doc.body)
+
+  useEffect(() => {
+    if (writing) return
+    function track() {
+      const selection = window.getSelection()
+      const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null
+      const text = root.current
+      const box = frame.current?.getBoundingClientRect()
+      if (!range || !text?.contains(range.commonAncestorContainer) || !box) return setPicked(null)
+      const quote = quoteOf(range, text)
+      const last = [...range.getClientRects()].at(-1)
+      if (!quote || !last) return setPicked(null)
+      setPicked({
+        quote: quote.quote.slice(0, documentLimits.quote),
+        before: quote.before,
+        top: last.bottom - box.top + 6,
+        left: Math.max(0, Math.min(last.right - box.left - 40, box.width - 96)),
+      })
+    }
+    document.addEventListener('selectionchange', track)
+    return () => document.removeEventListener('selectionchange', track)
+  }, [writing, root])
+
+  return (
+    <div ref={frame} className="relative">
+      {children}
+      {picked && !writing && (
+        <Button
+          type="button"
+          size="sm"
+          className="absolute z-10 shadow-md"
+          style={{ top: picked.top, left: picked.left }}
+          // Keeps the selection while it is pressed.
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => setWriting(true)}
+        >
+          Góp ý
+        </Button>
+      )}
+      {picked && writing && (
+        <NoteForm
+          documentId={doc.id}
+          about={picked}
+          style={{ top: picked.top }}
+          className="absolute inset-x-0 z-10 shadow-lg"
+          onCancel={() => {
+            setWriting(false)
+            setPicked(null)
+          }}
+          onNoted={(next) => {
+            setWriting(false)
+            setPicked(null)
+            onNoted(next)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function NoteForm({
+  documentId,
+  about,
+  className = '',
+  style,
+  onNoted,
+  onCancel,
+}: {
+  documentId: number
+  about: TextQuote
+  className?: string
+  style?: React.CSSProperties
+  onNoted: (next: DocumentDetail) => void
+  onCancel: () => void
+}) {
+  const form = useRef<HTMLFormElement>(null)
+  const [body, setBody] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const cancel = useEffectEvent(onCancel)
+  useEffect(() => {
+    const element = form.current
+    element?.querySelector('textarea')?.focus()
+    // Opened under a passage near the end it would be half out of sight.
+    element?.scrollIntoView({ block: 'nearest' })
+    // Escape leaves the note, not the document it is on, which listens further up.
+    const leave = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      cancel()
+    }
+    element?.addEventListener('keydown', leave)
+    return () => element?.removeEventListener('keydown', leave)
+  }, [])
+
+  async function send(event: FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    if (!body.trim()) return setError('Nhập góp ý.')
+    setBusy(true)
+    try {
+      const { quote, before } = about
+      onNoted(await api<DocumentDetail>(`/documents/${documentId}/notes`, 'POST', { quote, before, body }))
+    } catch (err) {
+      setError(messageOf(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <form
+      ref={form}
+      noValidate
+      style={style}
+      className={'grid gap-2.5 rounded-xl border bg-popover p-3 ' + className}
+      onSubmit={send}
+    >
+      <Textarea
+        label="Góp ý"
+        name="note"
+        value={body}
+        onChange={(value) => {
+          setBody(value)
+          setError('')
+        }}
+        error={error}
+        limit={documentLimits.note}
+        rows={2}
+        disabled={busy}
+        placeholder="Muốn sửa thế nào?"
+      />
+      <div className="action-row">
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
+          Hủy
+        </Button>
+        <Button type="submit" size="sm" disabled={busy}>
+          {busy ? 'Đang lưu…' : 'Lưu góp ý'}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function NoteItem({
+  note,
+  root,
+  onChange,
+}: {
+  note: DocumentNote
+  root: RefObject<HTMLDivElement | null>
+  onChange: (action: () => Promise<unknown>) => Promise<void>
+}) {
+  return (
+    <li className="flex min-w-0 items-start gap-2 py-2.5">
+      <div className="min-w-0 flex-1">
+        {note.quote && (
+          <button
+            type="button"
+            className="mb-1 line-clamp-2 border-l-2 border-amber-500 pl-2 text-left text-xs text-muted-foreground wrap-anywhere hover:text-foreground"
+            title="Đến đoạn này"
+            onClick={() => {
+              const range = root.current && findQuote(note, root.current)
+              if (!range) return toast.add({ type: 'info', title: 'Đoạn này đã đổi hoặc không còn trong tài liệu.' })
+              range.startContainer.parentElement?.scrollIntoView({
+                block: 'center',
+                behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+              })
+            }}
+          >
+            {note.quote}
+          </button>
+        )}
+        <p className="text-sm whitespace-pre-wrap wrap-anywhere">{note.body}</p>
+      </div>
+      {note.resolved && (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          onClick={() => void onChange(() => api('/document-notes/' + note.id, 'PATCH', { resolved: false }))}
+        >
+          Mở lại
+        </Button>
+      )}
+      <Button
+        type="button"
+        size="icon-xs"
+        variant="ghost"
+        className="text-muted-foreground"
+        aria-label="Xóa góp ý"
+        title="Xóa góp ý"
+        onClick={() => void onChange(() => api('/document-notes/' + note.id, 'DELETE'))}
+      >
+        <CloseIcon />
+      </Button>
+    </li>
+  )
+}
+
+/** What the owner wants changed: the notes still open, and behind a fold those an Agent has taken care of. */
+export function NoteList({
+  document: doc,
+  root,
+  onChanged,
+}: {
+  document: DocumentDetail
+  root: RefObject<HTMLDivElement | null>
+  /** Loads the document again. */
+  onChanged: () => Promise<void>
+}) {
+  const [adding, setAdding] = useState(false)
+  const open = doc.notes.filter((note) => !note.resolved)
+  const done = doc.notes.filter((note) => note.resolved)
+
+  async function change(action: () => Promise<unknown>) {
+    try {
+      await action()
+    } catch (err) {
+      toast.add({ type: 'error', title: 'Chưa thực hiện được', description: messageOf(err) })
+    }
+    await onChanged()
+  }
+  async function copyRequest() {
+    const request = `Sửa tài liệu ${doc.id} "${doc.title}" trên VibeBoard (dự án ${doc.projectId}) theo góp ý của tôi.`
+    try {
+      await navigator.clipboard.writeText(request)
+      toast.add({ type: 'success', title: 'Đã sao chép. Dán vào phiên Agent.' })
+    } catch {
+      toast.add({ type: 'error', title: 'Trình duyệt chặn sao chép.', description: request })
+    }
+  }
+
+  if (!doc.notes.length && !adding)
+    return (
+      <p className="mb-4 text-xs text-muted-foreground">
+        Muốn sửa? Bôi đen một đoạn để góp ý, hoặc{' '}
+        <button
+          type="button"
+          className="rounded underline underline-offset-2 hover:text-foreground"
+          onClick={() => setAdding(true)}
+        >
+          góp ý cả tài liệu
+        </button>
+        .
+      </p>
+    )
+  return (
+    <section aria-label="Góp ý" className="mb-5 grid gap-2 rounded-xl border bg-muted/40 px-3.5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">{open.length ? `${open.length} góp ý chờ Agent sửa` : 'Góp ý'}</h3>
+        <div className="flex flex-wrap gap-1.5">
+          {!adding && (
+            <Button type="button" size="xs" variant="ghost" onClick={() => setAdding(true)}>
+              Góp ý cả tài liệu
+            </Button>
+          )}
+          {open.length > 0 && (
+            <Button type="button" size="xs" variant="outline" onClick={() => void copyRequest()}>
+              Sao chép câu nhờ Agent
+            </Button>
+          )}
+        </div>
+      </div>
+      {adding && (
+        <NoteForm
+          documentId={doc.id}
+          about={{ quote: '', before: '' }}
+          onCancel={() => setAdding(false)}
+          onNoted={() => {
+            setAdding(false)
+            void onChanged()
+          }}
+        />
+      )}
+      {open.length > 0 && (
+        <ul aria-label="Góp ý chờ sửa" className="divide-y">
+          {open.map((note) => (
+            <NoteItem key={note.id} note={note} root={root} onChange={change} />
+          ))}
+        </ul>
+      )}
+      {done.length > 0 && (
+        <Collapsible.Root>
+          <Collapsible.Trigger
+            render={<Button type="button" size="xs" variant="ghost" className="-ml-2 text-muted-foreground" />}
+          >
+            Đã xử lý ({done.length})
+          </Collapsible.Trigger>
+          <Collapsible.Panel>
+            <ul aria-label="Góp ý đã xử lý" className="divide-y">
+              {done.map((note) => (
+                <NoteItem key={note.id} note={note} root={root} onChange={change} />
+              ))}
+            </ul>
+          </Collapsible.Panel>
+        </Collapsible.Root>
+      )}
+    </section>
+  )
+}

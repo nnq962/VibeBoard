@@ -693,7 +693,15 @@ test('an Agent writes documents: with a hand-off or alone, over the old one of t
   await asOwner('POST', '/read')
   await call('save_document', again)
   assert.equal((await get()).unread, false)
-  assert.match((await asOwner('POST', '/restore')).json().body, /Bản một/)
+  const [previous] = (await get()).versions
+  assert.match((await app.inject(`/api/documents/${saved.id}/versions/${previous.id}`)).json().body, /Bản một/)
+  const restored = (await owner('POST', `/api/documents/${saved.id}/restore`, { version: previous.id })).json()
+  assert.match(restored.body, /Bản một/)
+  // Nothing is lost by going back: the text left behind is a version too.
+  assert.equal(restored.versions.length, 2)
+  // Only so many are kept.
+  for (let i = 0; i < 25; i++) await call('save_document', { ...again, body: 'Lần ' + i })
+  assert.equal((await get()).versions.length, 20)
 
   await call('save_document', { projectId: 'DOC', title: 'Kế hoạch', body: 'x' })
   assert.equal(
@@ -741,4 +749,43 @@ test('an Agent writes documents: with a hand-off or alone, over the old one of t
   await owner('DELETE', '/api/tasks/DOC-1')
   assert.equal((await get()).taskId, null)
   assert.equal((await asOwner('DELETE')).statusCode, 204)
+})
+
+test('the owner notes what to change in a document and an Agent works the notes off', async (t) => {
+  const { client, call } = await connect()
+  t.after(() => client.close())
+  await owner('POST', '/api/projects', { id: 'NOT', name: 'Góp ý' })
+  await owner('POST', '/api/projects/NOT/tasks', { title: 'Việc' })
+  const document = { projectId: 'NOT', title: 'Bài viết', body: 'Câu một. Câu hai.', taskId: 'NOT-1' }
+  await call('save_document', document)
+  const [{ id }] = (await call('list_documents', { projectId: 'NOT' })).json()
+  const note = (quote: string, body: string, actor = 'me') =>
+    app.inject({
+      method: 'POST',
+      url: `/api/documents/${id}/notes`,
+      payload: { quote, before: '', body },
+      headers: { 'x-actor': actor },
+    })
+  assert.equal((await note('Câu một.', 'Viết lại', 'claude')).statusCode, 403)
+  assert.equal((await note('Câu một.', ' ')).statusCode, 400)
+  await note('Câu một.', 'Viết ngắn hơn')
+  const { notes } = (await note('', 'Thêm kết luận')).json()
+  assert.equal((await call('list_documents', { projectId: 'NOT' })).json()[0].openNotes, 2)
+  const read = (await client.callTool({ name: 'read_document', arguments: { id } })).content as { text: string }[]
+  assert.match(read[1]!.text, /về đoạn "Câu một\.": Viết ngắn hơn[^]*về cả tài liệu: Thêm kết luận/)
+  assert.match((await call('next_task', { projectId: 'NOT' })).text, /Bài viết.*2/)
+
+  // Saving without saying which are done leaves them open, and says so.
+  assert.match((await call('save_document', { ...document, body: 'Một.' })).text, /chưa xử lý \(2\)/)
+  const [first, second] = notes.map((item: { id: number }) => item.id)
+  assert.match((await call('save_document', { ...document, body: 'Một. Hết.', resolves: [first] })).text, /\(1\)/)
+  assert.doesNotMatch(
+    (await call('save_document', { ...document, body: 'Một. Hết.', resolves: [second] })).text,
+    /Góp ý/,
+  )
+  // The owner may disagree.
+  const reopen = { method: 'PATCH', url: '/api/document-notes/' + first, payload: { resolved: false } } as const
+  assert.equal((await app.inject(reopen)).json().openNotes, 1)
+  assert.equal((await owner('DELETE', '/api/document-notes/' + first)).statusCode, 204)
+  assert.equal((await app.inject('/api/documents/' + id)).json().openNotes, 0)
 })

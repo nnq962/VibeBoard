@@ -13,6 +13,7 @@ import {
   agentSessionId,
   createComment,
   createContextNote,
+  createDocumentNote,
   createLabel,
   createMilestone,
   createProject,
@@ -23,11 +24,13 @@ import {
   imageTypes,
   ownerActor,
   logQuery,
+  restoreDocument,
   saveDocument,
   projectExport,
   sessionHeader,
   type Status,
   taskQuery,
+  updateDocumentNote,
   updateLabel,
   updateMilestone,
   updateProject,
@@ -298,7 +301,24 @@ export function buildApp({
   })
   app.post<ById>('/api/documents/:id/restore', async (request) => {
     ownerOnly(request)
-    return store.restoreDocument(numericId(request.params.id, 'tài liệu'), ownerActor)
+    const { version } = restoreDocument.parse(request.body)
+    return store.restoreDocument(numericId(request.params.id, 'tài liệu'), version, ownerActor)
+  })
+  app.get<{ Params: { id: string; version: string } }>('/api/documents/:id/versions/:version', async (request) => ({
+    body: store.documentVersion(numericId(request.params.id, 'tài liệu'), numericId(request.params.version, 'bản')),
+  }))
+  app.post<ById>('/api/documents/:id/notes', async (request, reply) => {
+    ownerOnly(request)
+    const note = createDocumentNote.parse(request.body)
+    return reply.code(201).send(store.addDocumentNote(numericId(request.params.id, 'tài liệu'), note))
+  })
+  app.patch<ById>('/api/document-notes/:id', async (request) =>
+    store.resolveDocumentNote(numericId(request.params.id, 'góp ý'), updateDocumentNote.parse(request.body).resolved),
+  )
+  app.delete<ById>('/api/document-notes/:id', async (request, reply) => {
+    ownerOnly(request)
+    store.deleteDocumentNote(numericId(request.params.id, 'góp ý'))
+    return reply.code(204).send()
   })
   app.delete<ById>('/api/documents/:id', async (request, reply) => {
     ownerOnly(request)

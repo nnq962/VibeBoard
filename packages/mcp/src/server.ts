@@ -101,6 +101,18 @@ const planningFields = {
   verify: z.string().max(taskLimits.verify).optional().describe('Các bước chủ dự án làm để tự kiểm tra kết quả'),
 }
 
+/** What the owner still wants changed in a document, for an Agent to work through. */
+function openNotes({ notes = [] }: DocumentDetail) {
+  const open = notes.filter((note) => !note.resolved)
+  if (!open.length) return ''
+  return (
+    `Góp ý của chủ dự án chưa xử lý (${open.length}):\n` +
+    open
+      .map(({ id, quote, body }) => `- Góp ý ${id}, ${quote ? `về đoạn "${quote}"` : 'về cả tài liệu'}: ${body}`)
+      .join('\n')
+  )
+}
+
 function contextText({ id, name, context }: Project) {
   return `Bối cảnh dự án ${id} (${name}), do chủ dự án viết. Làm theo trừ khi task nói khác:\n\n${context.trim()}`
 }
@@ -135,7 +147,13 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
         type: 'text',
         text:
           'Tài liệu của task (đọc bằng read_document, sửa bằng save_document với cùng tên):\n' +
-          own.map((document) => `- ${document.id}: ${document.title}`).join('\n'),
+          own
+            .map(
+              (document) =>
+                `- ${document.id}: ${document.title}` +
+                (document.openNotes ? ` (${document.openNotes} góp ý chờ sửa)` : ''),
+            )
+            .join('\n'),
       })
     for (const image of shown)
       result.content.push(
@@ -271,19 +289,21 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
     'list_documents',
     {
       title: 'Liệt kê tài liệu',
-      description: 'Các tài liệu của một dự án (không có nội dung), mới sửa trước. Đọc nội dung bằng read_document.',
+      description:
+        'Các tài liệu của một dự án (không có nội dung), mới sửa trước; openNotes là số góp ý chờ sửa. Đọc nội dung và góp ý bằng read_document.',
       inputSchema: { projectId },
       readOnly: true,
     },
     async ({ projectId }) =>
       text(
         (await call<DocumentInfo[]>(`/projects/${projectId}/documents`)).map(
-          ({ id, title, taskId, actor, updatedAt }) => ({
+          ({ id, title, taskId, actor, updatedAt, openNotes }) => ({
             id,
             title,
             taskId,
             actor,
             updatedAt,
+            openNotes,
           }),
         ),
       ),
@@ -293,13 +313,18 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
     'read_document',
     {
       title: 'Đọc tài liệu',
-      description: 'Đọc toàn bộ một tài liệu theo id lấy từ list_documents hoặc get_task.',
+      description:
+        'Đọc toàn bộ một tài liệu, kèm góp ý của chủ dự án, theo id lấy từ list_documents hoặc get_task. Khi được bảo sửa theo góp ý: đọc, sửa hết, rồi save_document với resolves là mã các góp ý đã sửa.',
       inputSchema: { id: z.number().int().positive() },
       readOnly: true,
     },
     async ({ id }) => {
-      const { title, projectId, taskId, body } = await call<DocumentDetail>('/documents/' + id)
-      return text(`${title} (tài liệu ${id}, ${taskId ?? projectId})\n\n${body}`)
+      const document = await call<DocumentDetail>('/documents/' + id)
+      const { title, projectId, taskId, body } = document
+      const result = text(`${title} (tài liệu ${id}, ${taskId ?? projectId})\n\n${body}`)
+      const notes = openNotes(document)
+      if (notes) result.content.push({ type: 'text', text: notes })
+      return result
     },
   )
 
@@ -316,13 +341,22 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
         taskId: taskId.optional().describe('Task mà tài liệu thuộc về, nếu có'),
         id: z.number().int().positive().optional().describe('Chỉ cần khi đổi tên một tài liệu đã có'),
         images: imagePaths,
+        resolves: z
+          .array(z.number().int().positive())
+          .optional()
+          .describe('Mã các góp ý của chủ dự án mà lần lưu này đã sửa xong, lấy từ read_document'),
       },
     },
     async ({ projectId, images: paths, ...document }) => {
       if (paths?.length) document.body += '\n\n' + (await upload(paths))
       const saved = await call<DocumentDetail>(`/projects/${projectId}/documents`, 'PUT', document)
       return text(
-        `Đã lưu tài liệu ${saved.id}: ${saved.title}.` + (saved.hasPrevious ? ' Bảng giữ lại bản trước.' : ''),
+        [
+          `Đã lưu tài liệu ${saved.id}: ${saved.title}.` + (saved.versions?.length ? ' Bảng giữ lại bản trước.' : ''),
+          openNotes(saved),
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
       )
     },
   )
@@ -463,7 +497,19 @@ export function createServer({ baseUrl, actor, sessionId }: Options) {
         )
       if (!candidates[0]) return text('Không còn việc nào cho Agent' + (projectId ? ' trong ' + projectId : '') + '.')
       const rest = candidates.slice(1, 6).map((t) => ({ ...brief(t), ...explained(t) }))
-      return text({ ...explained(candidates[0]), next: await withHistory(candidates[0].id), alsoWaiting: rest })
+      const waiting = projectId
+        ? (await call<DocumentInfo[]>(`/projects/${projectId}/documents`).catch(() => [])).filter((d) => d.openNotes)
+        : []
+      const note = waiting.length
+        ? 'Tài liệu có góp ý chờ sửa (đọc bằng read_document): ' +
+          waiting.map(({ id, title, openNotes: count }) => `${id} "${title}" (${count})`).join(', ')
+        : undefined
+      return text({
+        ...explained(candidates[0]),
+        ...(note ? { note } : {}),
+        next: await withHistory(candidates[0].id),
+        alsoWaiting: rest,
+      })
     },
   )
 

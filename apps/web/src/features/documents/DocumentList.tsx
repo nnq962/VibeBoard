@@ -127,6 +127,11 @@ export function DocumentList({
                     </span>
                   </div>
                 </div>
+                {document.openNotes > 0 && (
+                  <Badge variant="secondary" className="shrink-0">
+                    {document.openNotes} góp ý
+                  </Badge>
+                )}
                 {document.unread && (
                   <Badge variant="secondary" className={unreadTone}>
                     Chưa đọc

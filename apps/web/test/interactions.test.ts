@@ -2679,7 +2679,11 @@ test('documents have their own tab: found by name, read, downloaded, and reached
   await save('Báo cáo/quý', 'Bản mới')
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await panel.getByText('Bản mới').waitFor()
-  await panel.getByRole('button', { name: 'Bản trước' }).click()
+  await panel.getByRole('button', { name: /^Lịch sử/ }).click()
+  await page.getByRole('dialog', { name: 'Lịch sử phiên bản' }).getByRole('listitem').nth(1).getByRole('button').click()
+  await panel.getByRole('heading', { name: 'Tổng quan' }).waitFor()
+  await panel.getByRole('button', { name: 'Khôi phục bản này' }).click()
+  await panel.getByText('Đang xem bản cũ').waitFor({ state: 'detached' })
   await panel.getByRole('heading', { name: 'Tổng quan' }).waitFor()
 
   // Back and forth between the document and its task.
@@ -2706,4 +2710,67 @@ test('a newer server version offers a reload in the header until the page is upd
   await Promise.all([page.waitForEvent('domcontentloaded'), reload.click()])
   await page.getByRole('button', { name: 'Đã đồng bộ. Bấm để làm mới.' }).waitFor()
   assert.equal(await reload.count(), 0)
+})
+
+test('a selected passage of a document gets a note, and what an Agent changed shows word by word', async (t) => {
+  await app.inject({ method: 'POST', url: '/api/projects', payload: { id: 'GY', name: 'Góp ý' } })
+  t.after(() => app.inject({ method: 'DELETE', url: '/api/projects/GY' }))
+  const save = (body: string, resolves: number[] = []) =>
+    app.inject({
+      method: 'PUT',
+      url: '/api/projects/GY/documents',
+      payload: { title: 'Bài viết', body, resolves },
+      headers: { 'x-actor': 'claude' },
+    })
+  const filler = Array.from({ length: 6 }, (_, i) => 'Đoạn phụ số ' + i).join('\n\n')
+  await save(`# Mở đầu\n\nCâu **giống nhau** ở đây.\n\n${filler}\n\nCâu **giống nhau** ở đây.`)
+  const page = await browser.newPage({ viewport: { width: 320, height: 800 }, reducedMotion: 'reduce' })
+  t.after(() => page.close())
+  await page.goto(origin + '/#GY')
+  await page.getByRole('tab', { name: /^Tài liệu/ }).click()
+  await page.getByRole('button', { name: 'Bài viết' }).click()
+  const panel = page.getByRole('dialog', { name: 'Bài viết', exact: true })
+  await panel.getByText('Đoạn phụ số 5').waitFor()
+  // The last of two passages that read the same, across bold text.
+  const select = () =>
+    page.evaluate(() => {
+      const paragraph = [...document.querySelectorAll('.rich-text p')].at(-1)!
+      window.getSelection()!.selectAllChildren(paragraph)
+    })
+  await select()
+  await panel.getByRole('button', { name: 'Góp ý', exact: true }).click()
+  // Escape leaves the note and not the document.
+  await panel.getByRole('textbox', { name: 'Góp ý' }).waitFor()
+  await page.keyboard.press('Escape')
+  await panel.getByRole('textbox', { name: 'Góp ý' }).waitFor({ state: 'detached' })
+  assert.equal(await panel.isVisible(), true)
+  await page.evaluate(() => window.getSelection()!.removeAllRanges())
+  await select()
+  await panel.getByRole('button', { name: 'Góp ý', exact: true }).click()
+  await panel.getByRole('textbox', { name: 'Góp ý' }).fill('Viết khác đi')
+  await panel.getByRole('button', { name: 'Lưu góp ý' }).click()
+  await panel.getByText('1 góp ý chờ Agent sửa').waitFor()
+  assert.equal(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+  const [info] = (await app.inject('/api/projects/GY/documents')).json()
+  const { notes } = (await app.inject('/api/documents/' + info.id)).json()
+  assert.equal(notes[0].quote, 'Câu giống nhau ở đây.')
+  // Marked where it was selected, not where the same words come first.
+  const marked = await page.evaluate(() => {
+    const [range] = [...CSS.highlights.get('document-notes')!] as Range[]
+    const last = [...document.querySelectorAll('.rich-text p')].at(-1)!
+    return { text: range!.toString(), last: last.contains(range!.startContainer) }
+  })
+  assert.deepEqual(marked, { text: 'Câu giống nhau ở đây.', last: true })
+
+  await save(`# Mở đầu\n\nCâu **giống nhau** ở đây.\n\n${filler}\n\nCâu **khác hẳn** ở đây.\n\nThêm một đoạn.`, [
+    notes[0].id,
+  ])
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await panel.getByRole('button', { name: 'Đã xử lý (1)' }).waitFor()
+  await panel.getByRole('button', { name: 'Xem thay đổi' }).click()
+  await panel.locator('del', { hasText: 'giống nhau' }).waitFor()
+  await panel.locator('ins', { hasText: 'khác hẳn' }).waitFor()
+  await panel.locator('ins', { hasText: 'Thêm một đoạn.' }).waitFor()
+  await panel.getByText('đoạn không đổi').waitFor()
+  assert.equal(await panel.getByText('Đoạn phụ số 2').count(), 0)
 })

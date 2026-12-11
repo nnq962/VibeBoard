@@ -6,10 +6,13 @@ import { ConfirmDelete } from '@/components/app/ConfirmDelete'
 import { OverlayLayout } from '@/components/app/OverlayLayout'
 import { CopyRichText, RichText } from '@/components/app/RichText'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { toast } from '@/components/ui/toast'
 import { DownloadIcon } from '@/icons'
 import { api, messageOf } from '@/lib/api'
 import { timeAgo } from '@/lib/time'
+import { DocumentChanges } from './DocumentChanges'
+import { NotableText, NoteList } from './DocumentNotes'
 
 function download({ title, body }: DocumentDetail) {
   const link = document.createElement('a')
@@ -42,7 +45,13 @@ export function DocumentPanel({
   const changed = useEffectEvent(onChanged)
   const info = latest ?? opened
 
-  // Loaded again when it changes while open.
+  // Which version shows, by id; null for the document as it is. Texts of versions are kept once loaded.
+  const [shown, setShown] = useState<number | null>(null)
+  const [changes, setChanges] = useState(false)
+  const [texts, setTexts] = useState<Record<number, string>>({})
+  const [history, setHistory] = useState(false)
+
+  // Loaded again when it changes while open, its notes included.
   useEffect(() => {
     let cancelled = false
     api<DocumentDetail>('/documents/' + opened.id).then(
@@ -61,16 +70,60 @@ export function DocumentPanel({
     return () => {
       cancelled = true
     }
-  }, [opened.id, info.updatedAt])
+  }, [opened.id, info.updatedAt, info.openNotes])
 
-  async function restore() {
+  const versions = detail?.versions ?? []
+  const at = shown === null ? -1 : versions.findIndex((version) => version.id === shown)
+  const version = versions[at]
+  // The one before what shows, for what changed since.
+  const older = versions[at + 1]
+  const body = version ? texts[version.id] : detail?.body
+  const olderBody = older && texts[older.id]
+  const comparing = changes && older !== undefined
+  const missing = [version?.id, comparing ? older.id : undefined].find(
+    (id): id is number => id !== undefined && texts[id] === undefined,
+  )
+  useEffect(() => {
+    if (missing === undefined) return
+    let cancelled = false
+    api<{ body: string }>(`/documents/${opened.id}/versions/${missing}`).then(
+      (next) => {
+        if (!cancelled) setTexts((current) => ({ ...current, [missing]: next.body }))
+      },
+      (err: unknown) => {
+        if (cancelled) return
+        setShown(null)
+        setChanges(false)
+        toast.add({ type: 'error', title: 'Chưa xem được bản này', description: messageOf(err) })
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [missing, opened.id])
+
+  function choose(id: number | null) {
+    setShown(id)
+    setHistory(false)
+  }
+  async function reload() {
+    try {
+      setDetail(await api<DocumentDetail>('/documents/' + opened.id))
+    } catch (err) {
+      setError(messageOf(err))
+    }
+    await onChanged()
+  }
+  async function restore(id: number) {
     setBusy(true)
     try {
-      setDetail(await api<DocumentDetail>(`/documents/${opened.id}/restore`, 'POST'))
-      toast.add({ type: 'success', title: 'Đã đổi về bản trước. Bấm lần nữa để quay lại.' })
+      setDetail(await api<DocumentDetail>(`/documents/${opened.id}/restore`, 'POST', { version: id }))
+      setShown(null)
+      setChanges(false)
+      toast.add({ type: 'success', title: 'Đã khôi phục. Bản vừa rồi vẫn nằm trong Lịch sử.' })
       await onChanged()
     } catch (err) {
-      toast.add({ type: 'error', title: 'Chưa đổi được', description: messageOf(err) })
+      toast.add({ type: 'error', title: 'Chưa khôi phục được', description: messageOf(err) })
     } finally {
       setBusy(false)
     }
@@ -98,17 +151,48 @@ export function DocumentPanel({
           </div>
           {detail && (
             <>
-              {detail.hasPrevious && (
-                <Button variant="ghost" disabled={busy} onClick={() => void restore()}>
-                  Bản trước
-                </Button>
+              {versions.length > 0 && (
+                <Popover open={history} onOpenChange={setHistory}>
+                  <PopoverTrigger render={<Button variant="ghost" disabled={busy} />}>
+                    Lịch sử
+                    <span className="text-xs text-muted-foreground tabular-nums">{versions.length + 1}</span>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    side="top"
+                    align="end"
+                    sideOffset={8}
+                    inert={!history}
+                    aria-hidden={!history || undefined}
+                    className="max-h-80 w-72 gap-0 overflow-y-auto overscroll-contain rounded-xl p-1.5 shadow-lg"
+                  >
+                    <PopoverTitle className="px-2 pt-1 pb-2">Lịch sử phiên bản</PopoverTitle>
+                    <ul className="grid gap-0.5">
+                      {[{ id: null, actor: info.actor, createdAt: info.updatedAt }, ...versions].map((item) => (
+                        <li key={item.id}>
+                          <Button
+                            variant="ghost"
+                            className="h-auto w-full justify-between gap-3 px-2 py-2 font-normal aria-current:bg-muted"
+                            aria-current={shown === item.id ? 'true' : undefined}
+                            onClick={() => choose(item.id)}
+                          >
+                            <ActorName actor={item.actor} />
+                            <span className="text-xs text-muted-foreground">
+                              {item.id === null && 'Hiện tại · '}
+                              <time dateTime={item.createdAt}>{timeAgo(item.createdAt)}</time>
+                            </span>
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </PopoverContent>
+                </Popover>
               )}
-              <Button variant="outline" onClick={() => download(detail)}>
+              <Button variant="outline" onClick={() => download({ ...detail, body: body ?? detail.body })}>
                 <DownloadIcon />
                 Tải về
               </Button>
               <CopyRichText
-                source={detail.body}
+                source={body ?? detail.body}
                 rendered={rendered}
                 label="Sao chép tài liệu"
                 variant="default"
@@ -134,10 +218,65 @@ export function DocumentPanel({
             {info.taskId}
           </button>
         )}
+        {older && (
+          <Button
+            size="xs"
+            variant="outline"
+            className="ml-auto"
+            aria-pressed={changes}
+            onClick={() => setChanges(!changes)}
+          >
+            {changes ? 'Ẩn thay đổi' : 'Xem thay đổi'}
+          </Button>
+        )}
       </div>
       {error && <ActionError title="Chưa mở được tài liệu" message={error} className="" />}
       {!detail && !error && <p className="text-sm text-muted-foreground">Đang mở tài liệu…</p>}
-      {detail && <RichText ref={rendered} text={detail.body} document className="pb-4" />}
+      {detail && (
+        <>
+          {version && (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-600/40 bg-amber-50 px-3.5 py-2.5 text-sm dark:border-amber-400/40 dark:bg-amber-950/40"
+            >
+              <span>
+                Đang xem bản cũ của {version.actor === 'me' ? 'bạn' : version.actor}, {timeAgo(version.createdAt)}.
+              </span>
+              <span className="flex flex-wrap gap-2">
+                <Button size="sm" variant="ghost" onClick={() => choose(null)}>
+                  Về bản hiện tại
+                </Button>
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void restore(version.id)}>
+                  Khôi phục bản này
+                </Button>
+              </span>
+            </div>
+          )}
+          {!version && !comparing && <NoteList document={detail} root={rendered} onChanged={reload} />}
+          {comparing ? (
+            body === undefined || olderBody === undefined ? (
+              <p className="text-sm text-muted-foreground">Đang so sánh…</p>
+            ) : (
+              <DocumentChanges before={olderBody} after={body} />
+            )
+          ) : body === undefined ? (
+            <p className="text-sm text-muted-foreground">Đang mở bản này…</p>
+          ) : version ? (
+            <RichText ref={rendered} text={body} document className="pb-4" />
+          ) : (
+            <NotableText
+              document={detail}
+              root={rendered}
+              onNoted={(next) => {
+                setDetail(next)
+                void onChanged()
+              }}
+            >
+              <RichText ref={rendered} text={body} document className="pb-4" />
+            </NotableText>
+          )}
+        </>
+      )}
     </OverlayLayout>
   )
 }

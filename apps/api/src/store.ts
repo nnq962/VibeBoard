@@ -6,6 +6,7 @@ import {
   addToContext,
   attachmentIds,
   contextNoteLimits,
+  documentLimits,
   projectLimits,
   defaultProjectColor,
   exportFormat,
@@ -20,6 +21,8 @@ import type {
   ContextNote,
   DocumentDetail,
   DocumentInfo,
+  DocumentNote,
+  DocumentVersion,
   Finished,
   FollowUp,
   Handoff,
@@ -407,16 +410,59 @@ export function openStore(filename: string, seedDemo = true) {
         image,
       )
   }
-  const documentFields = `id, projectId, taskId, title, actor, createdAt, updatedAt, readAt IS NULL AS unread`
+  const documentFields = `id, projectId, taskId, title, actor, createdAt, updatedAt, readAt IS NULL AS unread,
+    (SELECT count(*) FROM document_notes n WHERE n.documentId = documents.id AND n.resolved = 0) AS openNotes`
   function asDocument(row: Record<string, unknown>) {
     return { ...row, unread: Boolean(row.unread) } as unknown as DocumentInfo
   }
   function document(id: number): DocumentDetail {
-    const row = db
-      .prepare(`SELECT ${documentFields}, body, previous IS NOT NULL AS hasPrevious FROM documents WHERE id = ?`)
-      .get(id)
+    const row = db.prepare(`SELECT ${documentFields}, body FROM documents WHERE id = ?`).get(id)
     if (!row) throw new StoreError(404, 'Không tìm thấy tài liệu.')
-    return { ...asDocument(row), body: row.body as string, hasPrevious: Boolean(row.hasPrevious) }
+    return {
+      ...asDocument(row),
+      body: row.body as string,
+      versions: db
+        .prepare('SELECT id, actor, createdAt FROM document_versions WHERE documentId = ? ORDER BY id DESC')
+        .all(id) as unknown as DocumentVersion[],
+      notes: db
+        .prepare(
+          'SELECT id, quote, before, body, createdAt, resolved FROM document_notes WHERE documentId = ? ORDER BY id',
+        )
+        .all(id)
+        .map((note) => ({ ...note, resolved: Boolean(note.resolved) }) as unknown as DocumentNote),
+    }
+  }
+  function documentVersion(id: number, version: number) {
+    const row = db.prepare('SELECT body FROM document_versions WHERE id = ? AND documentId = ?').get(version, id)
+    if (!row) throw new StoreError(404, 'Không tìm thấy bản này, có thể đã quá cũ.')
+    return row.body as string
+  }
+  /** Puts a new text in a document and keeps the one it had. */
+  function replaceText(current: DocumentDetail, body: string, actor: string) {
+    const now = new Date().toISOString()
+    db.prepare('INSERT INTO document_versions (documentId, body, actor, createdAt) VALUES (?, ?, ?, ?)').run(
+      current.id,
+      current.body,
+      current.actor,
+      current.updatedAt,
+    )
+    db.prepare(
+      `DELETE FROM document_versions WHERE documentId = ? AND id NOT IN (
+        SELECT id FROM document_versions WHERE documentId = ? ORDER BY id DESC LIMIT ${documentLimits.versions}
+      )`,
+    ).run(current.id, current.id)
+    db.prepare('UPDATE documents SET body = ?, actor = ?, updatedAt = ?, readAt = ? WHERE id = ?').run(
+      body,
+      actor,
+      now,
+      actor === ownerActor ? now : null,
+      current.id,
+    )
+  }
+  function documentNote(id: number) {
+    const row = db.prepare('SELECT documentId FROM document_notes WHERE id = ?').get(id)
+    if (!row) throw new StoreError(404, 'Không tìm thấy góp ý.')
+    return Number(row.documentId)
   }
   /** Follows a task's status: the session that starts it holds it, and nobody does once no Agent is working on it. */
   function updateClaim(t: Task, started: boolean, actor: string, sessionId?: string) {
@@ -632,7 +678,13 @@ export function openStore(filename: string, seedDemo = true) {
     document,
     saveDocument(
       projectId: string,
-      { id, title, body, taskId }: { id?: number; title: string; body: string; taskId?: string },
+      {
+        id,
+        title,
+        body,
+        taskId,
+        resolves = [],
+      }: { id?: number; title: string; body: string; taskId?: string; resolves?: number[] },
       actor: string,
     ): DocumentDetail {
       return transaction(() => {
@@ -659,10 +711,9 @@ export function openStore(filename: string, seedDemo = true) {
         if (current.projectId !== projectId) throw new StoreError(404, 'Không tìm thấy tài liệu trong dự án này.')
         if (same && Number(same.id) !== target) throw new StoreError(409, `Dự án đã có tài liệu khác tên "${title}".`)
         if (taskId !== undefined) db.prepare('UPDATE documents SET taskId = ? WHERE id = ?').run(taskId, target)
-        if (current.body !== body)
-          db.prepare(
-            'UPDATE documents SET body = ?, previous = ?, actor = ?, updatedAt = ?, readAt = ? WHERE id = ?',
-          ).run(body, current.body, actor, now, read, target)
+        if (current.body !== body) replaceText(current, body, actor)
+        for (const note of resolves)
+          db.prepare('UPDATE document_notes SET resolved = 1 WHERE id = ? AND documentId = ?').run(note, target)
         // Found by its title it keeps the spelling it has; only by id is it renamed.
         if (id !== undefined)
           db.prepare('UPDATE documents SET title = ?, titleKey = ? WHERE id = ?').run(title, nameKey(title), target)
@@ -674,16 +725,33 @@ export function openStore(filename: string, seedDemo = true) {
       document(id)
       db.prepare('UPDATE documents SET readAt = ? WHERE id = ?').run(new Date().toISOString(), id)
     },
-    /** Swaps a document's text with the one before its latest change; doing it again swaps them back. */
-    restoreDocument(id: number, actor: string) {
+    documentVersion,
+    /** Brings back an older text as the newest, so nothing is lost by it. */
+    restoreDocument(id: number, version: number, actor: string) {
       return transaction(() => {
-        if (!document(id).hasPrevious) throw new StoreError(409, 'Tài liệu chưa có bản trước.')
-        const now = new Date().toISOString()
-        db.prepare(
-          'UPDATE documents SET body = previous, previous = body, actor = ?, updatedAt = ?, readAt = ? WHERE id = ?',
-        ).run(actor, now, now, id)
+        const current = document(id)
+        const body = documentVersion(id, version)
+        if (body !== current.body) replaceText(current, body, actor)
         return document(id)
       })
+    },
+    addDocumentNote(id: number, { quote, before, body }: { quote: string; before: string; body: string }) {
+      return transaction(() => {
+        document(id)
+        db.prepare(
+          'INSERT INTO document_notes (documentId, quote, before, body, createdAt) VALUES (?, ?, ?, ?, ?)',
+        ).run(id, quote, before, body, new Date().toISOString())
+        return document(id)
+      })
+    },
+    resolveDocumentNote(id: number, resolved: boolean) {
+      const owner = documentNote(id)
+      db.prepare('UPDATE document_notes SET resolved = ? WHERE id = ?').run(Number(resolved), id)
+      return document(owner)
+    },
+    deleteDocumentNote(id: number) {
+      documentNote(id)
+      db.prepare('DELETE FROM document_notes WHERE id = ?').run(id)
     },
     deleteDocument(id: number) {
       document(id)
@@ -768,7 +836,7 @@ export function openStore(filename: string, seedDemo = true) {
               `SELECT description || char(10) || result || char(10) || verify AS text FROM tasks
               WHERE description || result || verify LIKE '%/api/attachments/%'
               UNION ALL SELECT body FROM task_events WHERE body LIKE '%/api/attachments/%'
-              UNION ALL SELECT body || char(10) || coalesce(previous, '') FROM documents`,
+              UNION ALL SELECT body FROM documents UNION ALL SELECT body FROM document_versions`,
             )
             .all()
             .flatMap((row) => attachmentIds(row.text as string)),

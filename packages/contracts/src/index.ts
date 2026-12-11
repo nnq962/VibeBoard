@@ -79,7 +79,7 @@ const taskSteps = z
 export const updateSteps = z.strictObject({ steps: taskSteps })
 export type TaskStep = z.output<typeof taskSteps>[number]
 
-export const documentLimits = { title: 120, body: 200_000 } as const
+export const documentLimits = { title: 120, body: 200_000, versions: 20, quote: 2000, note: 2000 } as const
 const documentTitle = z
   .string({ error: 'Nhập tên tài liệu.' })
   .trim()
@@ -94,7 +94,16 @@ export const saveDocument = z.strictObject({
   title: documentTitle,
   body: documentBody.refine((text) => text.trim() !== '', 'Nhập nội dung tài liệu.'),
   taskId: z.string().trim().min(1).optional(),
+  /** Ids of the owner's notes this takes care of. */
+  resolves: z.array(z.number().int().positive()).max(200).default([]),
 })
+export const restoreDocument = z.strictObject({ version: z.number().int().positive() })
+export const createDocumentNote = z.strictObject({
+  quote: z.string().trim().max(documentLimits.quote, 'Đoạn chọn tối đa 2.000 ký tự.').default(''),
+  before: z.string().max(100).default(''),
+  body: z.string().trim().min(1, 'Nhập góp ý.').max(documentLimits.note, 'Góp ý tối đa 2.000 ký tự.'),
+})
+export const updateDocumentNote = z.strictObject({ resolved: z.boolean() })
 
 export const contextNoteLimits = { body: 4000, perProject: 20 } as const
 export const createContextNote = z.strictObject({
@@ -458,11 +467,30 @@ export interface DocumentInfo {
   updatedAt: string
   /** The owner has not opened it since it last changed. */
   unread: boolean
+  /** Notes the owner left that no Agent has taken care of yet. */
+  openNotes: number
+}
+export interface DocumentVersion {
+  id: number
+  actor: string
+  createdAt: string
+}
+/** What the owner wants changed in a document. */
+export interface DocumentNote {
+  id: number
+  /** The passage it is about, as shown on the page, or '' for the whole document. */
+  quote: string
+  before: string
+  body: string
+  createdAt: string
+  resolved: boolean
 }
 export interface DocumentDetail extends DocumentInfo {
   body: string
-  /** The text before the latest change is kept and can be brought back. */
-  hasPrevious: boolean
+  /** What it said before, the latest first. */
+  versions: DocumentVersion[]
+  /** Oldest first. */
+  notes: DocumentNote[]
 }
 
 /** Something an Agent suggests adding to a project's context, until the owner takes or drops it. */
